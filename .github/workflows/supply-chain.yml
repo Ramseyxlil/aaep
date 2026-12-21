@@ -39,13 +39,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # Reports, does not gate. A published advisory in a dependency is news
-    # about the dependency, not a defect in the change under review, and
-    # upgrading is a deliberate reviewed act rather than something a red build
-    # should force. The findings are in the log and the step summary, and
-    # Dependabot opens the upgrade pull requests. These jobs are deliberately
-    # absent from the required status checks for the same reason.
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -64,10 +57,10 @@ jobs:
           - examples/extensions/multilingual-african-languages
     steps:
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
@@ -101,35 +94,26 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # Reports, does not gate. See the note on pip-audit above.
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - package: examples/producers/typescript-minimal
-            install: npm ci
-          - package: examples/subscribers/web-subscriber-react
-            # See the note on the install step below.
-            install: npm install
+        package:
+          - examples/producers/typescript-minimal
+          - examples/subscribers/web-subscriber-react
     steps:
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node 20
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
 
       - name: Install dependencies
         working-directory: ${{ matrix.package }}
-        # npm ci installs exactly what package-lock.json pins; npm install may
-        # resolve something newer. web-subscriber-react's lockfile is currently
-        # out of sync with its package.json (transitive @emnapi/* drift), so
-        # npm ci fails there. Regenerating that lockfile means updating
-        # dependencies, which is deliberately out of scope here, so the
-        # install command is per package until it is fixed.
-        run: ${{ matrix.install }}
+        # npm ci installs exactly what package-lock.json pins. npm install may
+        # resolve something newer, which is not reproducible.
+        run: npm ci
 
       - name: Audit ${{ matrix.package }}
         working-directory: ${{ matrix.package }}
@@ -159,7 +143,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout full history
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # gitleaks scans history, so it needs all of it. A secret removed in
           # a later commit is still a leaked secret.
@@ -181,7 +165,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Review dependency changes
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
