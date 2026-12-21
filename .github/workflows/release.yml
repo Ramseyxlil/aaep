@@ -274,6 +274,12 @@ jobs:
           # provenance is verifiable from PyPI itself.
           attestations: true
           print-hash: true
+          # A version already on PyPI is skipped rather than treated as an
+          # error. PyPI files are immutable, so a re-run of this workflow for
+          # an already-published version has nothing to do; without this it
+          # would fail the run on a 400 instead. All 11 packages are already
+          # published at 1.0.0.
+          skip-existing: true
 
   # ---------------------------------------------------------------------
   # Build and publish the npm packages with provenance.
@@ -348,8 +354,29 @@ jobs:
             ${{ matrix.package }}/sbom-${{ matrix.dist-name }}.cyclonedx.json
           upload-signing-artifacts: true
 
+      - name: Check whether this version is already on npm
+        id: npm-exists
+        working-directory: ${{ matrix.package }}
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if npm view "${name}@${version}" version >/dev/null 2>&1; then
+            echo "already-published=true" >> "$GITHUB_OUTPUT"
+            echo "${name}@${version} is already on npm; the publish step will be skipped."
+          else
+            echo "already-published=false" >> "$GITHUB_OUTPUT"
+            echo "${name}@${version} is not on npm yet."
+          fi
+
       - name: Publish to npm with provenance
-        if: github.event_name == 'push'
+        # npm has no equivalent of PyPI's skip-existing, so the check above
+        # stands in for it. Republishing an existing version fails with E403,
+        # which would fail the run for a version that is already correct.
+        if: >-
+          github.event_name == 'push'
+          && steps.npm-exists.outputs.already-published == 'false'
         working-directory: ${{ matrix.package }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -440,8 +467,16 @@ jobs:
             echo "- \`SHA256SUMS\`"
           } > release-notes.md
 
-          gh release create "${TAG}" \
-            --title "AAEP ${VERSION}" \
-            --notes-file release-notes.md \
-            --verify-tag \
-            release-files/*
+          # A release for this tag may already exist, in which case the
+          # files are attached to it rather than a second release being
+          # created, which gh refuses to do.
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists; uploading files to it."
+            gh release upload "${TAG}" release-files/* --clobber
+          else
+            gh release create "${TAG}" \
+              --title "AAEP ${VERSION}" \
+              --notes-file release-notes.md \
+              --verify-tag \
+              release-files/*
+          fi
