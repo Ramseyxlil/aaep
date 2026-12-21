@@ -7,7 +7,11 @@
   "compilerOptions": {
     "noEmit": true,
     "rootDir": ".",
-    "types": ["vitest/globals", "node"]
+    // vitest/globals only. @types/node is not a dependency of this
+    // package and must not become one: the component runs in a browser,
+    // and tsc resolving "node" from a parent node_modules is an accident
+    // of the developer's directory layout, not something CI will have.
+    "types": ["vitest/globals"]
   },
   "include": ["src/**/*", "tests/**/*", "vitest.config.ts"]
 }
