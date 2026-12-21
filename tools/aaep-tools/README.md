@@ -213,11 +213,16 @@ Checked against this revision: imports and exposes `validate`, `capture`, `repla
 
 ## Running the tests
 
-This package has no test suite yet.
+```bash
+# from tools/aaep-tools/
+pytest
+```
 
-The repository-wide suites that do cover it are the conformance
-suite in [`../../conformance/`](../../conformance/) and the checks in
-`.github/workflows/`.
+27 tests, covering `aaep-validate` through both the Python API and the console
+script, and a smoke test of every entry point.
+
+They run in CI as the `CLI tools self-test` job on Python 3.10, 3.11 and 3.12,
+and the `Conformance gate` required check fails if they fail.
 
 ## Specification
 
