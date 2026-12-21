@@ -13,18 +13,36 @@ This file is deliberately not rendered on the website. The build renders
 stays in the repository where it is useful and off the public site where it is
 not.
 
-Tick these off as you go. Nothing here is urgent except section 1.
+Sections 1 to 5 and 10 are **done**, applied through the GitHub API. They are
+kept here as a record of what was set, and so the settings can be checked or
+restored. Sections 6, 7, 8 and 9 are the ones still outstanding: they are on
+other sites, or need a token only you can create.
 
-- [ ] 1. Private Vulnerability Reporting
-- [ ] 2. Dependabot alerts and security updates
-- [ ] 3. Secret scanning and push protection
-- [ ] 4. Branch ruleset on `main`
-- [ ] 5. Discussions, with categories
-- [ ] 6. PyPI Trusted Publishers
-- [ ] 7. npm publishing
+- [x] 1. Private Vulnerability Reporting
+- [x] 2. Dependabot alerts and security updates
+- [x] 3. Secret scanning and push protection
+- [x] 4. Branch ruleset on `main`
+- [x] 5. Discussions enabled; **categories still need creating by hand**
+- [ ] 6. PyPI Trusted Publishers, and revoking the old PyPI API tokens
+- [ ] 7. npm Trusted Publishers
 - [ ] 8. Scorecard read token (optional)
 - [ ] 9. bestpractices.dev registration
-- [ ] 10. Verify the deploy serves `.well-known/`
+- [x] 10. The deploy serves `.well-known/`
+
+### What is already set
+
+Verified by reading each setting back from the API:
+
+| Setting | State |
+|---|---|
+| Private vulnerability reporting | `enabled: true` |
+| Dependabot alerts | enabled |
+| Dependabot security updates | `enabled: true, paused: false` |
+| Secret scanning | `enabled` |
+| Secret scanning push protection | `enabled` |
+| Discussions | `has_discussions: true` |
+| Ruleset `main` | active, ruleset id 30158312 |
+| `/.well-known/security.txt` | 200 on the live site |
 
 ---
 
@@ -212,12 +230,11 @@ Notes on what is deliberately **not** in that list:
 
 ## 5. Discussions
 
-Clicks:
+**Discussions is already enabled.** The categories are not: the GitHub REST API
+cannot create discussion categories, so this part is by hand.
 
-1. **Settings** > **General** > scroll to **Features**.
-2. Tick **Discussions**.
-3. Click **Set up discussions**, which creates a welcome post. Edit or delete
-   it.
+Go to the **Discussions** tab. On first visit GitHub offers to create a welcome
+post; edit or delete it.
 
 ### Categories
 
@@ -225,18 +242,22 @@ Go to the **Discussions** tab, then the pencil icon next to **Categories**.
 GitHub creates a default set; delete the ones you are not using so the list
 stays short enough to read.
 
-Create these five:
+Create these five. The **Format** column is the exact option to pick in
+GitHub's **New category** dialog.
 
-| Category | Format | Description to paste |
+| Category name | Format | Description to paste |
 |---|---|---|
-| **Q&A** | Question and answer | Ask how to implement something, or how to read a part of the specification. Mark an answer when one works, so the next person finds it. |
-| **Ideas** | Open-ended discussion | Early-stage thoughts, before they are concrete enough for an issue or an ACP. Nothing here is a commitment. |
-| **Spec proposals** | Open-ended discussion | Discuss a normative change before writing an ACP. See governance/proposals/README.md for the process. |
-| **Show and tell** | Open-ended discussion | Built something with AAEP? Show it here. Prototypes and partial integrations are welcome; this is not a showcase of finished work. |
-| **Announcements** | Announcement | Releases and project news. Maintainers post; anyone can comment. |
+| `Q&A` | **Question / Answer** | Ask how to implement something, or how to read a part of the specification. Mark an answer when one works, so the next person finds it. |
+| `Ideas` | **Discussion** (open-ended) | Early-stage thoughts, before they are concrete enough for an issue or an ACP. Nothing here is a commitment. |
+| `Spec proposals` | **Discussion** (open-ended) | Discuss a normative change before writing an ACP. See governance/proposals/README.md for the process. |
+| `Show and tell` | **Discussion** (open-ended) | Built something with AAEP? Show it here. Prototypes and partial integrations are welcome. |
+| `Announcements` | **Announcement** | Releases and project news. Maintainers post; anyone can comment. |
 
-Set **Announcements** to the announcement format so only maintainers can start
-threads there.
+**Announcements** must use the Announcement format, which is what restricts new
+threads to maintainers. The other four are open to everyone.
+
+GitHub creates a default set of categories on first visit. Delete the ones you
+are not using, so the list stays short enough to read.
 
 After enabling, check that `governance/SUPPORT.md` reads correctly: it points
 people at Discussions and says what to do if Discussions is not enabled yet.
@@ -247,56 +268,94 @@ Once it is, that caveat can go.
 ## 6. PyPI Trusted Publishers
 
 `.github/workflows/release.yml` publishes through Trusted Publishing, so there
-is no PyPI API token anywhere in the repository or in its secrets. A token
-that does not exist cannot be stolen. In exchange, each package needs a
-Trusted Publisher configured on PyPI **before** the first release runs.
+is no PyPI API token in the repository or in its secrets. In exchange, each
+package needs a Trusted Publisher configured on PyPI **before** the first
+release runs.
 
-For each of the 11 packages below, on PyPI:
+For a package that already exists on PyPI, go to the project, then **Manage** >
+**Publishing**. For one that does not exist yet, use
+https://pypi.org/manage/account/publishing/ to add a **pending** publisher,
+which claims the name on first publish.
 
-1. Log in at https://pypi.org.
-2. Go to the project, then **Manage** > **Publishing**. For a package that
-   does not exist on PyPI yet, use
-   https://pypi.org/manage/account/publishing/ to add a **pending** publisher
-   instead, which claims the name on first publish.
-3. Under **Add a new publisher**, choose **GitHub**, and fill in:
+Under **Add a new publisher**, choose **GitHub** and enter exactly these
+values. Owner, repository, workflow and environment are the same for every
+package; only the project name changes.
 
-   | Field | Value |
-   |---|---|
-   | Owner | `Ramseyxlil` |
-   | Repository name | `aaep` |
-   | Workflow name | `release.yml` |
-   | Environment name | `pypi` |
+| PyPI project name | Owner | Repository | Workflow name | Environment name |
+|---|---|---|---|---|
+| `aaep-conformance` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-tools` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-minimal-producer` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-langchain-producer` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-anthropic-sdk-producer` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-maf-producer` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-cli-debug` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-mcp-bridge` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-otel-bridge` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-ext-medical-hipaa` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
+| `aaep-ext-african-languages` | `Ramseyxlil` | `aaep` | `release.yml` | `pypi` |
 
-4. **Add**.
-
-The packages:
-
-```
-aaep-conformance
-aaep-tools
-aaep-minimal-producer
-aaep-langchain-producer
-aaep-anthropic-sdk-producer
-aaep-maf-producer
-aaep-cli-debug
-aaep-mcp-bridge
-aaep-otel-bridge
-aaep-ext-medical-hipaa
-aaep-ext-african-languages
-```
-
-All 11 are already published, so each has a **Manage** page.
+All 11 are already published at 1.0.0, so each has a **Manage** page.
 
 `aaep-narrator-bridge` is published but is **not** in the release workflow's
 matrix, because it is at 0.1.0 while everything else is at 1.0.x and the
 workflow refuses to release a tag whose version does not match every package.
-Either bring it to the common version or keep releasing it by hand.
+Either bring it to the common version or keep releasing it by hand. It does not
+need a Trusted Publisher until it joins the matrix.
 
 Then, in the repository:
 
-1. **Settings** > **Environments** > **New environment** > name it `pypi`.
+1. **Settings** > **Environments** > **New environment**, named exactly
+   `pypi`.
 2. Optionally add yourself as a **required reviewer**, which makes every
    publish pause for a manual approval. Worth it for the first release.
+
+### Revoke the old PyPI API tokens
+
+Trusted Publishing replaces API tokens. Any token that still exists is a
+credential that can publish these packages and is no longer needed.
+
+1. Go to https://pypi.org/manage/account/token/.
+2. For every token that can upload to an `aaep-*` project, click **Options** >
+   **Revoke token**.
+3. Check per-project tokens too: for each project, **Manage** > **Settings**,
+   and look for project-scoped tokens.
+4. If a token was ever placed in this repository's secrets, remove it as well:
+   **Settings** > **Secrets and variables** > **Actions**. There should be no
+   `PYPI_API_TOKEN` or similar. The workflow does not read one.
+
+Do this after the first successful Trusted Publishing release, so there is a
+known-good path before the old one is removed.
+
+---
+
+## 7. npm Trusted Publishers
+
+npm supports Trusted Publishing through the same OIDC mechanism. Configure it
+per package at **Settings** > **Trusted Publisher** on the package page, or
+under the `@aaep` organisation settings.
+
+| npm package name | Owner | Repository | Workflow name | Environment name |
+|---|---|---|---|---|
+| `@aaep/typescript-producer` | `Ramseyxlil` | `aaep` | `release.yml` | leave blank |
+| `@aaep/web-subscriber-react` | `Ramseyxlil` | `aaep` | `release.yml` | leave blank |
+
+Environment is blank because the `publish-npm` job in `release.yml` does not
+declare one. If you add an environment to that job, set the same name here.
+
+Until Trusted Publishing is configured for these two, publishing falls back to
+the `NPM_TOKEN` secret:
+
+1. On npmjs.com: **Access Tokens** > **Generate New Token** > **Granular
+   Access Token**.
+2. Scope it to the `@aaep` scope, with **Read and write**.
+3. Set an expiry you will remember to rotate. 90 days is reasonable.
+4. In the repository: **Settings** > **Secrets and variables** > **Actions** >
+   **New repository secret**, named `NPM_TOKEN`.
+
+Once Trusted Publishing is configured, revoke that token the same way as the
+PyPI ones. The provenance attestation comes from the workflow's OIDC identity
+either way.
 
 ### Verifying a release afterwards
 
@@ -311,23 +370,6 @@ cosign verify-blob \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   aaep_conformance-1.0.0-py3-none-any.whl
 ```
-
----
-
-## 7. npm publishing
-
-The two npm packages publish with `--provenance`, which needs a token with
-publish rights.
-
-1. On npmjs.com: **Access Tokens** > **Generate New Token** > **Granular
-   Access Token**.
-2. Scope it to the `@aaep` scope, with **Read and write**.
-3. Set an expiry you will actually remember to rotate. 90 days is reasonable.
-4. In the repository: **Settings** > **Secrets and variables** > **Actions** >
-   **New repository secret**, named `NPM_TOKEN`.
-
-Unlike PyPI, npm provenance still needs a token for the publish itself; the
-provenance attestation comes from the workflow's OIDC identity.
 
 ---
 
@@ -351,6 +393,14 @@ about getting one more check scored.
 
 ## 9. Register at bestpractices.dev
 
+**The answers are already written.** Work from
+[`BEST_PRACTICES_ANSWERS.md`](BEST_PRACTICES_ANSWERS.md) in this directory,
+which has a drafted answer for every passing-level criterion, written against
+what the repository actually contains. Two answers are marked **BLOCKED** on
+sections 1 and 5 of this file; both of those are now done, so re-read those two
+and answer them normally.
+
+
 1. Go to https://www.bestpractices.dev/en/projects/new.
 2. Sign in with GitHub.
 3. Enter the repository URL: `https://github.com/Ramseyxlil/aaep`.
@@ -369,8 +419,9 @@ Once you have a badge, add it to the README next to the Scorecard badge.
 
 `https://aaep-protocol.org/.well-known/security.txt` and
 `.well-known/funding-manifest-urls` returned **404** in production while the
-build produced both. **The cause has been found and fixed in the workflow**, so
-this section is a verification step rather than an investigation.
+build produced both. **This is fixed and verified: both now return 200.** The
+section is kept as a record of the cause, because the failure mode is silent
+and easy to reintroduce.
 
 The cause was `actions/upload-pages-artifact`. It defaults
 `include-hidden-files` to `false`, and when false it adds `--exclude=.[^/]*` to
