@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
+"""
+Check that CITATION.cff and codemeta.json agree, and that both are well formed.
+
+Two files describing the same project drift apart the moment one is edited
+without the other. This compares the fields that appear in both and fails if
+they disagree, so a version bump in one place cannot silently leave the other
+behind.
+
+cffconvert validates CITATION.cff against the Citation File Format schema.
+This script does not duplicate that: it is run alongside cffconvert, not
+instead of it.
+
+Usage:
+    scripts/check-metadata
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError:
+    print("PyYAML is required: pip install pyyaml", file=sys.stderr)
+    raise SystemExit(2)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CITATION = REPO_ROOT / "CITATION.cff"
+CODEMETA = REPO_ROOT / "codemeta.json"
+
+# CITATION.cff license identifiers mapped to the SPDX URLs codemeta uses.
+SPDX_URL = "https://spdx.org/licenses/{}"
+
+
+def fail(message: str, failures: list[str]) -> None:
+    failures.append(message)
+
+
+def main() -> int:
+    failures: list[str] = []
+
+    if not CITATION.is_file():
+        print(f"Missing {CITATION.name}", file=sys.stderr)
+        return 1
+    if not CODEMETA.is_file():
+        print(f"Missing {CODEMETA.name}", file=sys.stderr)
+        return 1
+
+    try:
+        citation = yaml.safe_load(CITATION.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        print(f"CITATION.cff is not valid YAML: {exc}", file=sys.stderr)
+        return 1
+
+    try:
+        codemeta = json.loads(CODEMETA.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        print(f"codemeta.json is not valid JSON: {exc}", file=sys.stderr)
+        return 1
+
+    # --- Fields that must match exactly ---
+
+    pairs = [
+        ("title", citation.get("title"), "name", codemeta.get("name")),
+        ("version", citation.get("version"), "version", codemeta.get("version")),
+        ("abstract", citation.get("abstract"), "description", codemeta.get("description")),
+        ("url", citation.get("url"), "url", codemeta.get("url")),
+        (
+            "repository-code",
+            citation.get("repository-code"),
+            "codeRepository",
+            codemeta.get("codeRepository"),
+        ),
+    ]
+    for cff_key, cff_value, cm_key, cm_value in pairs:
+        left = " ".join(str(cff_value or "").split())
+        right = " ".join(str(cm_value or "").split())
+        if left != right:
+            fail(
+                f"CITATION.cff {cff_key!r} does not match codemeta.json {cm_key!r}\n"
+                f"       CITATION.cff:  {left[:120]}\n"
+                f"       codemeta.json: {right[:120]}",
+                failures,
+            )
+
+    # --- Release date ---
+
+    date_released = str(citation.get("date-released", ""))
+    if date_released != str(codemeta.get("datePublished", "")):
+        fail(
+            "CITATION.cff 'date-released' does not match codemeta.json "
+            f"'datePublished' ({date_released!r} vs "
+            f"{codemeta.get('datePublished')!r})",
+            failures,
+        )
+
+    # --- Licences ---
+
+    cff_licenses = citation.get("license")
+    if isinstance(cff_licenses, str):
+        cff_licenses = [cff_licenses]
+    expected_licenses = sorted(SPDX_URL.format(identifier) for identifier in cff_licenses or [])
+    cm_licenses = codemeta.get("license")
+    if isinstance(cm_licenses, str):
+        cm_licenses = [cm_licenses]
+    if sorted(cm_licenses or []) != expected_licenses:
+        fail(
+            "License lists disagree.\n"
+            f"       CITATION.cff implies:  {expected_licenses}\n"
+            f"       codemeta.json has:     {sorted(cm_licenses or [])}",
+            failures,
+        )
+
+    # --- Keywords ---
+
+    cff_keywords = sorted(str(k) for k in citation.get("keywords", []))
+    cm_keywords = sorted(str(k) for k in codemeta.get("keywords", []))
+    if cff_keywords != cm_keywords:
+        only_cff = sorted(set(cff_keywords) - set(cm_keywords))
+        only_cm = sorted(set(cm_keywords) - set(cff_keywords))
+        detail = []
+        if only_cff:
+            detail.append(f"only in CITATION.cff: {only_cff}")
+        if only_cm:
+            detail.append(f"only in codemeta.json: {only_cm}")
+        fail("Keyword lists disagree. " + "; ".join(detail), failures)
+
+    # --- Authors ---
+
+    cff_authors = citation.get("authors", [])
+    cm_authors = codemeta.get("author", [])
+    if len(cff_authors) != len(cm_authors):
+        fail(
+            f"Author counts disagree: CITATION.cff has {len(cff_authors)}, "
+            f"codemeta.json has {len(cm_authors)}",
+            failures,
+        )
+    else:
+        for index, (cff_author, cm_author) in enumerate(zip(cff_authors, cm_authors)):
+            cff_name = (
+                f"{cff_author.get('given-names', '')} "
+                f"{cff_author.get('family-names', '')}"
+            ).strip()
+            cm_name = str(cm_author.get("name", "")).strip()
+            if cff_name != cm_name:
+                fail(
+                    f"Author {index} name disagrees: CITATION.cff has "
+                    f"{cff_name!r}, codemeta.json has {cm_name!r}",
+                    failures,
+                )
+            if cff_author.get("email") != cm_author.get("email"):
+                fail(
+                    f"Author {index} email disagrees: CITATION.cff has "
+                    f"{cff_author.get('email')!r}, codemeta.json has "
+                    f"{cm_author.get('email')!r}",
+                    failures,
+                )
+
+    # --- The public name must be spelled the same everywhere ---
+
+    for author in cm_authors:
+        name = str(author.get("name", ""))
+        if name and name != "Abdulrafiu Izuafa":
+            fail(
+                f"codemeta.json author name is {name!r}; the project's public "
+                "name is 'Abdulrafiu Izuafa'",
+                failures,
+            )
+
+    if failures:
+        print("Metadata check failed:\n", file=sys.stderr)
+        for failure in failures:
+            print(f"  - {failure}", file=sys.stderr)
+        print(
+            "\nCITATION.cff and codemeta.json describe the same project and "
+            "must be edited together.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print("  CITATION.cff and codemeta.json agree.")
+    print(f"    version:  {codemeta.get('version')}")
+    print(f"    released: {codemeta.get('datePublished')}")
+    print(f"    licenses: {', '.join(sorted(cm_licenses or []))}")
+    print(f"    keywords: {len(cm_keywords)}")
+    print(f"    authors:  {len(cm_authors)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

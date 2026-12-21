@@ -33,7 +33,7 @@ The first decision is structural: at what level of your agent's code do you emit
 | **Callbacks** | Named lifecycle callbacks fired by the framework | LangChain `BaseCallbackHandler`, AutoGen event handlers |
 | **Decorators** | The ability to wrap tool/function definitions | OpenAI function calling, Anthropic SDK tool use, custom Python with `@aaep_emit` decorators |
 | **Event emitter** | A native event emitter or pub/sub system | Node.js EventEmitter, Python `asyncio.Queue`, frameworks built on observables |
-| **Manual loop** | No framework — you control the agent loop directly | Custom reasoning loops, research scripts, embedded agents |
+| **Manual loop** | No framework: you control the agent loop directly | Custom reasoning loops, research scripts, embedded agents |
 
 You can mix patterns. A LangChain integration might use callbacks for state events and decorators for tool emission. There is no rule against this; pick what reads cleanly.
 
@@ -251,8 +251,7 @@ class AAEPEventBridge:
 
 Use when you control the agent loop directly with no framework abstraction.
 
-This is what the [Quickstart](QUICKSTART.md) demonstrates. The full pattern is:
-
+This is what the [Quickstart](QUICKSTART.md) demonstrates. The full pattern is
 ```python
 async def agent_loop(user_message, emitter):
     session_id = emitter.start_session(
@@ -309,8 +308,7 @@ async def agent_loop(user_message, emitter):
 
 LangChain provides `BaseCallbackHandler`, which is a near-perfect fit for the **callback pattern** above.
 
-Key callbacks to implement:
-
+Key callbacks to implement
 | LangChain callback | AAEP event to emit |
 |---|---|
 | `on_chain_start` | `agent.session.started` |
@@ -328,8 +326,7 @@ A complete worked example is in [`../examples/producers/python-langchain/`](../e
 
 ### 3.2 Microsoft Agent Framework (MAF)
 
-Microsoft Agent Framework supports **middleware** natively. This is the canonical integration:
-
+Microsoft Agent Framework supports **middleware** natively. This is the canonical integration
 ```csharp
 var agent = new ChatCompletionAgent
 {
@@ -348,8 +345,7 @@ A complete worked example is in [`../examples/producers/python-microsoft-agent-f
 
 AutoGen v0.4+ uses an event-driven model. Use the **event emitter pattern** above.
 
-The `agent.message_published` event in AutoGen maps to multiple AAEP events depending on the message kind:
-
+The `agent.message_published` event in AutoGen maps to multiple AAEP events depending on the message kind
 - `RequestMessage` → `agent.session.started`
 - `ToolCallMessage` → `agent.tool.invoked`
 - `ToolResultMessage` → `agent.tool.completed`
@@ -358,8 +354,7 @@ The `agent.message_published` event in AutoGen maps to multiple AAEP events depe
 
 ### 3.4 Anthropic SDK with tool use
 
-Use the **decorator pattern**. Wrap your tool functions at registration time:
-
+Use the **decorator pattern**. Wrap your tool functions at registration time
 ```python
 from anthropic import Anthropic
 from aaep_helpers import aaep_tool
@@ -389,8 +384,7 @@ A complete worked example is in [`../examples/producers/python-anthropic-sdk/`](
 
 ### 3.5 Semantic Kernel
 
-Semantic Kernel offers function filters, which fit the **middleware pattern**. Register a filter on the kernel:
-
+Semantic Kernel offers function filters, which fit the **middleware pattern**. Register a filter on the kernel
 ```csharp
 kernel.FunctionFilters.Add(new AAEPFunctionFilter(emitter));
 ```
@@ -413,8 +407,7 @@ The confirmation flow is the most error-prone part of an AAEP integration. Get t
 
 ### 4.1 The mandatory sequence
 
-For any irreversible action (or any action your product policy treats as confirmation-required):
-
+For any irreversible action (or any action your product policy treats as confirmation-required)
 ```
 1. Producer emits agent.awaiting.confirmation (with reply_token=X, default_decision="reject")
 2. Producer BLOCKS (does not execute the action)
@@ -427,8 +420,7 @@ For any irreversible action (or any action your product policy treats as confirm
 
 ### 4.2 What "blocking" means in code
 
-The producer's logic must literally not call the tool until step 3 completes. Concretely:
-
+The producer's logic must literally not call the tool until step 3 completes. Concretely
 ```python
 async def execute_with_confirmation(tool_fn, args, session_id):
     reply_token = emitter.make_id("rpl")
@@ -458,8 +450,7 @@ async def execute_with_confirmation(tool_fn, args, session_id):
 
 ### 4.3 Default decision rules (machine-verified)
 
-The JSON Schema for `agent.awaiting.confirmation` enforces these at validation time:
-
+The JSON Schema for `agent.awaiting.confirmation` enforces these at validation time
 | Action characteristics | Required `default_decision` |
 |---|---|
 | `irreversible=true` AND `risk_level=high` | MUST be `reject` |
@@ -532,8 +523,7 @@ class StreamCoalescer:
 
 ### 5.2 Adapting to subscriber preferences
 
-The subscriber declares its preferred `coalesce_boundaries` during the handshake. Honor what was negotiated:
-
+The subscriber declares its preferred `coalesce_boundaries` during the handshake. Honor what was negotiated
 ```python
 if "completion" in honored_coalesce_boundaries and len(honored_coalesce_boundaries) == 1:
     # Subscriber only wants the final result; buffer everything
@@ -576,8 +566,7 @@ class TokenBucket:
         return False
 ```
 
-Emit events through the bucket:
-
+Emit events through the bucket
 ```python
 def emit_with_backpressure(event):
     if event.get("urgency") == "critical":
@@ -599,8 +588,7 @@ This is a normative requirement. A subscriber that declares `max_events_per_seco
 
 ### 7.1 Tool errors
 
-When a tool fails or times out, you must emit `agent.tool.completed` — never silently abandon a tool:
-
+When a tool fails or times out, you must emit `agent.tool.completed`: never silently abandon a tool
 ```python
 try:
     result = await tool_fn(**args, timeout=10)
@@ -613,8 +601,7 @@ except Exception as e:
 
 ### 7.2 Session-level errors
 
-If the agent itself fails (LLM down, infrastructure issue, unhandled exception):
-
+If the agent itself fails (LLM down, infrastructure issue, unhandled exception)
 ```python
 emit_session_errored(
     error_category="transient",  # or "permanent", "requires_user", "unknown"
@@ -646,8 +633,7 @@ The following mistakes are flagged by the conformance test suite. Avoid them.
 
 ## 9. Production deployment checklist
 
-Before shipping AAEP support to production:
-
+Before shipping AAEP support to production
 - [ ] Run the conformance test suite at your target level. Publish the report.
 - [ ] Verify every irreversible tool emits `awaiting.confirmation` before executing.
 - [ ] Verify `default_decision` follows the rules in §4.3.
@@ -675,8 +661,7 @@ The suite generates a machine-readable report (`conformance-report.json`) and a 
 
 ### 10.2 Use the CLI debug subscriber
 
-For interactive debugging, run the CLI debug subscriber:
-
+For interactive debugging, run the CLI debug subscriber
 ```bash
 python ../examples/subscribers/cli-debug/aaep_listen.py --connect <your-endpoint>
 ```
@@ -685,8 +670,7 @@ It prints every event in human-readable form with timing information. Excellent 
 
 ### 10.3 Use capture and replay
 
-To verify a problematic session:
-
+To verify a problematic session
 ```bash
 aaep-capture --endpoint <your-endpoint> --output session.aaep
 aaep-replay --input session.aaep --visualize

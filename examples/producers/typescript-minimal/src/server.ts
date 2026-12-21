@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+// SPDX-License-Identifier: MIT
 /**
  * HTTP/SSE server wrapping the TypeScript AgentLoop for conformance testing.
  *

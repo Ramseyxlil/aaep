@@ -1,5 +1,7 @@
+// Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+// SPDX-License-Identifier: MIT
 /**
- * AgentLoop — TypeScript port of the Python python-minimal AgentLoop.
+ * AgentLoop: TypeScript port of the Python python-minimal AgentLoop.
  *
  * Production-grade reference of the manual loop pattern with a mock LLM
  * for portability. Replace `_MockLLM` with a real client (Anthropic, OpenAI,
@@ -18,6 +20,14 @@ import { StreamCoalescer } from "./coalescer.js";
 
 // === Tool descriptor ===
 
+/**
+ * Description of a tool the agent can call.
+ *
+ * riskLevel and irreversible are optional, and leaving them out means "not
+ * classified" rather than "safe". A descriptor written without them is a
+ * descriptor whose author did not say what the tool does. Unclassified tools
+ * are routed through the confirmation protocol; see AgentLoop.executeTool.
+ */
 export interface ToolDescriptor {
     name: string;
     description: string;
@@ -26,12 +36,23 @@ export interface ToolDescriptor {
     irreversible?: boolean;
 }
 
+/** True only when both risk fields were set explicitly. */
+export function isDescriptorClassified(descriptor: ToolDescriptor): boolean {
+    return descriptor.riskLevel !== undefined && descriptor.irreversible !== undefined;
+}
+
 
 // === Agent loop options ===
 
 export interface AgentLoopOptions {
     emitter: AAEPEmitter;
     tools?: ToolDescriptor[];
+    /**
+     * Turns off the fail-closed default. Leave unset unless you accept that
+     * unclassified tool calls will run without a confirmation prompt. When
+     * set, every unclassified call warns.
+     */
+    allowUnclassified?: boolean;
 }
 
 
@@ -41,6 +62,7 @@ export class AgentLoop {
     private readonly emitter: AAEPEmitter;
     private readonly tools: Map<string, ToolDescriptor>;
     private readonly llm: _MockLLM;
+    private readonly allowUnclassified: boolean;
     private readonly activeSessions: Map<string, AbortController> = new Map();
 
     constructor(options: AgentLoopOptions) {
@@ -49,6 +71,7 @@ export class AgentLoop {
             (options.tools ?? this.defaultTools()).map((t) => [t.name, t]),
         );
         this.llm = new _MockLLM();
+        this.allowUnclassified = options.allowUnclassified ?? false;
     }
 
     /**
@@ -61,7 +84,7 @@ export class AgentLoop {
         const sessionId = this.emitter.startSession({
             summaryNormal: `Processing: ${userMessage.slice(0, 80)}`,
             requestText: userMessage,
-            requestedBy: opts.userId ? `user:${opts.userId}` : undefined,
+            requestedBy: opts.userId ? `user:${opts.userId}`: undefined,
             toolsAvailable: Array.from(this.tools.keys()),
         });
 
@@ -200,7 +223,7 @@ export class AgentLoop {
                     summaryNormal: "Session cancelled.",
                 });
             } else {
-                const err = error instanceof Error ? error : new Error(String(error));
+                const err = error instanceof Error ? error: new Error(String(error));
                 this.emitter.errorSession({
                     sessionId,
                     errorCategory: classifyErrorCategory(err),
@@ -223,12 +246,20 @@ export class AgentLoop {
         const aaepCallId = makeId("call");
         const args = toolCall.arguments;
 
-        const { riskLevel, irreversible } = descriptor
-            ? {
-                  riskLevel: descriptor.riskLevel ?? "low",
-                  irreversible: descriptor.irreversible ?? false,
-              }
-            : classifyRisk(toolCall.name);
+        // Use descriptor metadata only when the descriptor actually carries
+        // it. A missing descriptor, or one that never set riskLevel and
+        // irreversible, is unclassified: classifyRisk then falls back to the
+        // name heuristic and, failing that, to high risk and irreversible, so
+        // the call is gated below rather than executed on an assumption.
+        const { riskLevel, irreversible } =
+            descriptor && isDescriptorClassified(descriptor)
+                ? {
+                      riskLevel: descriptor.riskLevel as "low" | "medium" | "high",
+                      irreversible: descriptor.irreversible as boolean,
+                  }
+               : classifyRisk(toolCall.name, {
+                      allowUnclassified: this.allowUnclassified,
+                  });
 
         // Emit tool.invoked BEFORE side effect
         this.emitter.toolInvoked({
@@ -248,7 +279,7 @@ export class AgentLoop {
                 action: `Call ${toolCall.name} with: ${safeArgsSummary(args, 200)}`,
                 consequence: irreversible
                     ? "This action cannot be easily undone."
-                    : "This action will be executed.",
+                   : "This action will be executed.",
                 timeoutSeconds: 300,
                 defaultDecision: "reject",
                 riskLevel,
@@ -287,13 +318,13 @@ export class AgentLoop {
             return result;
 
         } catch (error: unknown) {
-            const err = error instanceof Error ? error : new Error(String(error));
+            const err = error instanceof Error ? error: new Error(String(error));
             const isTimeout = err.name === "TimeoutError" || err.message.includes("timeout");
             this.emitter.toolCompleted({
                 sessionId,
                 tool: toolCall.name,
                 toolCallId: aaepCallId,
-                status: isTimeout ? "timeout" : "error",
+                status: isTimeout ? "timeout": "error",
                 errorMessage: err.message.slice(0, 1000),
             });
             throw error;
@@ -363,7 +394,7 @@ class _MockLLM {
         this.calls++;
 
         const lastMsg = messages[messages.length - 1];
-        const lastText = typeof lastMsg?.content === "string" ? lastMsg.content : "";
+        const lastText = typeof lastMsg?.content === "string" ? lastMsg.content: "";
         const lower = lastText.toLowerCase();
 
         // On the first call, sometimes call a tool to exercise the flow

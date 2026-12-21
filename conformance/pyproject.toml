@@ -62,6 +62,8 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23.0",
     "pytest-cov>=4.1.0",
+    "hypothesis>=6.0",
+    "pytest-timeout>=2.2.0",
     "ruff>=0.3.0",
     "mypy>=1.8.0",
     "types-PyYAML",
@@ -122,6 +124,7 @@ markers = [
     "level2: Level 2 conformance tests",
     "level3: Level 3 conformance tests",
     "slow: Tests that take longer than 5 seconds",
+    "property: Property-based tests driven by Hypothesis",
 ]
 
 [tool.ruff]

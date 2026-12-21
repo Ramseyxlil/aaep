@@ -1,13 +1,14 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 AAEP Narrator Bridge.
 
 Standalone Windows bridge that subscribes to AAEP producers and exposes
 their events to Microsoft Narrator via Windows UI Automation (UIA).
-Unlike the NVDA add-on, this is a separate process — Narrator does not
+Unlike the NVDA add-on, this is a separate process: Narrator does not
 have a third-party add-on mechanism.
 
-Public API:
-
+Public API
     from aaep_narrator_bridge import (
         AAEPNarratorBridge,        # Main bridge class
         NarratorAnnouncer,         # UIA window wrapper
@@ -15,8 +16,7 @@ Public API:
         Configuration,             # User preferences
     )
 
-CLI entry point:
-
+CLI entry point
     aaep-narrator-bridge --endpoint http://localhost:8080
 
 See README.md for architecture, limitations, and Windows-specific notes.

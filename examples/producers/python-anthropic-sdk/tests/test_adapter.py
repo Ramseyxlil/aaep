@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 Tests for AnthropicAAEPAdapter.
 
@@ -13,6 +15,8 @@ Run with:  pytest tests/
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import os
 from unittest.mock import patch
 
@@ -140,6 +144,7 @@ class TestToolUse:
                 "input_schema": {"type": "object", "properties": {}},
             }],
             tool_handlers={"fetch_balance": lambda account="checking": f"Balance: $100"},
+            low_risk_tools={"fetch_balance"},
         )
 
         invoked = _events_of_type(collected_events, "aaep:agent.tool.invoked")
@@ -165,6 +170,7 @@ class TestToolUse:
                 "input_schema": {"type": "object", "properties": {}},
             }],
             tool_handlers={"fetch_balance": lambda account="checking": "Balance: $3,247.18"},
+            low_risk_tools={"fetch_balance"},
         )
 
         completed = _events_of_type(collected_events, "aaep:agent.tool.completed")
@@ -248,6 +254,7 @@ class TestErrorHandling:
                 "input_schema": {"type": "object", "properties": {}},
             }],
             tool_handlers={},  # No handler registered!
+            low_risk_tools={"fetch_balance"},
         )
 
         completed = _events_of_type(collected_events, "aaep:agent.tool.completed")
@@ -319,3 +326,176 @@ class TestConformanceSmoke:
         errored = _events_of_type(collected_events, "aaep:agent.session.errored")
         for event in errored:
             assert event["urgency"] == "critical"
+
+
+# === Fail-closed behaviour through the real adapter ===
+
+class TestUnclassifiedToolsFailClosed:
+    """
+    An unclassified tool must not reach its handler without passing through
+    the confirmation protocol.
+
+    These drive run_session, the same entry point an integrator uses. The bug
+    being guarded against was that a tool in neither high_risk_tools nor
+    irreversible_tools, and matching nothing in the name heuristic, executed
+    with risk_level "low" and irreversible False, so the gate never fired.
+    """
+
+    @staticmethod
+    async def _wait_for_confirmation(events, timeout=10.0):
+        """Poll until the adapter emits a confirmation gate, or give up."""
+        deadline = asyncio.get_running_loop().time() + timeout
+        while asyncio.get_running_loop().time() < deadline:
+            found = _events_of_type(events, "aaep:agent.awaiting.confirmation")
+            if found:
+                return found
+            await asyncio.sleep(0.01)
+        return _events_of_type(events, "aaep:agent.awaiting.confirmation")
+
+    @staticmethod
+    def _auto_respond(adapter, events, decision):
+        """
+        Answer every confirmation the adapter raises, with the same decision.
+
+        The mock loop iterates until it runs out of turns, so it gates on each
+        pass. Without a standing responder the session would sit on the first
+        unanswered gate, which is correct behaviour but makes the test hang.
+        """
+        answered = set()
+
+        async def _responder():
+            while True:
+                for event in list(
+                    _events_of_type(events, "aaep:agent.awaiting.confirmation")
+                ):
+                    token = event["reply_token"]
+                    if token not in answered:
+                        answered.add(token)
+                        adapter.emitter.submit_reply(token, decision)
+                await asyncio.sleep(0.01)
+
+        return asyncio.create_task(_responder()), answered
+
+    @pytest.mark.asyncio
+    async def test_unclassified_tool_blocks_on_confirmation(
+        self, adapter_no_key, collected_events,
+    ):
+        calls = []
+
+        async def _run():
+            await adapter_no_key.run_session(
+                user_message="Check my balance",
+                tools=[{
+                    "name": "fetch_balance",
+                    "description": "Get balance",
+                    "input_schema": {"type": "object", "properties": {}},
+                }],
+                tool_handlers={
+                    "fetch_balance": lambda **kw: calls.append(kw) or "Balance: $100"
+                },
+                # No low_risk_tools: the tool is unclassified.
+            )
+
+        task = asyncio.create_task(_run())
+        confirmations = await self._wait_for_confirmation(collected_events)
+
+        assert len(confirmations) == 1, "unclassified tool did not request confirmation"
+        assert confirmations[0]["risk_level"] == "high"
+        assert confirmations[0]["irreversible"] is True
+        assert confirmations[0]["default_decision"] == "reject"
+        assert calls == [], "handler ran before the user confirmed"
+
+        responder, _answered = self._auto_respond(
+            adapter_no_key, collected_events, "reject"
+        )
+        try:
+            await asyncio.wait_for(task, timeout=20)
+        finally:
+            responder.cancel()
+        assert calls == [], "handler ran after the user declined"
+
+    @pytest.mark.asyncio
+    async def test_unclassified_tool_invoked_event_is_not_low_risk(
+        self, adapter_no_key, collected_events,
+    ):
+        async def _run():
+            await adapter_no_key.run_session(
+                user_message="Check my balance",
+                tools=[{
+                    "name": "fetch_balance",
+                    "description": "Get balance",
+                    "input_schema": {"type": "object", "properties": {}},
+                }],
+                tool_handlers={"fetch_balance": lambda **kw: "ok"},
+            )
+
+        task = asyncio.create_task(_run())
+        await self._wait_for_confirmation(collected_events)
+
+        invoked = _events_of_type(collected_events, "aaep:agent.tool.invoked")
+        assert invoked[0]["risk_level"] == "high"
+        assert invoked[0]["irreversible"] is True
+
+        responder, _answered = self._auto_respond(
+            adapter_no_key, collected_events, "reject"
+        )
+        try:
+            await asyncio.wait_for(task, timeout=20)
+        finally:
+            responder.cancel()
+
+    @pytest.mark.asyncio
+    async def test_opt_out_restores_permissive_default(self, collected_events, caplog):
+        with patch.dict(os.environ, {}, clear=True):
+            adapter = AnthropicAAEPAdapter(
+                send_event=collected_events.append, allow_unclassified=True
+            )
+        calls = []
+
+        with caplog.at_level(logging.WARNING):
+            await asyncio.wait_for(
+                adapter.run_session(
+                    user_message="Check my balance",
+                    tools=[{
+                        "name": "fetch_balance",
+                        "description": "Get balance",
+                        "input_schema": {"type": "object", "properties": {}},
+                    }],
+                    tool_handlers={
+                        "fetch_balance": lambda **kw: calls.append(kw) or "Balance"
+                    },
+                ),
+                timeout=15,
+            )
+
+        assert _events_of_type(collected_events, "aaep:agent.awaiting.confirmation") == []
+        assert calls, "handler never ran under the opt-out"
+        assert any("allow_unclassified" in r.message for r in caplog.records)
+
+    @pytest.mark.asyncio
+    async def test_classified_low_risk_tool_runs_unguarded(
+        self, adapter_no_key, collected_events,
+    ):
+        """A tool the integrator classified as safe is not gated."""
+        calls = []
+        await asyncio.wait_for(
+            adapter_no_key.run_session(
+                user_message="Check my balance",
+                tools=[{
+                    "name": "fetch_balance",
+                    "description": "Get balance",
+                    "input_schema": {"type": "object", "properties": {}},
+                }],
+                tool_handlers={
+                    "fetch_balance": lambda **kw: calls.append(kw) or "Balance"
+                },
+                low_risk_tools={"fetch_balance"},
+            ),
+            timeout=15,
+        )
+
+        assert _events_of_type(collected_events, "aaep:agent.awaiting.confirmation") == []
+        assert calls, "classified low-risk handler never ran"
+        invoked = _events_of_type(collected_events, "aaep:agent.tool.invoked")
+        assert invoked[0]["risk_level"] == "low"
+        assert invoked[0]["irreversible"] is False

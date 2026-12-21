@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-LangChainAAEPHandler — translates LangChain callbacks into AAEP events.
+LangChainAAEPHandler: translates LangChain callbacks into AAEP events.
 
 LangChain calls into our handler at each lifecycle point of an agent run:
 - on_chain_start / on_chain_end / on_chain_error
@@ -23,15 +25,16 @@ useful AT signal.
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 from uuid import UUID
 
 try:
     from langchain_core.callbacks import BaseCallbackHandler
-except ImportError:  # pragma: no cover
+except ImportError: # pragma: no cover
     # Provide a graceful fallback for environments without langchain installed
-    class BaseCallbackHandler:  # type: ignore[no-redef]
+    class BaseCallbackHandler: # type: ignore[no-redef]
         pass
 
 from aaep_minimal_producer.emitter import (
@@ -42,6 +45,9 @@ from aaep_minimal_producer.emitter import (
     make_id,
     safe_args_summary,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 # Mapping from LangChain tool name to a quick risk heuristic.
@@ -83,7 +89,14 @@ class LangChainAAEPHandler(BaseCallbackHandler):
         agent_name: str = "AAEP LangChain Producer",
         model: str | None = None,
         tool_risk_overrides: dict[str, str] | None = None,
+        allow_unclassified: bool = False,
     ):
+        """
+        allow_unclassified turns off the fail-closed default for tools that
+        have no entry in tool_risk_overrides and no match in the name
+        heuristic. Leave it False unless you accept that unclassified
+        LangChain tools will run without a confirmation prompt.
+        """
         super().__init__()
         self.emitter = AAEPEmitter(
             send_event=send_event,
@@ -93,11 +106,13 @@ class LangChainAAEPHandler(BaseCallbackHandler):
             model=model,
         )
         self.tool_risk_overrides = tool_risk_overrides or {}
+        self.allow_unclassified = allow_unclassified
 
         # Per-run state. LangChain's run_id (UUID) is the key.
         self._run_to_session: dict[UUID, str] = {}      # run_id -> aaep session_id
         self._run_to_tool_call: dict[UUID, str] = {}    # tool run_id -> aaep tool_call_id
         self._run_to_tool_name: dict[UUID, str] = {}    # tool run_id -> tool name
+        self._run_to_reply_token: dict[UUID, str] = {}  # tool run_id -> reply_token
         self._coalescers: dict[UUID, StreamCoalescer] = {}  # llm run_id -> coalescer
         self._session_state: dict[str, str] = {}        # session_id -> last known state
         self._session_tool_count: dict[str, int] = {}   # session_id -> tools invoked
@@ -116,7 +131,7 @@ class LangChainAAEPHandler(BaseCallbackHandler):
     ) -> None:
         """A LangChain Chain begins executing."""
         if parent_run_id is None:
-            # Outermost chain — start a new AAEP session
+            # Outermost chain: start a new AAEP session
             user_input = self._extract_user_input(inputs)
             session_id = self.emitter.start_session(
                 summary_normal=f"Processing: {user_input[:80]}",
@@ -128,7 +143,7 @@ class LangChainAAEPHandler(BaseCallbackHandler):
             self._session_start_time[session_id] = time.monotonic()
             self._transition(session_id, "thinking", "Considering the request.")
         else:
-            # Nested chain — use the parent's session
+            # Nested chain: use the parent's session
             parent_session = self._find_session_for_run(parent_run_id)
             if parent_session:
                 self._run_to_session[run_id] = parent_session
@@ -147,7 +162,7 @@ class LangChainAAEPHandler(BaseCallbackHandler):
             return
 
         if parent_run_id is None:
-            # Outermost chain ended — complete the session
+            # Outermost chain ended: complete the session
             duration_ms = int(
                 (time.monotonic() - self._session_start_time.get(session_id, 0)) * 1000
             )
@@ -312,9 +327,50 @@ class LangChainAAEPHandler(BaseCallbackHandler):
             summary_normal=f"Calling {tool_name}.",
         )
 
+        # Anything irreversible or high risk, which includes every
+        # unclassified tool, goes through the confirmation protocol so the
+        # subscriber hears about it before the side effect lands.
+        if irreversible or risk_level == "high":
+            reply_token = self.emitter.await_confirmation(
+                session_id=session_id,
+                action=f"Call {tool_name} with arguments: {args_str[:200]}",
+                consequence=(
+                    "This action cannot be easily undone."
+                    if irreversible
+                    else "This action will be executed."
+                ),
+                timeout_seconds=300,
+                default_decision="reject",
+                risk_level=risk_level,
+                irreversible=irreversible,
+                summary_normal=f"Confirm: call {tool_name}?",
+            )
+            self._run_to_reply_token[run_id] = reply_token
+            logger.warning(
+                "Tool %r is %s risk%s and emitted agent.awaiting.confirmation "
+                "(reply_token=%s). LangChain's callback API cannot stop a tool "
+                "call in progress, so the decision has to be enforced in your "
+                "tool wrapper; see this package's README. Call "
+                "handler.decision_for_run(run_id) to read the reply token.",
+                tool_name,
+                risk_level,
+                " and irreversible" if irreversible else "",
+                reply_token,
+            )
+
         self._session_tool_count[session_id] = (
             self._session_tool_count.get(session_id, 0) + 1
         )
+
+    def reply_token_for_run(self, run_id: UUID) -> str | None:
+        """
+        Return the confirmation reply_token emitted for a tool run, if any.
+
+        Your tool wrapper uses this to find the pending confirmation for a
+        call, wait on it, and refuse to run the tool unless the decision came
+        back "accept".
+        """
+        return self._run_to_reply_token.get(run_id)
 
     def on_tool_end(
         self,
@@ -387,7 +443,15 @@ class LangChainAAEPHandler(BaseCallbackHandler):
         return self._run_to_session.get(run_id)
 
     def _classify_tool(self, tool_name: str) -> tuple[str, bool]:
-        """Return (risk_level, irreversible) for a tool, using overrides first."""
+        """
+        Return (risk_level, irreversible) for a tool, using overrides first.
+
+        A tool with no override and no match in the name heuristic is
+        unclassified, and classify_risk returns high and irreversible for it
+        so the confirmation protocol applies. LangChain hands tools to the
+        callback by name only, so an agent can call a tool this process has
+        never been told anything about; that case has to fail closed.
+        """
         override = self.tool_risk_overrides.get(tool_name)
         if override == "high":
             return "high", True
@@ -397,7 +461,7 @@ class LangChainAAEPHandler(BaseCallbackHandler):
             return "low", False
         if tool_name in HIGH_RISK_TOOL_NAMES:
             return "high", True
-        return classify_risk(tool_name)
+        return classify_risk(tool_name, allow_unclassified=self.allow_unclassified)
 
     @staticmethod
     def _extract_user_input(inputs: dict[str, Any]) -> str:
@@ -425,6 +489,7 @@ def make_aaep_handler(
     agent_name: str = "AAEP LangChain Producer",
     model: str | None = None,
     tool_risk_overrides: dict[str, str] | None = None,
+    allow_unclassified: bool = False,
 ) -> LangChainAAEPHandler:
     """Create a LangChainAAEPHandler with sensible defaults."""
     return LangChainAAEPHandler(
@@ -433,6 +498,7 @@ def make_aaep_handler(
         agent_name=agent_name,
         model=model,
         tool_risk_overrides=tool_risk_overrides,
+        allow_unclassified=allow_unclassified,
     )
 
 

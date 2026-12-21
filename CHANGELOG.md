@@ -4,9 +4,9 @@ All notable changes to the AAEP specification, schemas, conformance test suite, 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and AAEP versioning adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) with the following protocol-specific conventions:
 
-- **Major version (X.0.0)** — Breaking changes to the wire format, event semantics, or subscription handshake. Implementations conforming to a prior major version may no longer conform.
-- **Minor version (0.X.0)** — Backward-compatible additions: new event types, new optional fields, new conformance levels, new transport bindings, or new extension mechanisms.
-- **Patch version (0.0.X)** — Clarifications, typo fixes, schema corrections that do not change semantics, and editorial improvements.
+- **Major version (X.0.0)**: breaking changes to the wire format, event semantics, or subscription handshake. Implementations conforming to a prior major version may no longer conform.
+- **Minor version (0.X.0)**: backward-compatible additions: new event types, new optional fields, new conformance levels, new transport bindings, or new extension mechanisms.
+- **Patch version (0.0.X)**: clarifications, typo fixes, schema corrections that do not change semantics, and editorial improvements.
 
 Conformance claims should reference the major version (e.g., "AAEP v1 Level 2 conformant"). Implementations may also claim conformance to a specific minor version when relying on features introduced in that minor version.
 
@@ -19,7 +19,20 @@ The process for proposing changes is documented in [governance/CONTRIBUTING.md](
 Changes prepared for the next release will be listed here. When a release is cut, this section is renamed to the new version number and a fresh `[Unreleased]` block is created above it.
 
 ### Added
-- *Nothing yet.*
+- `governance/COMMUNITY_NORMS.md`, holding the accessibility-specific community
+  norms and the confidentiality commitments that apply alongside the Code of
+  Conduct. `CODE_OF_CONDUCT.md` is now the Contributor Covenant 2.1 with only
+  the contact addresses filled in, so the project-specific material lives in
+  its own document and the standard text stays recognisable.
+- `governance/proposals/ACP-0003-fail-closed-classification.md`, a Draft
+  proposal to add the normative wording for the fail-closed change described
+  under Security below. The specification text itself is unchanged pending
+  that proposal.
+- `governance/SUPPORT.md`, and generated copies of the community health files
+  in `.github/` so GitHub detects them, produced by
+  `scripts/sync-community-files`.
+- `codemeta.json`, matching `CITATION.cff`.
+- `website/src/.well-known/security.txt`, per RFC 9116.
 
 ### Changed
 - *Nothing yet.*
@@ -31,14 +44,69 @@ Changes prepared for the next release will be listed here. When a release is cut
 - *Nothing yet.*
 
 ### Fixed
-- *Nothing yet.*
+- The Pages deploy no longer drops dot-prefixed paths.
+  `actions/upload-pages-artifact` defaults `include-hidden-files` to false,
+  which adds `--exclude=.[^/]*` to the tar it builds, so `.well-known/` and
+  `.nojekyll` were removed from every artifact after a successful build. That
+  is why `/.well-known/security.txt` and `/.well-known/funding-manifest-urls`
+  returned 404 in production. The workflow now sets `include-hidden-files:
+  true` and verifies the entries are present in the artifact before deploying.
+- Broken links: 9 in the built site, 6 on the live site, 8 across the
+  repository's markdown, and 10 dead external links. The site build now fails
+  on a broken internal link or anchor instead of reporting it as a warning.
+- `CITATION.cff` did not validate: its `references` entries were missing the
+  required `authors` field.
+- Every page of the site declared the home page as its canonical URL.
 
 ### Security
-- *Nothing yet.*
+- Unclassified tool calls now fail closed in every reference producer, bridge
+  and extension. Previously, when a tool had no risk classification, the
+  integration examples filled in `risk_level: "low"` and `irreversible: false`
+  and carried on. A tool nobody has classified is not known to be safe, only
+  unexamined, so that default meant the confirmation safeguard never saw the
+  calls that most needed it: exactly the ones whose consequences nobody had
+  assessed. An unclassified tool is now treated as high risk and irreversible,
+  which routes it through the confirmation protocol, and the Microsoft Agent
+  Framework middleware blocks it outright by raising when the user declines.
+  Integrators who want the old behaviour can set `allow_unclassified` (or
+  `allowUnclassified` in TypeScript, or `"allow_unclassified": true` in the
+  MCP bridge's risk config), which logs a warning on every unclassified call
+  so that turning off a safety control is visible in the logs.
+- Producers now have a way to state that a tool *is* safe. The Anthropic SDK
+  adapter and the Microsoft Agent Framework middleware previously accepted
+  only `high_risk_tools` and `irreversible_tools`, so there was no way to
+  declare a tool low risk; both now take `low_risk_tools`. Without that, every
+  unlisted tool would have been gated with no way to opt a known-safe tool
+  out.
+- The LangChain callback handler now emits `agent.awaiting.confirmation` for
+  irreversible and high-risk tools, which it previously never did for any
+  risk level. LangChain's callback API cannot stop a tool call in progress, so
+  the handler also exposes `reply_token_for_run(run_id)` and logs a warning
+  explaining that the decision has to be enforced in the integrator's tool
+  wrapper.
+- `ToolDescriptor.risk_level` and `ToolDescriptor.irreversible` now default to
+  `None` rather than to `"low"` and `False`. A descriptor written without them
+  is one whose author did not say what the tool does, which is not the same
+  thing as one that says the tool is safe.
+- The OpenTelemetry bridge now records `aaep.risk_level` as `"unclassified"`
+  when an event omits it, rather than as `"low"`. Recording `"low"` told an
+  operator reading the trace that somebody had assessed the tool as safe, when
+  nobody had.
+- The medical and HIPAA extension now defaults unmatched clinical tools to
+  irreversible as well as high risk. An unclassified tool in a clinical
+  setting is as likely to be an order that cannot be recalled as a lookup that
+  can.
+- Added conformance check `L2-CONF-007` and scenario `L2-CONF-UNCLASSIFIED`,
+  which fail a producer that reports a tool as low risk and reversible while
+  also raising a confirmation for the same `tool_call_id`. The contradiction
+  shows the reported risk was a default rather than an assessment.
+- Added property-based tests, driven by Hypothesis, over envelope validation
+  and the schema validators, so a malformed or hostile event is reported
+  rather than raising out of the validator.
 
 ---
 
-## [1.0.0] — 2026-06-30
+## [1.0.0] - 2026-06-30
 
 First public release of the Agent Accessibility Event Protocol.
 

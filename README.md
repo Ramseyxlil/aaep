@@ -1,13 +1,17 @@
-# AAEP — Agent Accessibility Event Protocol
+# AAEP: Agent Accessibility Event Protocol
 
 > **AAEP is an open protocol that lets AI agents tell assistive technology what they are doing, in a language any screen reader, voice control, or alternative input device can understand.**
 
-[![Spec](https://img.shields.io/badge/spec-v1.0.0-blue)](spec/SPEC.md)
-[![License: Spec CC-BY-4.0](https://img.shields.io/badge/spec-CC--BY--4.0-lightgrey)](LICENSE-CC-BY-4.0)
-[![License: Code MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE-MIT)
 [![Conformance Tests](https://github.com/Ramseyxlil/aaep/actions/workflows/conformance-tests.yml/badge.svg)](https://github.com/Ramseyxlil/aaep/actions/workflows/conformance-tests.yml)
+[![Spec Build](https://github.com/Ramseyxlil/aaep/actions/workflows/spec-build.yml/badge.svg)](https://github.com/Ramseyxlil/aaep/actions/workflows/spec-build.yml)
+[![CodeQL](https://github.com/Ramseyxlil/aaep/actions/workflows/codeql.yml/badge.svg)](https://github.com/Ramseyxlil/aaep/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Ramseyxlil/aaep/badge)](https://scorecard.dev/viewer/?uri=github.com/Ramseyxlil/aaep)
+[![PyPI: aaep-conformance](https://img.shields.io/pypi/v/aaep-conformance?label=pypi%20aaep-conformance)](https://pypi.org/project/aaep-conformance/)
+[![npm: @aaep/typescript-producer](https://img.shields.io/npm/v/@aaep/typescript-producer?label=npm%20%40aaep%2Ftypescript-producer)](https://www.npmjs.com/package/@aaep/typescript-producer)
+[![Spec: CC-BY-4.0](https://img.shields.io/badge/spec-CC--BY--4.0-lightgrey)](LICENSE-CC-BY-4.0)
+[![Code: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE-MIT)
+[![Spec version](https://img.shields.io/badge/spec-v1.0.0-blue)](spec/SPEC.md)
 [![Website](https://img.shields.io/badge/website-aaep--protocol.org-blue)](https://aaep-protocol.org)
-[![PyPI](https://img.shields.io/pypi/v/aaep-conformance)](https://pypi.org/project/aaep-conformance/)
 
 ---
 
@@ -72,7 +76,7 @@ pip install aaep-minimal-producer
 The TypeScript producer is on npm:
 
 ```bash
-npm install aaep-typescript-producer
+npm install @aaep/typescript-producer
 ```
 
 A React-based web subscriber is on npm:
@@ -125,7 +129,7 @@ For a full explanation of why each folder exists, read **[governance/GOVERNANCE.
 1. **Protocols outlive libraries.** AAEP is a specification; implementations are downstream artifacts.
 2. **Rigid core, extensible periphery.** Twelve standard event types with fixed semantics; an extension mechanism that lets anyone add new types, fields, transports, and capabilities without breaking compatibility.
 3. **No vendor capture.** Spec is CC-BY-4.0, code is MIT, governance is open, no single company can take AAEP private.
-4. **Disabled users are co-authors.** Every major design decision is validated with disabled developers and users; the spec credits them.
+4. **Disabled users are co-authors.** Review of design decisions with disabled developers is planned and will be recorded in [`spec/SPEC.md`](spec/SPEC.md). Participants will be credited there by name, with their consent.
 5. **Conformance is verifiable.** Claims of AAEP support must pass an open test suite. Without enforcement, "compliance" is marketing.
 
 ## Conformance levels
@@ -140,25 +144,30 @@ A producer or subscriber that passes the conformance test suite at a given level
 
 ## Stability and support window
 
-AAEP v1.0.0 ships with the following stability commitments:
+AAEP v1.0.0 launched on 30 June 2026. The stability commitments for the v1.x
+series are:
 
-- **Backward-compatible** schema and behavioral stability throughout the v1.x series.
-- **Full support window:** June 2026 through June 2031 (5 years).
-- **Security-only maintenance:** through June 2033 (2 additional years).
+- **Backward-compatible** schema and behavioural stability throughout the v1.x series. This one is enforced by the conformance suite, not by a promise.
+- **Intended full support window:** June 2026 through June 2031 (5 years).
+- **Intended security-only maintenance:** through June 2033 (2 further years).
+
+The project intends to provide long-term support for 1.x. Details will be set once there are more maintainers. See [governance/GOVERNANCE.md](governance/GOVERNANCE.md) §5.3.
 
 See **[governance/ROADMAP.md](governance/ROADMAP.md)** for the public roadmap.
 
 ## Adopters
 
-A current list of organizations and projects with AAEP support lives in **[governance/ADOPTERS.md](governance/ADOPTERS.md)**. If you have shipped AAEP support, please open a pull request adding yourself.
+There are no external adopters yet. [`governance/ADOPTERS.md`](governance/ADOPTERS.md) is the list; the implementations in [`examples/`](examples/) are the project's own.
+
+If you have shipped AAEP support, open a pull request adding yourself. The criteria for listing are in that file.
 
 ## Governance
 
-AAEP was **founded by [Abdulrafiu Izuafa](https://www.linkedin.com/in/abdulrafiu-izuafa-a9a451264/), open to all contributors**. The protocol's long-term home is intended to be a foundation; this repository is the staging ground.
+AAEP was founded by **Abdulrafiu Izuafa**, currently its only maintainer. A Steering Committee, working groups, and a foundation are planned; [`governance/GOVERNANCE.md`](governance/GOVERNANCE.md) opens with a table of which bodies exist today and the condition that brings each planned one into being.
 
-Decisions follow the proposal process documented in **[governance/CONTRIBUTING.md](governance/CONTRIBUTING.md)**. Major changes are tracked as AAEP Change Proposals (ACPs) in **[governance/proposals/](governance/proposals/)**.
+Decisions are made in public, in the repository, with the reasoning recorded. Major changes are tracked as AAEP Change Proposals in [`governance/proposals/`](governance/proposals/), which has its own [README](governance/proposals/README.md) explaining the process.
 
-Maintainers are listed in **[governance/MAINTAINERS.md](governance/MAINTAINERS.md)**.
+Maintainers are listed in [`governance/MAINTAINERS.md`](governance/MAINTAINERS.md).
 
 ## License
 
@@ -169,13 +178,45 @@ This repository uses a split-license model:
 
 This combination lets anyone, including commercial entities, implement and ship AAEP freely with appropriate attribution. See **[LICENSE](LICENSE)** for the combined notice and **[NOTICE](NOTICE)** for attributions.
 
-## Citing AAEP
-
-If you reference AAEP in academic or industry work, please use the citation metadata in **[CITATION.cff](CITATION.cff)**.
-
 ## Security
 
-If you discover a security issue in the protocol or any reference implementation, please follow the responsible disclosure process in **[governance/SECURITY.md](governance/SECURITY.md)** rather than opening a public issue.
+**Do not report security issues in public Issues, Discussions, pull requests, or on social media.**
+
+Report privately through [GitHub Private Vulnerability Reporting](https://github.com/Ramseyxlil/aaep/security/advisories/new), or email **security@aaep-protocol.org** if you cannot use GitHub.
+
+[`governance/SECURITY.md`](governance/SECURITY.md) sets out what to include, the response timelines (acknowledgement within 3 working days, first assessment within 10), the 90-day coordinated disclosure default, and how credit works. Machine-readable contact details are at [`/.well-known/security.txt`](https://aaep-protocol.org/.well-known/security.txt), per RFC 9116.
+
+## Contributing
+
+Start with [`governance/CONTRIBUTING.md`](governance/CONTRIBUTING.md). It covers the development setup, the pull request expectations, the DCO sign-off (`git commit -s`), and when a change needs an ACP rather than a pull request.
+
+Every pull request needs an accessibility implications section. That is the one requirement that is never waived: AAEP exists to make agents usable with assistive technology, so a change that cannot say who it affects has not made its case.
+
+Good first contributions: run the conformance suite against your own agent and report what broke, add a translation to the multilingual extension, or fix something in the guides that did not work when you followed it.
+
+## Code of Conduct
+
+[`governance/CODE_OF_CONDUCT.md`](governance/CODE_OF_CONDUCT.md) is the Contributor Covenant 2.1, unmodified apart from the contact addresses.
+
+Report concerns to **conduct@aaep-protocol.org**, or to **conduct-escalation@aaep-protocol.org** if the report concerns the maintainer. Appeals go to **conduct-appeals@aaep-protocol.org**. With one maintainer, all three currently reach the same person; they are listed separately so the routing does not have to change later.
+
+## Support
+
+[`governance/SUPPORT.md`](governance/SUPPORT.md) says where things go:
+
+| What | Where |
+|---|---|
+| Questions, ideas, open-ended discussion | [GitHub Discussions](https://github.com/Ramseyxlil/aaep/discussions) |
+| Bugs and specific, actionable requests | [GitHub Issues](https://github.com/Ramseyxlil/aaep/issues) |
+| Security vulnerabilities | [Private Vulnerability Reporting](https://github.com/Ramseyxlil/aaep/security/advisories/new) |
+
+There is no support contract and no commercial support. `SUPPORT.md` describes typical response times rather than promising any.
+
+## Cite AAEP
+
+Use the metadata in [`CITATION.cff`](CITATION.cff), which GitHub turns into a "Cite this repository" button with BibTeX and APA output. [`codemeta.json`](codemeta.json) carries the same metadata in CodeMeta form for software registries.
+
+Cite the specification version you worked against, which is currently `1.0.0`.
 
 ## Contact
 

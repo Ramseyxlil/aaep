@@ -1,4 +1,4 @@
-# Chapter 7 — Extensions
+# Chapter 7: Extensions
 
 *Status: Normative*
 
@@ -12,8 +12,7 @@ Rather than refuse extensions (causing fragmentation as vendors invent incompati
 
 ## 7.1 What extensions can add
 
-Extensions MAY add the following to a producer-subscriber exchange:
-
+Extensions MAY add the following to a producer-subscriber exchange
 1. **New event types** in a non-`aaep:` namespace, with their own payload schemas.
 2. **Additional fields on existing core events**, placed in the namespaced `extensions` object of the event envelope (§3.4.3).
 3. **Additional capability fields** in the subscription handshake's `capabilities` object, placed under a namespaced key (§5.3.2).
@@ -23,8 +22,7 @@ Extensions MAY add the following to a producer-subscriber exchange:
 
 ## 7.2 What extensions MUST NOT do
 
-Extensions MUST NOT:
-
+Extensions MUST NOT
 1. **Modify the envelope structure.** All required and reserved envelope fields specified in [Chapter 3](03-event-envelope.md) retain their meaning. Extensions cannot redefine `event_id`, `session_id`, `timestamp`, `type`, `@context`, or any other envelope field.
 
 2. **Modify the semantics of core event types.** The twelve core event types defined in [Chapter 4](04-core-event-types.md) retain their meaning. Extensions cannot redefine `agent.tool.invoked` to mean something different. Extensions can only add fields under the `extensions` object of core events.
@@ -41,20 +39,17 @@ An extension that violates any of these rules is not a conforming AAEP extension
 
 ## 7.3 The namespace mechanism
 
-Extensions are identified by a **namespace URI**. The namespace URI is:
-
+Extensions are identified by a **namespace URI**. The namespace URI is
 - A URI controlled by the extension's publisher.
 - Resolvable (RECOMMENDED) to a published specification document.
 - Versioned in the URI path (RECOMMENDED) for clarity.
 
-Examples of well-formed namespace URIs:
-
+Examples of well-formed namespace URIs
 - `https://example.org/medai/context/v1`
 - `https://aaep-protocol.org/extensions/multilingual-african-languages/v1`
 - `https://my-company.com/aaep-extensions/finance/v1`
 
-Each extension MUST also define a **prefix** that producers and subscribers use to compactly reference the namespace in JSON. The prefix is a short identifier (typically 3-12 characters) declared in the `@context`:
-
+Each extension MUST also define a **prefix** that producers and subscribers use to compactly reference the namespace in JSON. The prefix is a short identifier (typically 3-12 characters) declared in the `@context`
 ```json
 {
   "@context": [
@@ -64,8 +59,7 @@ Each extension MUST also define a **prefix** that producers and subscribers use 
 }
 ```
 
-When this `@context` is in effect, the prefix `medai` (defined in the medai context document) can be used in events:
-
+When this `@context` is in effect, the prefix `medai` (defined in the medai context document) can be used in events
 ```json
 {
   "type": "medai:patient.consulted",
@@ -85,16 +79,14 @@ Extensions SHOULD choose distinctive prefixes to minimize collision risk. Single
 
 ### 7.3.2 Reserved prefixes
 
-The following prefixes are reserved and MUST NOT be used by extensions:
-
-- `aaep` — reserved for the core specification.
-- `xsd`, `rdf`, `rdfs` — reserved for foundational JSON-LD/RDF vocabularies.
-- `@`-prefixed names — reserved by JSON-LD itself.
+The following prefixes are reserved and MUST NOT be used by extensions
+- `aaep`: reserved for the core specification.
+- `xsd`, `rdf`, `rdfs`: reserved for foundational JSON-LD/RDF vocabularies.
+- `@`-prefixed names: reserved by JSON-LD itself.
 
 ## 7.4 New event types
 
-An extension MAY define new event types using its own namespace. New event types MUST follow the conventions of core event types:
-
+An extension MAY define new event types using its own namespace. New event types MUST follow the conventions of core event types
 1. The `type` field uses the extension's prefix (or full URI), for example `"medai:patient.consulted"`.
 2. The event carries the full envelope (Chapter 3 fields all apply).
 3. The event payload is defined in a JSON Schema published alongside the extension.
@@ -103,8 +95,7 @@ An extension MAY define new event types using its own namespace. New event types
 
 ### 7.4.1 Example: a custom event type
 
-A hypothetical "Federated Learning" extension might add an event signaling that a model parameter update has been integrated:
-
+A hypothetical "Federated Learning" extension might add an event signaling that a model parameter update has been integrated
 ```json
 {
   "@context": [
@@ -131,8 +122,7 @@ The most common form of extension is adding fields to existing core events. Thes
 
 ### 7.5.1 Example: medical privacy markers
 
-The "Medical AAEP Profile" might require that any tool invocation that accesses patient data be marked with PHI categories:
-
+The "Medical AAEP Profile" might require that any tool invocation that accesses patient data be marked with PHI categories
 ```json
 {
   "@context": [
@@ -164,8 +154,7 @@ An extension's fields under its prefix MUST be self-contained: they MUST NOT ref
 
 ## 7.6 Additional capability fields
 
-Subscribers MAY declare extension capabilities during the handshake, using the same namespace-prefix pattern (§5.3.2). The producer evaluates extension capabilities against its own supported extensions:
-
+Subscribers MAY declare extension capabilities during the handshake, using the same namespace-prefix pattern (§5.3.2). The producer evaluates extension capabilities against its own supported extensions
 ```json
 {
   "capabilities": {
@@ -183,8 +172,7 @@ A producer that does not support the `haptic` extension ignores the `haptic` cap
 
 ## 7.7 Publishing an extension
 
-Anyone may publish an AAEP extension. Publication does not require permission from AAEP maintainers. A well-formed extension publication includes:
-
+Anyone may publish an AAEP extension. Publication does not require permission from AAEP maintainers. A well-formed extension publication includes
 1. **A namespace URI** under the publisher's control.
 2. **A JSON-LD context document** at that URI (or referenced from a document at that URI) declaring the prefix and the vocabulary terms.
 3. **JSON Schemas** for any new event types, capability shapes, or reply message types defined by the extension.
@@ -200,8 +188,7 @@ Anyone may publish an AAEP extension. Publication does not require permission fr
 
 ### 7.7.1 Example minimal extension spec
 
-A complete minimal extension specification document looks like:
-
+A complete minimal extension specification document looks like
 ```markdown
 # Multilingual African Languages Extension for AAEP
 
@@ -263,8 +250,7 @@ The AAEP project maintains a public **Extensions Registry** at [governance/EXTEN
 
 ### 7.8.1 Why register
 
-Registering an extension in the AAEP Extensions Registry:
-
+Registering an extension in the AAEP Extensions Registry
 - Helps implementers discover relevant extensions.
 - Helps avoid prefix collisions across major extensions.
 - Documents the contact and maintenance status of each extension.
@@ -272,8 +258,7 @@ Registering an extension in the AAEP Extensions Registry:
 
 ### 7.8.2 How to register
 
-Open a pull request to [governance/EXTENSIONS_REGISTRY.md](../governance/EXTENSIONS_REGISTRY.md) adding a row with:
-
+Open a pull request to [governance/EXTENSIONS_REGISTRY.md](../governance/EXTENSIONS_REGISTRY.md) adding a row with
 - Extension name.
 - Namespace URI.
 - Recommended prefix.
@@ -290,8 +275,7 @@ If an extension is found to violate §7.2 after registration, maintainers MAY ma
 
 ## 7.9 Extension versioning
 
-Extensions SHOULD follow Semantic Versioning ([SemVer]):
-
+Extensions SHOULD follow Semantic Versioning ([SemVer])
 - **Major version** is in the namespace URI (`/v1`, `/v2`). Major version changes are breaking and produce a new namespace.
 - **Minor version** appears in the extension's spec document. Minor versions add backward-compatible features.
 - **Patch version** is editorial; clarifications and bug fixes without semantic change.
@@ -319,16 +303,14 @@ A **profile** is a published document that selects a combination of core conform
 
 ## Required base conformance
 
-Implementations claiming conformance to this profile MUST:
-
+Implementations claiming conformance to this profile MUST
 1. Conform to AAEP at Level 2 or higher.
 2. Implement the Medical AAEP extension at v1 or higher.
 3. Implement the Multilingual extension at v1 with at least English, Spanish, and one local language.
 
 ## Additional requirements
 
-In addition to the base requirements:
-
+In addition to the base requirements
 1. Tool invocations accessing patient data MUST include `medai.phi_categories`.
 2. All confirmations involving patient communication MUST have `timeout_seconds >= 300`.
 3. All sessions MUST emit a final `agent.handoff.requested` to a human clinician
@@ -376,8 +358,7 @@ The following table summarizes what extensions can and cannot do, as a quick ref
 
 ## 7.12 Worked example: the multilingual African languages extension
 
-A complete worked extension example is included with the AAEP project at [`examples/extensions/multilingual-african-languages/`](../examples/extensions/multilingual-african-languages/). This extension:
-
+A complete worked extension example is included with the AAEP project at [`examples/extensions/multilingual-african-languages/`](../examples/extensions/multilingual-african-languages/). This extension
 - Adds rich language metadata for African languages.
 - Adds a capability for declaring preferred fallback chains.
 - Includes JSON Schemas for the additional fields.
@@ -388,8 +369,7 @@ The example serves as a template for implementers who wish to publish their own 
 
 ## 7.13 Implementation guidance
 
-Implementers building producers should:
-
+Implementers building producers should
 - Decide which extensions, if any, your domain requires.
 - Choose existing extensions before inventing new ones.
 - If you must invent a new extension, follow §7.7.
@@ -397,8 +377,7 @@ Implementers building producers should:
 - Provide example events and conformance fixtures.
 - Maintain a contact for inquiries.
 
-Implementers building subscribers should:
-
+Implementers building subscribers should
 - Implement core AAEP first (Level 1, then Level 2, then Level 3 if applicable).
 - Add extensions selectively based on what your subscribers' users need.
 - Gracefully ignore extensions you do not understand.

@@ -27,8 +27,7 @@ If you are an agent or framework engineer, read the [Implementer's Guide](IMPLEM
 
 ## 1. Your role in AAEP
 
-A subscriber sits between a producer (the agent) and the user. Your responsibilities, in order of importance:
-
+A subscriber sits between a producer (the agent) and the user. Your responsibilities, in order of importance
 1. **Reliably surface critical events to the user.** Confirmation requests, errors, and handoffs MUST reach the user. Other events MAY be filtered, suppressed, or coalesced based on user preference.
 
 2. **Translate events into modality-appropriate announcements.** AAEP gives you structured event data; you decide whether to speak, display, vibrate, present braille, or render to a visual UI.
@@ -45,8 +44,7 @@ AAEP does not tell you how to render announcements. A screen reader speaks them.
 
 ## 2. The subscriber lifecycle
 
-A typical subscriber lifecycle:
-
+A typical subscriber lifecycle
 ```
 1. Subscriber discovers a producer (via manifest URL, transport endpoint, or platform mechanism)
 2. Subscriber sends subscription.request with capability declaration
@@ -62,7 +60,7 @@ A typical subscriber lifecycle:
 7. Subscriber closes the subscription when the user disengages
 ```
 
-For Conformance Level 1 producers, there is no handshake — events arrive immediately. You should still implement steps 4-5 correctly.
+For Conformance Level 1 producers, there is no handshake: events arrive immediately. You should still implement steps 4-5 correctly.
 
 ---
 
@@ -106,8 +104,7 @@ These are defaults. Always allow user override via your settings UI.
 
 ### 3.3 Honoring user preferences in the handshake
 
-If your user has configured "low cognitive load" mode (often called "Quiet mode" or "Focus mode"), declare:
-
+If your user has configured "low cognitive load" mode (often called "Quiet mode" or "Focus mode"), declare
 ```json
 {
   "cognitive_load": "low",
@@ -129,8 +126,7 @@ The producer will reduce verbosity and suppress non-critical state transitions. 
 
 ### 4.1 The router pattern
 
-Most subscribers benefit from a router that dispatches each event to a type-specific handler:
-
+Most subscribers benefit from a router that dispatches each event to a type-specific handler
 ```python
 class AAEPRouter:
     def __init__(self):
@@ -151,7 +147,7 @@ class AAEPRouter:
             self.unknown_event_handler(event)
 
     def unknown_event_handler(self, event):
-        # MUST handle gracefully — extensions exist
+        # MUST handle gracefully: extensions exist
         pass
 
 
@@ -172,12 +168,11 @@ def on_streaming(event):
 
 You MUST handle unknown event types gracefully. Extensions add new event types over time, and producers may emit events from extensions you have not implemented.
 
-The safe default: if the event has a `summary_normal` field, announce it. If not, ignore it. Critical events that require special handling always have well-known types (`agent.awaiting.confirmation`, `agent.session.errored`, `agent.handoff.requested`) — these are stable.
+The safe default: if the event has a `summary_normal` field, announce it. If not, ignore it. Critical events that require special handling always have well-known types (`agent.awaiting.confirmation`, `agent.session.errored`, `agent.handoff.requested`): these are stable.
 
 ### 4.3 Respecting `urgency`
 
-The `urgency` field tells you the producer's recommended priority:
-
+The `urgency` field tells you the producer's recommended priority
 | Urgency | Recommended subscriber behavior |
 |---|---|
 | `background` | May be silently suppressed in low-cognitive-load mode |
@@ -192,8 +187,7 @@ Critical events represent the user's safety: confirmations, errors, handoffs. Su
 
 ### 5.1 Confirmation replies
 
-When you receive `agent.awaiting.confirmation`:
-
+When you receive `agent.awaiting.confirmation`
 1. Surface the `action` and `consequence` to the user in your modality.
 2. Wait for the user's decision (in any way appropriate for your AT).
 3. Send a `confirmation.reply` with the user's decision.
@@ -225,8 +219,7 @@ def handle_confirmation(event):
 
 ### 5.2 Clarification replies
 
-Clarifications differ from confirmations: they collect free-form information rather than authorize an action. The `accepted_response_kinds` field tells you what input format the producer expects:
-
+Clarifications differ from confirmations: they collect free-form information rather than authorize an action. The `accepted_response_kinds` field tells you what input format the producer expects
 | accepted_response_kinds value | How to surface |
 |---|---|
 | `freetext` | Open-ended text input |
@@ -254,12 +247,11 @@ Long user-decision time is expected. Long transmission time is not.
 
 ## 6. Coalescing strategies
 
-Streaming output is where naive subscribers fail. Producers emit chunks as fast as the LLM generates them — often 30-100 tokens per second. Your AT cannot announce that fast.
+Streaming output is where naive subscribers fail. Producers emit chunks as fast as the LLM generates them: often 30-100 tokens per second. Your AT cannot announce that fast.
 
 ### 6.1 Sentence-boundary coalescing (recommended default)
 
-Buffer incoming chunks until a sentence boundary, then announce the complete sentence:
-
+Buffer incoming chunks until a sentence boundary, then announce the complete sentence
 ```python
 class SentenceCoalescer:
     SENTENCE_ENDS = {".", "!", "?"}
@@ -283,8 +275,7 @@ class SentenceCoalescer:
 
 ### 6.2 Producer-hint-driven coalescing
 
-The `coalesce_hint` field tells you what boundary this chunk represents:
-
+The `coalesce_hint` field tells you what boundary this chunk represents
 | coalesce_hint | What it means | Recommended action |
 |---|---|---|
 | `none` | Mid-content | Buffer |
@@ -295,8 +286,7 @@ The `coalesce_hint` field tells you what boundary this chunk represents:
 
 ### 6.3 Cognitive-load-driven coalescing
 
-If user has configured low cognitive load:
-
+If user has configured low cognitive load
 ```python
 if user_cognitive_load == "low":
     # Wait for completion before announcing anything
@@ -305,7 +295,7 @@ if user_cognitive_load == "low":
 elif user_cognitive_load == "medium":
     # Sentence-by-sentence
     sentence_coalescer.add(...)
-else:  # high
+else: # high
     # Per-chunk if requested
     announce(event["chunk"])
 ```
@@ -337,8 +327,7 @@ Some users want detailed running commentary; others want only essential informat
 
 ### 8.1 Language detection
 
-The event's `localization_hints.primary_language` (envelope) and per-event `language` (on streaming events) tell you what language the content is in. Use this to:
-
+The event's `localization_hints.primary_language` (envelope) and per-event `language` (on streaming events) tell you what language the content is in. Use this to
 - Switch TTS voice
 - Route to a language-specific speech engine
 - Adjust pace (some languages naturally read faster or slower)
@@ -346,8 +335,7 @@ The event's `localization_hints.primary_language` (envelope) and per-event `lang
 
 ### 8.2 Fallback chains
 
-If your subscriber doesn't support the producer's language, you can request a fallback:
-
+If your subscriber doesn't support the producer's language, you can request a fallback
 ```json
 {
   "languages": ["yo-NG", "en-NG", "en-US"]
@@ -372,16 +360,14 @@ A single user may have multiple AAEP-emitting agents running simultaneously (e.g
 
 ### 9.1 Producer identification
 
-Every event carries `producer.agent_id` and `producer.agent_name`. Use these to:
-
+Every event carries `producer.agent_id` and `producer.agent_name`. Use these to
 - Prefix announcements with the producer name when ambiguous
 - Apply different routing rules per producer
 - Allow the user to mute specific producers
 
 ### 9.2 Session interleaving
 
-Don't assume events arrive in session-grouped order. A user might be running:
-
+Don't assume events arrive in session-grouped order. A user might be running
 - Session A (their coding assistant)
 - Session B (their email assistant)
 - Session C (a one-shot question to a search agent)
@@ -390,8 +376,7 @@ Events from all three may interleave. Use `session_id` to keep them straight in 
 
 ### 9.3 Critical-event priority
 
-When multiple producers want to announce critical events simultaneously, you decide the queueing order. Common heuristics:
-
+When multiple producers want to announce critical events simultaneously, you decide the queueing order. Common heuristics
 - Most recent producer the user interacted with gets priority
 - User-configured priority order
 - First-come, first-served for events of equal urgency
@@ -404,8 +389,7 @@ When multiple producers want to announce critical events simultaneously, you dec
 
 Narrator supports AAEP via a UIA-bridged subscription model. Your add-on or extension subscribes via Narrator's plugin API and translates AAEP events into Narrator's announcement primitives.
 
-Key integration points:
-
+Key integration points
 - Register as a UIA pattern handler for the agent's UI element
 - Use Narrator's `Speak()` API for normal-urgency announcements
 - Use `SpeakInterruptible()` for critical-urgency announcements
@@ -415,8 +399,7 @@ A complete add-on prototype is in [`../examples/subscribers/narrator-bridge-prot
 
 ### 10.2 NVDA (Windows)
 
-NVDA's plugin API makes AAEP integration relatively straightforward. Use a global plugin that:
-
+NVDA's plugin API makes AAEP integration relatively straightforward. Use a global plugin that
 1. Listens on a configured transport (stdio JSON-RPC or Unix socket are typical)
 2. Routes events to NVDA's `speech.speak()` for announcements
 3. Handles confirmations via NVDA's dialog framework
@@ -459,23 +442,20 @@ Braille displays have limited cell counts (often 40 or 80 cells). Aggressively c
 
 ### 11.1 What you receive
 
-AAEP events may contain:
-
+AAEP events may contain
 - The user's original natural-language request
 - Summarized tool arguments (possibly including user-supplied PII)
 - Streamed model output
 - Producer-supplied descriptions of actions
 
-You may NOT receive:
-
+You may NOT receive
 - Tool secrets, API keys, or system credentials (producers MUST NOT include these)
 - Full conversation history (unless the producer explicitly includes it)
 - Internal model reasoning details (unless surfaced in `summary_detailed`)
 
 ### 11.2 What you should NOT log
 
-By default, do not log:
-
+By default, do not log
 - Full event payloads with `summary_normal` containing user requests
 - Authentication tokens (these travel separately from event payloads)
 - Cross-session correlation that could reveal user behavior patterns
@@ -492,8 +472,7 @@ When you send a clarification reply, the user's response is included in the `res
 
 ### 12.1 What "AAEP-compliant subscriber" means
 
-A subscriber that:
-
+A subscriber that
 1. Implements at least Conformance Level 1 (the protocol's minimum)
 2. Passes the subscriber half of the conformance test suite at its claimed level
 3. Honors the negotiated capabilities throughout each subscription
@@ -510,8 +489,7 @@ The suite acts as a synthetic producer, exercising your subscriber against ~120 
 
 ### 12.3 Publishing your conformance
 
-Include in your AT's accessibility documentation:
-
+Include in your AT's accessibility documentation
 - Conformance level claimed (1, 2, or 3)
 - Date of last conformance run
 - Link to the conformance report
@@ -521,7 +499,7 @@ Example: *"VoiceOver supports AAEP v1.0 at Conformance Level 2. Last verified: 2
 
 ### 12.4 Reporting issues
 
-If you find a producer claiming AAEP conformance whose behavior is non-conforming, file an issue on their repository. If your own AT product cannot pass a conformance test, file an issue on the AAEP repository — the spec may need clarification.
+If you find a producer claiming AAEP conformance whose behavior is non-conforming, file an issue on their repository. If your own AT product cannot pass a conformance test, file an issue on the AAEP repository: the spec may need clarification.
 
 ---
 

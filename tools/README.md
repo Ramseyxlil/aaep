@@ -1,7 +1,6 @@
 # AAEP Command-Line Tools
 
-This directory hosts the official AAEP command-line utilities. They share a single Python package, `aaep-tools`, which installs three commands:
-
+This directory hosts the official AAEP command-line utilities. They share a single Python package, `aaep-tools`, which installs three commands
 | Command | What it does |
 |---|---|
 | `aaep-validate` | Validates a JSON file or stdin against the AAEP JSON Schemas |
@@ -18,8 +17,7 @@ All three commands work with any conformant AAEP producer or subscriber regardle
 pip install aaep-tools
 ```
 
-After installation, all three commands are available globally:
-
+After installation, all three commands are available globally
 ```bash
 aaep-validate --help
 aaep-capture --help
@@ -108,7 +106,7 @@ tools/
 
 ## See also
 
-- [Specification](../spec/) — The AAEP v1.0.0 specification
-- [JSON Schemas](../schemas/) — The schemas these tools validate against
-- [Conformance Suite](../conformance/) — Comprehensive test harness for full producer/subscriber conformance
-- [Reference Examples](../examples/) — Implementations to validate, capture from, and replay to
+- [Specification](../spec/): The AAEP v1.0.0 specification
+- [JSON Schemas](../schemas/): The schemas these tools validate against
+- [Conformance Suite](../conformance/): the full test harness for producer and subscriber conformance
+- [Reference Examples](../examples/): Implementations to validate, capture from, and replay to

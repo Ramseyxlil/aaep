@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 Runnable demo of the Microsoft Agent Framework AAEP integration.
 
@@ -85,7 +87,7 @@ async def _drive_middleware(
     )
 
     async def _run_agent(ctx: AgentContext) -> str:
-        """Inner agent body — runs the tools and chunks."""
+        """Inner agent body: runs the tools and chunks."""
         # Tool calls
         for tool_name, tool_args, tool_result in (tool_calls or []):
             tool_ctx = ToolCallContext(

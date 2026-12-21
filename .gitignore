@@ -4,6 +4,7 @@ __pycache__/
 *.pyo
 *.egg-info/
 .pytest_cache/
+.hypothesis/
 .mypy_cache/
 .ruff_cache/
 htmlcov/
@@ -15,6 +16,23 @@ htmlcov/
 node_modules/
 dist/
 build/
+*.min.js
+*.min.css
+*.js.map
+*.css.map
+*.tsbuildinfo
+
+# Build artifacts. dist/ already covers the usual location, but these catch
+# an archive or wheel built somewhere else and left behind.
+*.whl
+*.tar.gz
+*.egg
+*.so
+*.dylib
+*.pyd
+
+# Logs
+*.log
 
 # Virtual environments
 .venv/

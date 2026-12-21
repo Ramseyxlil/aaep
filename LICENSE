@@ -1,4 +1,4 @@
-AAEP — Agent Accessibility Event Protocol
+AAEP: Agent Accessibility Event Protocol
 ==========================================
 
 This repository uses a split-license model.
@@ -8,8 +8,7 @@ This repository uses a split-license model.
 ------------------------------------------------------------------------
 
 The following materials are licensed under the
-Creative Commons Attribution 4.0 International License (CC-BY-4.0):
-
+Creative Commons Attribution 4.0 International License (CC-BY-4.0)
   • Everything in the `spec/` directory
   • Everything in the `schemas/` directory
   • Everything in the `guides/` directory
@@ -20,20 +19,18 @@ Creative Commons Attribution 4.0 International License (CC-BY-4.0):
 Full license text: see LICENSE-CC-BY-4.0
 Human-readable summary: https://creativecommons.org/licenses/by/4.0/
 
-You are free to:
-
-  • Share — copy and redistribute the material in any medium or format
-  • Adapt — remix, transform, and build upon the material for any
+You are free to
+  • Share: copy and redistribute the material in any medium or format
+  • Adapt: remix, transform, and build upon the material for any
     purpose, even commercially.
 
-Under the following terms:
-
-  • Attribution — You must give appropriate credit, provide a link to
+Under the following terms
+  • Attribution: You must give appropriate credit, provide a link to
     the license, and indicate if changes were made. You may do so in
     any reasonable manner, but not in any way that suggests the
     licensor endorses you or your use.
 
-  • No additional restrictions — You may not apply legal terms or
+  • No additional restrictions: You may not apply legal terms or
     technological measures that legally restrict others from doing
     anything the license permits.
 
@@ -41,8 +38,7 @@ Under the following terms:
 2. CODE, EXAMPLES, CONFORMANCE TESTS, AND TOOLS
 ------------------------------------------------------------------------
 
-The following materials are licensed under the MIT License:
-
+The following materials are licensed under the MIT License
   • Everything in the `conformance/` directory (source code)
   • Everything in the `examples/` directory
   • Everything in the `tools/` directory
@@ -81,16 +77,14 @@ attribution guidance.
 ------------------------------------------------------------------------
 
 Suggested attribution string for any project incorporating AAEP
-specification or code:
-
+specification or code
     "This product includes work from the AAEP project
     (https://github.com/Ramseyxlil/aaep), founded by Abdulrafiu Izuafa,
     licensed under CC-BY-4.0 and MIT."
 
 Use of the AAEP name and logo to identify your product as
 AAEP-compliant is permitted under the terms of CC-BY-4.0 provided
-that:
-
+that
   (a) your implementation passes the corresponding conformance level
       defined in spec/09-conformance.md, and
   (b) you do not imply endorsement by AAEP maintainers without
@@ -103,10 +97,10 @@ identifying conformance, please contact the maintainer.
 5. CONTACT
 ------------------------------------------------------------------------
 
-Maintainer:        Abdulrafiu Izuafa
-Email:             Abdulrafiu@izusoft.tech
-Repository:        https://github.com/Ramseyxlil/aaep
-Project website:   https://aaep-protocol.org 
+Maintainer:       Abdulrafiu Izuafa
+Email:            Abdulrafiu@izusoft.tech
+Repository:       https://github.com/Ramseyxlil/aaep
+Project website:  https://aaep-protocol.org 
 
 ------------------------------------------------------------------------
 End of LICENSE notice.

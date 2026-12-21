@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-risk_classification.py — Medical-domain risk classification.
+risk_classification.py: Medical-domain risk classification.
 
 Loads the default risk_table.json shipped with this extension and provides
 a classifier function. Tool names match category keys exactly OR by prefix
@@ -92,7 +94,7 @@ def classify_medical_risk(
     *,
     table: dict[str, dict] | None = None,
     default_risk_level: MedicalRiskLevel = "high",
-    default_irreversible: bool = False,
+    default_irreversible: bool = True,
 ) -> MedicalRiskAssessment:
     """
     Classify the risk of a medical tool invocation.
@@ -101,16 +103,21 @@ def classify_medical_risk(
         1. Exact match against table category names
         2. Prefix match (e.g., "prescribe_medication_v2" matches "prescribe_medication")
         3. Substring match for common patterns
-        4. Default (configurable; defaults to high-risk reversible)
+        4. Default (configurable; defaults to high risk and irreversible)
 
-    The default is deliberately cautious: an unknown medical tool gets
-    high-risk treatment until classified.
+    The default fails closed: an unmatched medical tool is treated as high
+    risk and irreversible until somebody classifies it. Reversibility is part
+    of that default, because an unclassified tool in a clinical setting is as
+    likely to be an order that cannot be recalled as a lookup that can.
 
     Args:
         tool_name: The tool the agent is invoking
         table: Override the loaded risk table (for tests or custom configs)
         default_risk_level: Risk level for unmatched tools
-        default_irreversible: Whether unmatched tools are treated as irreversible
+        default_irreversible: Whether unmatched tools are treated as
+            irreversible. Pass False only if you accept that unmatched tools
+            will skip the confirmation safeguard when the risk level also
+            allows it.
 
     Returns:
         A MedicalRiskAssessment with classification and rationale

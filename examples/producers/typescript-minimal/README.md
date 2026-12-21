@@ -2,7 +2,7 @@
 
 A minimal but complete AAEP producer implementation in TypeScript, designed for Node.js (18+). Demonstrates the manual loop pattern with full safety machinery and HTTP/SSE transport.
 
-If you're building AAEP producers in the TypeScript/Node.js ecosystem — whether for browser-side agents, Electron-based AT software, or Node backend agents — this is the example to copy.
+If you're building AAEP producers in the TypeScript/Node.js ecosystem, whether for browser-side agents, Electron-based AT software, or Node backend agents, this is the example to copy.
 
 ---
 
@@ -123,7 +123,7 @@ Every AAEP event has a corresponding TypeScript interface (`SessionStartedEvent`
 
 ### 2. No framework dependencies
 
-The example uses only the Node.js standard library plus type definitions. No Express, no Fastify, no agent framework — just the language and runtime. This makes the integration pattern clear and ensures the example survives ecosystem churn.
+The example uses only the Node.js standard library plus type definitions. No Express, no Fastify, no agent framework: just the language and runtime. This makes the integration pattern clear and ensures the example survives ecosystem churn.
 
 ### 3. Runtime safety enforcement (same as Python)
 
@@ -143,8 +143,7 @@ The emitter code is environment-agnostic (no Node-specific imports in `emitter.t
 
 This example demonstrates that **AAEP is genuinely language-agnostic**. The same `aaep-conformance` Python tool that verifies the Python examples also verifies this TypeScript example without modification.
 
-To prove this end-to-end:
-
+To prove this end-to-end
 ```bash
 # Run all 5 servers simultaneously
 python -m aaep_minimal_producer.server --port 8080 &     # Python manual loop
@@ -159,12 +158,54 @@ for port in 8080 8081 8082 8083 8084; do
 done
 ```
 
-If all 5 pass Level 2, AAEP is interoperable across 4 Python integration patterns AND TypeScript. That's the mechanical proof of "AAEP is language-agnostic" — not a claim, a result.
+If all 5 pass Level 2, AAEP is interoperable across 4 Python integration patterns AND TypeScript. That's the mechanical proof of "AAEP is language-agnostic": not a claim, a result.
 
 ---
 
 ## See also
 
-- [`../python-minimal/`](../python-minimal/) — the Python reference (same machinery, different language)
-- [Implementer's Guide §3.7](../../../guides/IMPLEMENTERS_GUIDE.md) — TypeScript integration specifics
-- [Node.js SSE documentation](https://nodejs.org/api/http.html) — upstream reference for the transport
+- [`../python-minimal/`](../python-minimal/): the Python reference (same machinery, different language)
+- [Implementer's Guide §3.7](../../../guides/IMPLEMENTERS_GUIDE.md): TypeScript integration specifics
+- [Node.js SSE documentation](https://nodejs.org/api/http.html): upstream reference for the transport
+
+---
+
+## Install
+
+```bash
+npm install @aaep/typescript-producer
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/producers/typescript-minimal
+npm install
+```
+
+## Verified behaviour
+
+Checked against this revision: `npm run build` compiles cleanly and `npx tsc --noEmit` reports no errors.
+
+## Running the tests
+
+```bash
+# from examples/producers/typescript-minimal/
+npm test
+```
+
+29 tests, run with vitest.
+
+## Specification
+
+This implements
+- [Chapter 3](../../../spec/03-event-envelope.md): the envelope every event carries
+- [Chapter 4](../../../spec/04-core-event-types.md): the twelve core event types
+- [Chapter 6](../../../spec/06-confirmation-protocol.md): the confirmation gate in `agent.ts`
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

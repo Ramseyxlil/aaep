@@ -1,0 +1,2 @@
+# Dependency vulnerability auditing. CI only.
+pip-audit

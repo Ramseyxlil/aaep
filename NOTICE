@@ -1,4 +1,4 @@
-AAEP — Agent Accessibility Event Protocol
+AAEP: Agent Accessibility Event Protocol
 ==========================================
 
 Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors.
@@ -7,9 +7,9 @@ This product includes the AAEP specification and reference materials,
 founded by Abdulrafiu Izuafa and developed openly with contributions
 from the global accessibility and AI agent communities.
 
-Project home:    https://github.com/Ramseyxlil/aaep
-Website:         https://aaep-protocol.org
-Maintainer:      Abdulrafiu Izuafa <Abdulrafiu@izusoft.tech>
+Project home:   https://github.com/Ramseyxlil/aaep
+Website:        https://aaep-protocol.org
+Maintainer:     Abdulrafiu Izuafa <Abdulrafiu@izusoft.tech>
 
 ------------------------------------------------------------------------
 ATTRIBUTION REQUIREMENT
@@ -20,8 +20,7 @@ documentation, any redistribution, adaptation, or implementation that
 incorporates AAEP materials must preserve this NOTICE file or include
 equivalent attribution.
 
-Suggested attribution string for downstream users:
-
+Suggested attribution string for downstream users
     "This product includes work from the AAEP project
     (https://github.com/Ramseyxlil/aaep), founded by Abdulrafiu Izuafa,
     licensed under CC-BY-4.0 and MIT."
@@ -34,36 +33,35 @@ AAEP draws conceptually and structurally from prior work in open
 standards. The following projects influenced AAEP's design. AAEP does
 not include or redistribute code from any of these projects unless
 otherwise noted; the references are acknowledgments of intellectual
-debt:
-
+debt
   • W3C Web Accessibility Initiative (WAI), Accessible Rich Internet
-    Applications (WAI-ARIA) — for the model of a small, extensible
+    Applications (WAI-ARIA): for the model of a small, extensible
     vocabulary that bridges authors and assistive technology.
     https://www.w3.org/WAI/standards-guidelines/aria/
 
-  • W3C Activity Streams 2.0 and ActivityPub — for the @context-based
+  • W3C Activity Streams 2.0 and ActivityPub: for the @context-based
     extension model and the use of JSON-LD for protocol payloads.
     https://www.w3.org/TR/activitystreams-core/
 
-  • Model Context Protocol (MCP), Anthropic — for the contemporary
+  • Model Context Protocol (MCP), Anthropic: for the contemporary
     pattern of standardizing how LLM applications connect to external
     capabilities, and as a complementary protocol that AAEP is
     designed to coexist with.
     https://modelcontextprotocol.io/
 
-  • IETF RFC 9110 (HTTP Semantics) — for the discipline of separating
+  • IETF RFC 9110 (HTTP Semantics): for the discipline of separating
     a protocol's wire format from its transport and for the model of
     versioned, extensible specifications.
     https://www.rfc-editor.org/rfc/rfc9110
 
   • Microsoft Research, "From Struggle to Success: Context-Aware
     Guidance for Screen Reader Users in Computer Use" (CHI 2026,
-    Chen et al.) — for establishing the research direction of
+    Chen et al.): for establishing the research direction of
     LLM-mediated accessibility and motivating the need for the
     complementary infrastructure AAEP provides.
     https://arxiv.org/abs/2601.18092
 
-  • IETF RFC 7807 / RFC 9457 (Problem Details for HTTP APIs) — for the
+  • IETF RFC 7807 / RFC 9457 (Problem Details for HTTP APIs): for the
     pattern of structured, machine-readable error reporting reflected
     in AAEP's session.errored event.
     https://www.rfc-editor.org/rfc/rfc9457
@@ -81,8 +79,7 @@ At the time of initial release, no third-party code is vendored
 directly into this repository. All dependencies are referenced through
 standard package managers and installed at build time.
 
-If you contribute code that bundles third-party material, you must:
-
+If you contribute code that bundles third-party material, you must
   (a) Confirm the third-party license is compatible with MIT.
   (b) Add an entry to this NOTICE file identifying the material, its
       origin, and its license.

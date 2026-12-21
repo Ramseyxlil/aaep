@@ -8,15 +8,13 @@ This is the cleanest integration when available because AAEP code stays out of y
 
 ## When middleware is the right choice
 
-Pick middleware when:
-
+Pick middleware when
 - Your framework has a clear request → agent → response pipeline
 - You can register hooks that run before and after the agent's main work
 - You want zero modifications to your agent's core reasoning code
 - Tool-level emission is handled separately (or not required at your conformance level)
 
-Pick something else when:
-
+Pick something else when
 - You need fine-grained per-tool emission (combine middleware with the decorator pattern)
 - Your framework doesn't expose a pipeline (use callbacks or manual loop)
 - You need to observe LLM token-by-token streaming (combine with event emitter)
@@ -25,8 +23,7 @@ Pick something else when:
 
 ## Anatomy of an AAEP middleware
 
-A complete middleware does five things:
-
+A complete middleware does five things
 1. Emits `agent.session.started` when a request arrives
 2. Passes the request to the next handler (the actual agent)
 3. Emits `agent.state.changed` events at meaningful transitions (if visible from middleware)
@@ -141,8 +138,7 @@ class AAEPMiddleware:
 
 ## Composing with framework middleware
 
-The pattern composes naturally with your framework's existing middleware. For ASP.NET Core:
-
+The pattern composes naturally with your framework's existing middleware. For ASP.NET Core
 ```csharp
 public class AAEPMiddleware
 {
@@ -190,10 +186,9 @@ The position in the pipeline matters. Register AAEP middleware **inside** your a
 
 ## The tool emission problem
 
-Middleware sees the request and the response. It does NOT see what happens between — particularly, individual tool invocations. If you need tool-level emission (which you do for Conformance Level 2), combine middleware with one of the other patterns.
+Middleware sees the request and the response. It does NOT see what happens between: particularly, individual tool invocations. If you need tool-level emission (which you do for Conformance Level 2), combine middleware with one of the other patterns.
 
-The cleanest combination is **middleware + decorator**:
-
+The cleanest combination is **middleware + decorator**
 - Middleware handles session lifecycle (started, completed, errored, cancelled)
 - Decorator handles tool lifecycle (invoked, completed) and confirmation flow
 
@@ -213,8 +208,7 @@ The two patterns don't interfere; they emit at different scopes.
 
 ## Handling streaming output through middleware
 
-If your framework returns a streaming response (token-by-token output), middleware needs to wrap the stream:
-
+If your framework returns a streaming response (token-by-token output), middleware needs to wrap the stream
 ```python
 class AAEPMiddleware:
     async def __call__(self, request, next_handler):
@@ -261,8 +255,7 @@ class AAEPMiddleware:
 
 ## Testing your middleware
 
-The conformance suite has a middleware-specific test track:
-
+The conformance suite has a middleware-specific test track
 ```bash
 aaep-conformance producer \
     --endpoint http://localhost:8000/agent \
@@ -276,8 +269,8 @@ The suite exercises your middleware with synthetic requests covering: successful
 
 ## See also
 
-- [Implementer's Guide §2.1](../IMPLEMENTERS_GUIDE.md) — overview of the middleware pattern in context
-- [Implementer's Guide §3.2](../IMPLEMENTERS_GUIDE.md) — Microsoft Agent Framework specifics
-- [Implementer's Guide §3.5](../IMPLEMENTERS_GUIDE.md) — Semantic Kernel filter integration (same pattern, different name)
-- [`../patterns/decorator-based.md`](decorator-based.md) — the natural pairing partner for tool-level emission
-- [`../../examples/producers/python-microsoft-agent-framework/`](../../examples/producers/python-microsoft-agent-framework/) — complete working example
+- [Implementer's Guide §2.1](../IMPLEMENTERS_GUIDE.md): overview of the middleware pattern in context
+- [Implementer's Guide §3.2](../IMPLEMENTERS_GUIDE.md): Microsoft Agent Framework specifics
+- [Implementer's Guide §3.5](../IMPLEMENTERS_GUIDE.md): Semantic Kernel filter integration (same pattern, different name)
+- [`../patterns/decorator-based.md`](decorator-based.md): the natural pairing partner for tool-level emission
+- [`../../examples/producers/python-microsoft-agent-framework/`](../../examples/producers/python-microsoft-agent-framework/): complete working example

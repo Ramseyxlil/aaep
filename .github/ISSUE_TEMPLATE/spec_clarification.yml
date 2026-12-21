@@ -8,11 +8,21 @@ labels:
 assignees: []
 
 body:
+  - type: checkboxes
+    id: not-a-security-report
+    attributes:
+      label: Before you start
+      options:
+        - label: >-
+            This is not a security vulnerability. Security issues go to
+            https://github.com/Ramseyxlil/aaep/security/advisories/new
+          required: true
+
   - type: markdown
     attributes:
       value: |
         Thank you for reading the specification carefully enough to find a
-        problem. Specification clarity is critical — every implementer
+        problem. Specification clarity is critical: every implementer
         depends on the spec meaning what it says.
 
         Use this template for:

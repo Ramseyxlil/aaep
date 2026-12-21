@@ -76,7 +76,7 @@
       "summary_terse": "Bukatar tabbatarwa",
       "summary_normal": "Ka yarda in yi {action}?",
       "summary_detailed": "Ina bukatar tabbatarwarka kafin in yi {action}. Sakamako: {consequence}",
-      "notes": "'Ka yarda in yi X?' = 'do you agree that I do X?' — natural Hausa confirmation request. 'Tabbatarwa' = confirmation."
+      "notes": "'Ka yarda in yi X?' = 'do you agree that I do X?': natural Hausa confirmation request. 'Tabbatarwa' = confirmation."
     },
     "aaep:agent.awaiting.clarification": {
       "summary_terse": "Tambaya",

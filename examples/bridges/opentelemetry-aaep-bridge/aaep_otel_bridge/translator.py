@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-translator.py — AAEP → OpenTelemetry translator.
+translator.py: AAEP → OpenTelemetry translator.
 
 Stateful translator that consumes AAEP events one at a time and emits
 the corresponding OTEL spans, span events, and attributes.
@@ -75,7 +77,7 @@ class _MockSpan:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         logger.debug(
-            "[mock-otel] span END:   %s  status=%s  events=%d",
+            "[mock-otel] span END:  %s  status=%s  events=%d",
             self.name, self.status_code, len(self.events),
         )
 
@@ -89,7 +91,7 @@ class _MockSpan:
         self.status_code = str(status)
 
     def end(self) -> None:
-        logger.debug("[mock-otel] span END:   %s  status=%s", self.name, self.status_code)
+        logger.debug("[mock-otel] span END:  %s  status=%s", self.name, self.status_code)
 
 
 # === The translator ===
@@ -237,8 +239,14 @@ class AAEPToOTELTranslator:
         span = self.tracer.start_span(f"aaep.tool.{tool_name}")
         span.set_attribute("aaep.tool", tool_name)
         span.set_attribute("aaep.tool_call_id", tool_call_id)
-        span.set_attribute("aaep.risk_level", event.get("risk_level", "low"))
-        span.set_attribute("aaep.irreversible", event.get("irreversible", False))
+        # An event that omits these fields is unclassified, not low risk.
+        # Recording "low" here would tell an operator reading the trace that
+        # somebody assessed the tool as safe, which nobody did.
+        span.set_attribute("aaep.risk_level", event.get("risk_level", "unclassified"))
+        if "irreversible" in event:
+            span.set_attribute("aaep.irreversible", event["irreversible"])
+        else:
+            span.set_attribute("aaep.irreversible", "unclassified")
         # args_summary is already redacted by the producer; safe to forward
         if "args_summary" in event:
             span.set_attribute("aaep.args_summary", event["args_summary"])

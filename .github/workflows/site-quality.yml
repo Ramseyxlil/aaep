@@ -1,0 +1,175 @@
+# Website quality gates.
+#
+# Builds the site and then checks two things that a build cannot catch on its
+# own:
+#
+#   links         every internal link, anchor, image, stylesheet and script
+#                 resolves, and nothing points at a .md file
+#   accessibility every page passes WCAG 2.2 AA
+#
+# Both fail the run. AAEP is a protocol for making agents usable with
+# assistive technology, so a site documenting it that has a broken skip link
+# or an unlabelled control is not a cosmetic problem.
+#
+# Neither job reaches the network: the link check resolves against the build
+# output, and the accessibility check serves it locally. Production is checked
+# separately with scripts/check-live-site, after a deploy.
+
+name: Site Quality
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "spec/**"
+      - "guides/**"
+      - "governance/**"
+      - "schemas/**"
+      - "website/**"
+      - "scripts/check-site-links"
+      - "scripts/check-site-a11y"
+      - ".github/workflows/site-quality.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "spec/**"
+      - "guides/**"
+      - "governance/**"
+      - "schemas/**"
+      - "website/**"
+      - "scripts/check-site-links"
+      - "scripts/check-site-a11y"
+      - ".github/workflows/site-quality.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  links:
+    name: Internal links and anchors
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install build dependencies
+        run: pip install --require-hashes -r requirements/website-build.txt
+
+      - name: Build the site
+        working-directory: website
+        run: ./build.sh --clean
+
+      - name: Check every internal link and anchor
+        run: ./scripts/check-site-links
+
+      - name: List the external links for the record
+        # External links are not fetched here. A check that depends on third
+        # party uptime fails for reasons that have nothing to do with the
+        # change under review.
+        run: ./scripts/check-site-links --list-external
+
+      - name: Check the markdown sources too
+        run: |
+          python - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          skip = {".git", "node_modules", "__pycache__", "dist", ".pytest_cache"}
+          md_files = [
+              p for p in pathlib.Path(".").rglob("*.md")
+              if not any(s in p.parts for s in skip) and ".egg-info" not in str(p)
+          ]
+          link_re = re.compile(r"\[([^\]]*)\]\((?!https?://|mailto:|#)([^)]+)\)")
+
+          broken = []
+          checked = 0
+          for path in sorted(md_files):
+              for number, line in enumerate(
+                  path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+              ):
+                  for match in link_re.finditer(line):
+                      target = match.group(2).split("#")[0].strip()
+                      if not target or target.startswith("<"):
+                          continue
+                      checked += 1
+                      if not (path.parent / target).exists():
+                          broken.append(f"{path.as_posix()}:{number} -> {target}")
+
+          print(f"Checked {checked} relative links across {len(md_files)} markdown files")
+          if broken:
+              print(f"\n{len(broken)} broken:")
+              for entry in broken:
+                  print(f"  {entry}")
+              sys.exit(1)
+          print("All relative links in markdown resolve.")
+          PY
+
+  accessibility:
+    name: WCAG 2.2 AA
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Set up Node 20
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "20"
+
+      - name: Install build dependencies
+        run: pip install --require-hashes -r requirements/website-build.txt
+
+      - name: Build the site
+        working-directory: website
+        run: ./build.sh --clean
+
+      - name: Check every page against WCAG 2.2 AA
+        run: ./scripts/check-site-a11y --json a11y-report.json
+
+      - name: Upload the accessibility report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: accessibility-report
+          path: a11y-report.json
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Explain what this check does not cover
+        if: success()
+        run: |
+          {
+            echo "## Accessibility check passed"
+            echo ""
+            echo "Every built page passes WCAG 2.2 AA with no errors."
+            echo ""
+            echo "**This is the floor, not the ceiling.** Automated checks find"
+            echo "roughly a third of real accessibility problems. They cannot tell"
+            echo "whether announced text makes sense, whether focus lands somewhere"
+            echo "useful, or whether the reading order matches the visual order."
+            echo "Those need a person, ideally one who uses assistive technology"
+            echo "daily."
+          } >> "$GITHUB_STEP_SUMMARY"

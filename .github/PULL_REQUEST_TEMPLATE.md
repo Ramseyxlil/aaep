@@ -1,14 +1,22 @@
-<!--
-Thank you for contributing to AAEP! Please complete this template so reviewers
-can evaluate your change efficiently. Sections marked "Required" must be filled.
+> **This is not a security vulnerability.** Security issues go to
+> https://github.com/Ramseyxlil/aaep/security/advisories/new
+>
+> Do not describe, demonstrate, or fix a vulnerability in a public pull
+> request. A public patch is a disclosure: the diff tells an attacker what was
+> wrong before most users have updated. See
+> [SECURITY.md](../governance/SECURITY.md).
 
-See governance/CONTRIBUTING.md for the full contribution guide, and
+<!--
+Please complete this template so the change can be reviewed efficiently.
+Delete sections that genuinely do not apply, rather than leaving them blank.
+
+See governance/CONTRIBUTING.md for the full contribution guide and
 governance/CODE_OF_CONDUCT.md for community standards.
 -->
 
-## Summary
+## What changed
 
-<!-- Required: 1-3 sentence description of what this PR does. -->
+<!-- Required: one to three sentences. What does this do, and why. -->
 
 ## Type of change
 
@@ -17,60 +25,117 @@ governance/CODE_OF_CONDUCT.md for community standards.
 - [ ] Bug fix (does not change the spec or schemas)
 - [ ] Feature (adds capability without breaking existing behavior)
 - [ ] Documentation (no code or spec changes)
-- [ ] Spec change (modifies the normative specification — requires an ACP)
-- [ ] Schema change (modifies JSON schemas — requires an ACP)
-- [ ] Breaking change (incompatible with existing AAEP implementations — requires an ACP and migration plan)
-- [ ] Tooling / CI / build (affects only the development process)
+- [ ] Spec change (modifies the normative specification; requires an ACP)
+- [ ] Schema change (modifies JSON schemas; requires an ACP)
+- [ ] Breaking change (incompatible with existing AAEP implementations; requires an ACP and a migration plan)
+- [ ] Tooling, CI, or build (affects only the development process)
 
-## Related issue(s)
+## Linked issue
 
-<!-- Required: link to the issue this PR addresses, or "None" if this is unsolicited.
-Format: Closes #123 / Fixes #123 / Related to #123 -->
+<!-- Required. Use "Closes #123" so the issue closes on merge, or "Related to #123".
+Write "None" if this is unsolicited; that is allowed, it just gets read differently. -->
+
+Closes #
+
+## Spec chapters affected
+
+<!--
+Required. List every specification chapter and section this touches, or write
+"None" if it touches none.
+
+Changes to normative text need an accepted ACP before they can merge. Link it.
+
+Examples:
+  None.
+  Chapter 6 §6.4.1 (default decision rules), Chapter 4 §4.3 (tool.invoked fields).
+  Chapter 7 §7.2 only. ACP: governance/proposals/ACP-0003-....md
+-->
+
+- Chapters and sections:
+- Schema files:
+- ACP (if this is a normative change):
+
+## Conformance suite result
+
+<!--
+Required. Run the suite and paste the outcome. "Not run" is an acceptable
+answer if the change cannot affect conformance; say why.
+
+  cd conformance && pip install -e ".[dev]" && pytest
+
+For a change to a producer or subscriber, also run the suite against it:
+
+  aaep-conformance producer --endpoint http://localhost:8080 --level 2
+-->
+
+```
+paste the result here
+```
+
+- [ ] Suite passes at Level 1
+- [ ] Suite passes at Level 2
+- [ ] Suite passes at Level 3
+- [ ] Not applicable (explain above)
 
 ## Accessibility implications
 
 <!--
-REQUIRED for every PR. Per governance/CONTRIBUTING.md §6.2, PRs without
-this section are returned to authors without review.
+Required for every pull request. Per governance/CONTRIBUTING.md §6.2, pull
+requests without this section are returned without review.
 
-If you genuinely believe this PR has no accessibility implications, state
-that explicitly. Don't leave the section blank. Examples:
-  "No accessibility implications. This is a build script change that
-   affects only CI."
+If you believe this change has no accessibility implications, say so
+explicitly. Do not leave it blank. Examples:
+
+  "No accessibility implications: this is a CI change."
   "Improves screen reader announcement order for confirmation events."
   "May affect users on slow connections; tested with 3G throttling."
 -->
 
-## How has this been tested?
+## Docs updated
 
-<!-- Required: describe how you verified your change. -->
+<!-- Required. Check what you updated, or say why nothing needed updating. -->
 
-- [ ] Ran the conformance suite (Level 1 / 2 / 3 — circle which)
-- [ ] Added new tests
+- [ ] Guides (`guides/`)
+- [ ] Package or example README
+- [ ] Root README
+- [ ] `CHANGELOG.md`
+- [ ] Governance documents (`governance/`)
+- [ ] Website source (`website/src/`)
+- [ ] Nothing needed updating (explain why)
+
+## How this was tested
+
+<!-- Required: what you actually ran, not what you intended to run. -->
+
+- [ ] Added or updated tests
+- [ ] Existing tests pass locally
 - [ ] Tested manually (describe how)
-- [ ] N/A — explain why
+- [ ] Not applicable (explain why)
 
-## Spec / schema impact
+## DCO sign-off
 
-<!-- If this PR modifies the spec or schemas, complete this section.
-Otherwise delete it. -->
+All commits must be signed off under the
+[Developer Certificate of Origin](https://developercertificate.org/). Use
+`git commit -s`, which appends a `Signed-off-by` line, or add it by hand:
 
-- ACP number: ACP-NNNN (link)
-- Schema files affected: ...
-- Migration path: ...
-- Backward compatibility: ...
+```
+Signed-off-by: Your Name <your.email@example.com>
+```
+
+To sign off commits you have already made: `git rebase --signoff main`.
+
+- [ ] Every commit in this pull request is signed off (`git commit -s`)
 
 ## Checklist
 
 - [ ] My commits follow [Conventional Commits](https://www.conventionalcommits.org/)
-- [ ] I have signed off my commits with `git commit -s` (DCO)
 - [ ] I have read [CONTRIBUTING.md](../governance/CONTRIBUTING.md)
-- [ ] I agree to license my contribution under MIT (code) or CC-BY-4.0 (spec)
-- [ ] No `aria-hidden="true"` on focusable elements (if HTML changes)
-- [ ] No motion that ignores `prefers-reduced-motion` (if CSS changes)
-- [ ] Conformance tests still pass (run `aaep-conformance` locally)
+- [ ] I agree to license my contribution under MIT (code) or CC-BY-4.0 (specification text)
+- [ ] No `aria-hidden="true"` on focusable elements (if this changes HTML)
+- [ ] No motion that ignores `prefers-reduced-motion` (if this changes CSS)
+- [ ] No tool call can reach a side effect without a risk classification or a confirmation (if this changes a producer)
 
 ## Additional context
 
-<!-- Anything else reviewers should know. Screenshots, performance numbers,
-related discussions, etc. -->
+<!-- Anything else a reviewer should know: screenshots, measurements, related
+discussions. -->

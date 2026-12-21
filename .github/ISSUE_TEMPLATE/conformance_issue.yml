@@ -1,0 +1,154 @@
+name: ✅ Conformance suite issue
+description: A conformance check is wrong, missing, or reporting the wrong result
+title: "[Conformance]: "
+labels:
+  - conformance
+  - triage
+assignees: []
+
+body:
+  - type: checkboxes
+    id: not-a-security-report
+    attributes:
+      label: Before you start
+      options:
+        - label: >-
+            This is not a security vulnerability. Security issues go to
+            https://github.com/Ramseyxlil/aaep/security/advisories/new
+          required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        The conformance suite decides what "AAEP conformant" means in
+        practice, so a wrong check is worse than a missing one: it either
+        passes an implementation that is broken or fails one that is correct,
+        and either way somebody trusts the wrong answer.
+
+        Use this form for problems with the suite itself, in
+        [conformance/](https://github.com/Ramseyxlil/aaep/tree/main/conformance).
+        For bugs in a reference producer or subscriber, use the bug report
+        form. If the suite and the specification disagree and you are not sure
+        which is wrong, file it here and say so.
+
+  - type: dropdown
+    id: problem-kind
+    attributes:
+      label: What is wrong?
+      options:
+        - A check fails an implementation that is actually conformant
+        - A check passes an implementation that is not conformant
+        - A requirement in the spec has no check covering it
+        - A check crashes or errors instead of reporting a result
+        - A check reports the wrong severity
+        - The check and the specification contradict each other
+        - A report or output format problem
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: level
+    attributes:
+      label: Which conformance level?
+      options:
+        - "Level 1: Notification"
+        - "Level 2: Interactive"
+        - "Level 3: Negotiated"
+        - Not level specific
+        - I am not sure
+    validations:
+      required: true
+
+  - type: input
+    id: check-id
+    attributes:
+      label: Check identifier
+      description: |
+        The test identifier from the report, if you have one. Write "unknown"
+        if the problem is a missing check.
+      placeholder: "e.g. L2-CONF-007, L1-ENV-003"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: aaep-conformance version
+      description: Output of `aaep-conformance --version`.
+      placeholder: "e.g. 1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Python version and operating system
+      placeholder: "e.g. Python 3.12.3 on Ubuntu 24.04"
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      render: shell
+      placeholder: |
+        aaep-conformance producer --endpoint http://localhost:8080 --level 2
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened
+      description: |
+        Quote the specification requirement you are relying on, with the
+        chapter and section.
+      placeholder: |
+        Chapter 6 §6.4.1 requires default_decision to be "reject" when the
+        action is irreversible and high risk, so the check should pass for an
+        event that sets it to "reject".
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What actually happened
+      description: Paste the relevant part of the report or the error.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: event
+    attributes:
+      label: The event or exchange involved
+      description: |
+        The AAEP event or message the check was looking at. Redact anything
+        that is not safe to publish: this issue is public.
+      render: json
+
+  - type: textarea
+    id: suggested-fix
+    attributes:
+      label: Suggested fix
+      description: |
+        Optional. If you know what the check should do instead, say so. A pull
+        request with a failing test is welcome: see
+        [conformance/README.md](https://github.com/Ramseyxlil/aaep/blob/main/conformance/README.md).
+
+  - type: checkboxes
+    id: acknowledgements
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: >-
+            I have read the specification section this check is based on, and
+            quoted it above.
+          required: true
+        - label: >-
+            I have checked that this is not already reported in the open
+            issues.
+          required: true

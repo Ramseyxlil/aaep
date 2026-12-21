@@ -1,0 +1,447 @@
+# Release workflow.
+#
+# Builds, signs, attests, and publishes every AAEP package when a version tag
+# is pushed. Nothing here has been triggered yet: it is written and reviewable
+# ahead of the first release, which is the only time to get a publishing
+# pipeline right.
+#
+# What a consumer can verify after a release:
+#
+#   SBOM               what is inside each artifact, as CycloneDX
+#   Sigstore signature every file signed, keyless, verifiable with cosign
+#   Build provenance   which workflow, at which commit, built which artifact
+#   PyPI attestations  the same provenance, published alongside the package
+#   npm provenance     the npm equivalent, shown on the package page
+#
+# There is no API token anywhere in this file. PyPI publishing uses Trusted
+# Publishing and npm uses its provenance flow, both of which exchange a
+# short-lived OIDC token for upload rights. A token that does not exist cannot
+# be stolen. The Trusted Publisher for each package has to be configured on
+# PyPI before the first run; see .github/MAINTAINER_SETUP.md.
+#
+# Triggering:
+#
+#   git tag -s v1.0.1 -m "AAEP 1.0.1"
+#   git push origin v1.0.1
+#
+# Use workflow_dispatch with dry_run to exercise the build and signing paths
+# without publishing anything.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build, sign and attest, but publish nothing"
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+
+  # ---------------------------------------------------------------------
+  # Gate: the tag must agree with what the repository says the version is.
+  # ---------------------------------------------------------------------
+
+  verify-version:
+    name: Verify tag matches package versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      is-dry-run: ${{ steps.resolve.outputs.is-dry-run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Resolve the version under release
+        id: resolve
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+        run: |
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            version="${REF_NAME#v}"
+            is_dry_run=false
+          else
+            version="workflow-dispatch"
+            is_dry_run="${DRY_RUN_INPUT:-true}"
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "is-dry-run=${is_dry_run}" >> "$GITHUB_OUTPUT"
+          echo "Releasing version: ${version} (dry run: ${is_dry_run})"
+
+      - name: Check the tag matches every package version
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          python - <<'PY'
+          import os
+          import pathlib
+          import re
+          import sys
+          import tomllib
+
+          version = os.environ["VERSION"]
+          mismatches = []
+
+          for path in sorted(pathlib.Path(".").rglob("pyproject.toml")):
+              if "node_modules" in path.parts or ".venv" in path.parts:
+                  continue
+              data = tomllib.loads(path.read_text(encoding="utf-8"))
+              declared = data.get("project", {}).get("version")
+              if declared is None:
+                  continue
+              if declared != version:
+                  mismatches.append(f"{path}: {declared}")
+
+          print(f"Tag says {version}.")
+          if mismatches:
+              print("\nThese packages declare a different version:")
+              for line in mismatches:
+                  print(f"  {line}")
+              print(
+                  "\nEvery package released under one tag must declare that "
+                  "version. Packages that are not part of this release should "
+                  "be excluded from the matrices below rather than left at a "
+                  "mismatched version."
+              )
+              sys.exit(1)
+          print("All pyproject.toml versions match the tag.")
+          PY
+
+  # ---------------------------------------------------------------------
+  # Build each Python package, generate an SBOM, sign, and attest.
+  # ---------------------------------------------------------------------
+
+  build-python:
+    name: Build ${{ matrix.package }}
+    needs: verify-version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Needed by actions/attest-build-provenance and Sigstore
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: conformance
+            dist-name: aaep-conformance
+          - package: tools/aaep-tools
+            dist-name: aaep-tools
+          - package: examples/producers/python-minimal
+            dist-name: aaep-minimal-producer
+          - package: examples/producers/python-langchain
+            dist-name: aaep-langchain-producer
+          - package: examples/producers/python-anthropic-sdk
+            dist-name: aaep-anthropic-sdk-producer
+          - package: examples/producers/python-microsoft-agent-framework
+            dist-name: aaep-maf-producer
+          - package: examples/subscribers/cli-debug
+            dist-name: aaep-cli-debug
+          - package: examples/bridges/mcp-aaep-bridge
+            dist-name: aaep-mcp-bridge
+          - package: examples/bridges/opentelemetry-aaep-bridge
+            dist-name: aaep-otel-bridge
+          - package: examples/extensions/medical-hipaa
+            dist-name: aaep-ext-medical-hipaa
+          - package: examples/extensions/multilingual-african-languages
+            dist-name: aaep-ext-african-languages
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+
+      - name: Install the build tooling
+        # Pinned with hashes. The package's own dependencies still come from
+        # its pyproject.toml ranges; this pins only the tool doing the build.
+        run: pip install --require-hashes -r requirements/build.txt
+
+      - name: Build the distribution
+        working-directory: ${{ matrix.package }}
+        run: |
+          python -m build
+          ls -l dist/
+
+      - name: Generate a CycloneDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: ${{ matrix.package }}
+          format: cyclonedx-json
+          artifact-name: sbom-${{ matrix.dist-name }}.cyclonedx.json
+          output-file: ${{ matrix.package }}/dist/sbom-${{ matrix.dist-name }}.cyclonedx.json
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ matrix.package }}/dist/*.whl
+            ${{ matrix.package }}/dist/*.tar.gz
+
+      - name: Sign every release file with Sigstore
+        uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
+        with:
+          # Keyless signing: the identity in the certificate is this workflow
+          # at this commit, so there is no private key to store or rotate.
+          inputs: |
+            ${{ matrix.package }}/dist/*.whl
+            ${{ matrix.package }}/dist/*.tar.gz
+            ${{ matrix.package }}/dist/sbom-${{ matrix.dist-name }}.cyclonedx.json
+          upload-signing-artifacts: true
+
+      - name: Upload the built distribution
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-dist-${{ matrix.dist-name }}
+          path: |
+            ${{ matrix.package }}/dist/*
+          retention-days: 90
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------
+  # Publish to PyPI through Trusted Publishing.
+  # ---------------------------------------------------------------------
+
+  publish-pypi:
+    name: Publish ${{ matrix.dist-name }} to PyPI
+    needs: [verify-version, build-python]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/${{ matrix.dist-name }}/
+    permissions:
+      # Trusted Publishing exchanges this for a short-lived upload token.
+      # No PyPI API token is stored anywhere.
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        dist-name:
+          - aaep-conformance
+          - aaep-tools
+          - aaep-minimal-producer
+          - aaep-langchain-producer
+          - aaep-anthropic-sdk-producer
+          - aaep-maf-producer
+          - aaep-cli-debug
+          - aaep-mcp-bridge
+          - aaep-otel-bridge
+          - aaep-ext-medical-hipaa
+          - aaep-ext-african-languages
+    steps:
+      - name: Download the built distribution
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: python-dist-${{ matrix.dist-name }}
+          path: dist
+
+      - name: Keep only the files PyPI accepts
+        # The SBOM and the Sigstore bundles travel with the GitHub release,
+        # not the PyPI upload, which rejects anything that is not a wheel or
+        # an sdist.
+        run: |
+          find dist -type f \
+            ! -name '*.whl' \
+            ! -name '*.tar.gz' \
+            -delete
+          ls -l dist/
+
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          # Publishes PEP 740 attestations alongside the files, so the
+          # provenance is verifiable from PyPI itself.
+          attestations: true
+          print-hash: true
+
+  # ---------------------------------------------------------------------
+  # Build and publish the npm packages with provenance.
+  # ---------------------------------------------------------------------
+
+  publish-npm:
+    name: Publish ${{ matrix.package }} to npm
+    needs: verify-version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Needed for npm provenance and for Sigstore
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: examples/producers/typescript-minimal
+            dist-name: aaep-typescript-producer
+            install: npm ci
+          - package: examples/subscribers/web-subscriber-react
+            dist-name: aaep-web-subscriber-react
+            # See the note on the install step below.
+            install: npm install
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Node 20
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "20"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.package }}
+        # npm ci installs exactly what package-lock.json pins; npm install may
+        # resolve something newer. web-subscriber-react's lockfile is currently
+        # out of sync with its package.json (transitive @emnapi/* drift), so
+        # npm ci fails there. Regenerating that lockfile means updating
+        # dependencies, which is deliberately out of scope here, so the
+        # install command is per package until it is fixed.
+        run: ${{ matrix.install }}
+
+      - name: Build
+        working-directory: ${{ matrix.package }}
+        run: npm run build
+
+      - name: Pack the tarball
+        working-directory: ${{ matrix.package }}
+        run: npm pack
+
+      - name: Generate a CycloneDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: ${{ matrix.package }}
+          format: cyclonedx-json
+          artifact-name: sbom-${{ matrix.dist-name }}.cyclonedx.json
+          output-file: ${{ matrix.package }}/sbom-${{ matrix.dist-name }}.cyclonedx.json
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ matrix.package }}/*.tgz
+
+      - name: Sign the tarball and SBOM with Sigstore
+        uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
+        with:
+          inputs: |
+            ${{ matrix.package }}/*.tgz
+            ${{ matrix.package }}/sbom-${{ matrix.dist-name }}.cyclonedx.json
+          upload-signing-artifacts: true
+
+      - name: Publish to npm with provenance
+        if: github.event_name == 'push'
+        working-directory: ${{ matrix.package }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
+
+      - name: Upload the packed tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-dist-${{ matrix.dist-name }}
+          path: |
+            ${{ matrix.package }}/*.tgz
+            ${{ matrix.package }}/sbom-*.cyclonedx.json
+          retention-days: 90
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------
+  # Collect everything into a GitHub release.
+  # ---------------------------------------------------------------------
+
+  github-release:
+    name: Create the GitHub release
+    needs: [verify-version, build-python, publish-npm]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      # Needed to create the release and attach files to it
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Download every built artifact
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: List what will be attached
+        run: |
+          find release-files -type f | sort
+          echo ""
+          echo "Total files: $(find release-files -type f | wc -l)"
+
+      - name: Generate checksums
+        working-directory: release-files
+        run: |
+          find . -type f ! -name 'SHA256SUMS' -printf '%P\n' \
+            | sort \
+            | xargs sha256sum > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          {
+            echo "## AAEP ${VERSION}"
+            echo ""
+            echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md) for what changed."
+            echo ""
+            echo "### Verifying these files"
+            echo ""
+            echo "Every file is signed with Sigstore and carries build provenance."
+            echo ""
+            echo '```bash'
+            echo "# Verify a signature"
+            echo "cosign verify-blob \\"
+            echo "  --certificate <file>.sigstore.json \\"
+            echo "  --certificate-identity-regexp 'https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@.*' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com \\"
+            echo "  <file>"
+            echo ""
+            echo "# Verify build provenance"
+            echo "gh attestation verify <file> --repo ${GITHUB_REPOSITORY}"
+            echo ""
+            echo "# Verify checksums"
+            echo "sha256sum -c SHA256SUMS"
+            echo '```'
+            echo ""
+            echo "### What is attached"
+            echo ""
+            echo "- Python wheels and source distributions"
+            echo "- npm tarballs"
+            echo "- A CycloneDX SBOM per package"
+            echo "- A Sigstore bundle per file"
+            echo "- \`SHA256SUMS\`"
+          } > release-notes.md
+
+          gh release create "${TAG}" \
+            --title "AAEP ${VERSION}" \
+            --notes-file release-notes.md \
+            --verify-tag \
+            release-files/*

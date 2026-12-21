@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-globalPlugin.py — NVDA integration layer.
+globalPlugin.py: NVDA integration layer.
 
 This is the actual NVDA add-on entry point. When packaged as a .nvda-addon
 file and installed in NVDA, NVDA loads this module's GlobalPlugin class.
@@ -45,7 +47,7 @@ except ImportError:
     ui = None  # type: ignore[assignment]
     nvda_log = logger
 
-    def script(**kwargs):  # type: ignore[no-redef]
+    def script(**kwargs): # type: ignore[no-redef]
         """Stub @script decorator for testing outside NVDA."""
         def decorator(func):
             func.__script_kwargs__ = kwargs
@@ -186,7 +188,7 @@ class GlobalPlugin(_BASE_CLASS):
         description="Accept the pending AAEP confirmation",
         gesture="kb:NVDA+shift+a",
     )
-    def script_accept_confirmation(self, gesture):  # type: ignore[no-untyped-def]
+    def script_accept_confirmation(self, gesture): # type: ignore[no-untyped-def]
         sent = self.handler.on_accept_gesture()
         if not sent and HAS_NVDA:
             ui.message("No pending AAEP confirmation.")
@@ -195,7 +197,7 @@ class GlobalPlugin(_BASE_CLASS):
         description="Reject the pending AAEP confirmation",
         gesture="kb:NVDA+shift+r",
     )
-    def script_reject_confirmation(self, gesture):  # type: ignore[no-untyped-def]
+    def script_reject_confirmation(self, gesture): # type: ignore[no-untyped-def]
         sent = self.handler.on_reject_gesture()
         if not sent and HAS_NVDA:
             ui.message("No pending AAEP confirmation.")
@@ -204,7 +206,7 @@ class GlobalPlugin(_BASE_CLASS):
         description="Enter free-form response for AAEP clarification",
         gesture="kb:NVDA+shift+c",
     )
-    def script_clarify_response(self, gesture):  # type: ignore[no-untyped-def]
+    def script_clarify_response(self, gesture): # type: ignore[no-untyped-def]
         if HAS_NVDA:
             # In a real NVDA integration this would open a dialog; for the
             # prototype we use a stub.
@@ -215,7 +217,7 @@ class GlobalPlugin(_BASE_CLASS):
         description="Toggle AAEP subscriptions on/off",
         gesture="kb:NVDA+shift+s",
     )
-    def script_toggle_subscriptions(self, gesture):  # type: ignore[no-untyped-def]
+    def script_toggle_subscriptions(self, gesture): # type: ignore[no-untyped-def]
         if self.clients:
             self.stop_subscriptions()
             if HAS_NVDA:

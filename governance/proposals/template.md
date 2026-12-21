@@ -113,7 +113,7 @@ How does this proposal affect security? Consider:
 - Threat model changes
 - Cryptographic dependencies
 
-This section is required even when the answer is "no security implications" — that statement should be made explicitly.
+This section is required even when the answer is "no security implications": that statement should be made explicitly.
 
 ---
 
@@ -125,7 +125,7 @@ How does this proposal affect privacy? Consider:
 - Audit trail and logging
 - User consent flows
 
-This section is required even when the answer is "no privacy implications" — that statement should be made explicitly.
+This section is required even when the answer is "no privacy implications": that statement should be made explicitly.
 
 ---
 

@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-aaep-capture — capture the SSE event stream from a running AAEP producer.
+aaep-capture: capture the SSE event stream from a running AAEP producer.
 
 Connects to a producer's /events endpoint, parses the Server-Sent Events
 protocol, and writes each event as one JSON-per-line in a JSONL file.

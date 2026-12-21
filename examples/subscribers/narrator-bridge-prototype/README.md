@@ -1,6 +1,6 @@
 # AAEP Narrator Bridge Prototype
 
-A reference Windows bridge that subscribes to AAEP producers and routes events to Microsoft Narrator, the built-in Windows screen reader. Unlike the [NVDA add-on](../nvda-addon-prototype/), this is a standalone bridge process — Narrator does not have a third-party add-on mechanism, so we use Windows UI Automation (UIA) to surface announcements through a hidden window that Narrator monitors.
+A reference Windows bridge that subscribes to AAEP producers and routes events to Microsoft Narrator, the built-in Windows screen reader. Unlike the [NVDA add-on](../nvda-addon-prototype/), this is a standalone bridge process: Narrator does not have a third-party add-on mechanism, so we use Windows UI Automation (UIA) to surface announcements through a hidden window that Narrator monitors.
 
 **Status:** Prototype. Demonstrates the integration pattern; not yet a production deployment artifact. See §"Production readiness" below.
 
@@ -10,8 +10,7 @@ Strategic significance: Narrator ships with every Windows machine. If AAEP works
 
 ## Why a bridge instead of an add-on?
 
-Narrator's architecture differs from NVDA's in two important ways:
-
+Narrator's architecture differs from NVDA's in two important ways
 | Property | NVDA | Narrator |
 |---|---|---|
 | Add-on mechanism | First-class (.nvda-addon packages) | None for third parties |
@@ -73,7 +72,7 @@ The bridge is opt-in: users explicitly add producer endpoints in the configurati
    └──────────────────────────────────────────────────┘
 ```
 
-The bridge runs as a regular user-space process. Narrator (which runs at a privileged level for some interactions) picks up announcements via Windows' built-in accessibility tree — no special permissions required.
+The bridge runs as a regular user-space process. Narrator (which runs at a privileged level for some interactions) picks up announcements via Windows' built-in accessibility tree: no special permissions required.
 
 ---
 
@@ -92,8 +91,7 @@ cd examples\subscribers\narrator-bridge-prototype
 pip install -e .
 ```
 
-Optional dependencies:
-
+Optional dependencies
 ```powershell
 pip install -e .[ui]      # System tray icon and config GUI
 pip install -e .[uia]     # Production UIA via pywin32 (Windows-only)
@@ -111,20 +109,17 @@ The bridge runs in the background. When AAEP events arrive, Narrator announces t
 
 ## Quick start
 
-In one terminal, start an AAEP producer:
-
+In one terminal, start an AAEP producer
 ```powershell
 python -m aaep_minimal_producer.server --port 8080
 ```
 
-In another terminal, start the bridge:
-
+In another terminal, start the bridge
 ```powershell
 aaep-narrator-bridge --endpoint http://localhost:8080 --verbose
 ```
 
-Make sure Narrator is on (Windows key + Ctrl + Enter to toggle). Then trigger an event:
-
+Make sure Narrator is on (Windows key + Ctrl + Enter to toggle). Then trigger an event
 ```powershell
 curl -X POST http://localhost:8080/sessions ^
     -H "Content-Type: application/json" ^
@@ -137,8 +132,7 @@ Narrator should announce the agent's activity in real time, including critical c
 
 ## Configuration
 
-The bridge reads configuration from `%APPDATA%\aaep-narrator-bridge\config.json` (created with defaults on first run):
-
+The bridge reads configuration from `%APPDATA%\aaep-narrator-bridge\config.json` (created with defaults on first run)
 ```json
 {
   "endpoints": ["http://localhost:8080"],
@@ -157,8 +151,7 @@ CLI flags override config file values.
 
 ## Confirmation flow
 
-Narrator's UIA-based integration is fundamentally different from NVDA's direct gesture access. Confirmation gestures route through:
-
+Narrator's UIA-based integration is fundamentally different from NVDA's direct gesture access. Confirmation gestures route through
 1. The bridge displays a small **modal-style dialog window** with proper UIA semantics (role=dialog, accessibility name, focus)
 2. The dialog has `[Accept]` and `[Reject]` buttons with keyboard shortcuts
 3. When the user presses Accept or Reject, the bridge sends the reply to the producer
@@ -170,8 +163,7 @@ This means confirmations briefly pop a UI window. For unattended deployments, se
 
 ## Limitations
 
-Narrator integration has inherent constraints we can't work around:
-
+Narrator integration has inherent constraints we can't work around
 - **No deep customization.** We can't change how Narrator pronounces things, control speech rate per event, or override Narrator's verbosity settings.
 - **Announcement timing depends on Narrator's behavior.** Narrator may queue, interrupt, or skip announcements based on user settings we cannot inspect.
 - **No braille output integration.** Braille support requires lower-level integration than UIA provides.
@@ -183,8 +175,7 @@ For users who need richer integration, the [NVDA add-on](../nvda-addon-prototype
 
 ## Production readiness
 
-This prototype is a demonstration, not a production artifact. Known gaps:
-
+This prototype is a demonstration, not a production artifact. Known gaps
 | Limitation | Plan |
 |---|---|
 | Tk-based hidden window (heavy dependency) | Switch to a Win32 hidden window with raw UIA in v0.2 |
@@ -200,8 +191,7 @@ Target: v1.0 production release with Microsoft Store submission in Q1 2027 (per 
 
 ## Future: Narrator-native AAEP support
 
-The long-term goal is for Microsoft to add native AAEP support to Narrator, eliminating the need for this bridge. Such an integration would:
-
+The long-term goal is for Microsoft to add native AAEP support to Narrator, eliminating the need for this bridge. Such an integration would
 - Subscribe to AAEP producers directly without the UIA workaround
 - Use Narrator's full speech and braille capabilities natively
 - Honor Narrator's user settings (rate, verbosity, voice)
@@ -234,6 +224,46 @@ narrator-bridge-prototype/
 
 - [Windows UI Automation overview](https://learn.microsoft.com/en-us/windows/win32/winauto/entry-uiauto-win32)
 - [Narrator user guide](https://support.microsoft.com/windows/complete-guide-to-narrator-e4397a0d-ef4f-b386-d8ae-c172f109bdb1)
-- [`../nvda-addon-prototype/`](../nvda-addon-prototype/) — third-party screen reader subscriber
-- [`../web-subscriber-react/`](../web-subscriber-react/) — browser-based subscriber
-- [`../cli-debug/`](../cli-debug/) — simplest reference subscriber
+- [`../nvda-addon-prototype/`](../nvda-addon-prototype/): third-party screen reader subscriber
+- [`../web-subscriber-react/`](../web-subscriber-react/): browser-based subscriber
+- [`../cli-debug/`](../cli-debug/): simplest reference subscriber
+
+---
+
+## Install
+
+```bash
+pip install aaep-narrator-bridge
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/subscribers/narrator-bridge-prototype
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: the package imports on a non-Windows host, where the announcer falls back rather than failing.
+
+## Running the tests
+
+This package has no test suite yet.
+
+The repository-wide suites that do cover it are the conformance
+suite in [`../../../conformance/`](../../../conformance/) and the checks in
+`.github/workflows/`.
+
+## Specification
+
+This implements
+- [Chapter 5](../../../spec/05-subscription-handshake.md): how a subscriber subscribes
+- [Chapter 6](../../../spec/06-confirmation-protocol.md): how a subscriber replies to a confirmation
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

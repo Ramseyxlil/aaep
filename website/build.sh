@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 # AAEP website build script.
 
 set -e
@@ -43,9 +45,23 @@ cp "$SRC/404.html" "$DIST/404.html"
 log "Writing CNAME for custom domain"
 echo "aaep-protocol.org" > "$DIST/CNAME"
 
-log "Writing .well-known/funding-manifest-urls"
+log "Building .well-known/"
 mkdir -p "$DIST/.well-known"
+
+# Copy any checked-in .well-known files (security.txt and friends) first, so
+# the generated entries below can still override a same-named file.
+if [[ -d "$SRC/.well-known" ]]; then
+  for wk in "$SRC/.well-known/"*; do
+    [[ -e "$wk" ]] || continue
+    cp "$wk" "$DIST/.well-known/"
+    log "  copied .well-known/$(basename "$wk")"
+  done
+fi
+
 echo "https://raw.githubusercontent.com/Ramseyxlil/aaep/main/funding.json" > "$DIST/.well-known/funding-manifest-urls"
+
+# .nojekyll stops GitHub Pages running the output through Jekyll, which would
+# otherwise drop every path beginning with a dot, including .well-known/.
 touch "$DIST/.nojekyll"
 cp "$ROOT/funding.json" "$DIST/funding.json"
 
@@ -66,6 +82,8 @@ import markdown
 ROOT = Path(os.environ["ROOT"])
 DIST = ROOT / "website" / "dist"
 TEMPLATE_PATH = ROOT / "website" / "src" / "_template.html"
+
+SITE_BASE = "https://aaep-protocol.org"
 
 GITHUB_REPO_BASE = "https://github.com/Ramseyxlil/aaep/tree/main/"
 GITHUB_BLOB_BASE = "https://github.com/Ramseyxlil/aaep/blob/main/"
@@ -197,11 +215,30 @@ def rewrite_links(html: str, source_section: str) -> str:
         html,
     )
 
-    suspicious = re.findall(r'href="((?:\.\./)+[^"]+)"', html)
-    for s in suspicious:
-        unresolved_links.append((source_section, s))
+    # Collect relative links that climb above the section root, which are the
+    # ones that cannot resolve once the page is served. A link like
+    # "../02-terminology.html" from spec/appendix/ resolves correctly and is
+    # not a problem; flagging every "../" was reporting ~167 working links as
+    # suspicious on every build. Full link and anchor checking is
+    # scripts/check-site-links, which resolves against the built output.
+    depth = source_section.count("/")
+    for candidate in re.findall(r'href="((?:\.\./)+[^"]+)"', html):
+        climbs = len(re.findall(r"\.\./", candidate))
+        if climbs > depth:
+            unresolved_links.append((source_section, candidate))
 
     return html
+
+def canonical_for(out_path: Path) -> str:
+    """The absolute URL this output file will be served at."""
+    rel = out_path.relative_to(DIST).as_posix()
+    # A directory index is served at the directory URL, not at index.html.
+    if rel.endswith("/index.html"):
+        rel = rel[: -len("index.html")]
+    elif rel == "index.html":
+        rel = ""
+    return f"{SITE_BASE}/{rel}"
+
 
 def render_md(md_path: Path, out_path: Path, section: str, breadcrumb: str):
     md.reset()
@@ -215,6 +252,7 @@ def render_md(md_path: Path, out_path: Path, section: str, breadcrumb: str):
         .replace("{{PAGE_TITLE}}", page_title)
         .replace("{{SECTION}}", section)
         .replace("{{BREADCRUMB}}", breadcrumb)
+        .replace("{{CANONICAL}}", canonical_for(out_path))
         .replace("{{CONTENT}}", content_html)
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -264,10 +302,56 @@ for section_name, pages in section_pages.items():
         .replace("{{PAGE_TITLE}}", section_title)
         .replace("{{SECTION}}", section_name)
         .replace("{{BREADCRUMB}}", breadcrumb)
+        .replace("{{CANONICAL}}", canonical_for(out_index))
         .replace("{{CONTENT}}", content_html)
     )
     out_index.write_text(output, encoding="utf-8")
     rendered_count += 1
+
+# Index pages for subdirectories inside a rendered section, so that
+# /guides/patterns/ and /governance/proposals/ resolve instead of 404ing.
+# Pages link to those directories by name, and a static host serves a
+# directory only when it contains an index.html.
+for section_name, pages in section_pages.items():
+    subdirs: dict[str, list[tuple[str, str, str]]] = {}
+    for title, url, rel_path in pages:
+        parts = rel_path.replace("\\", "/").split("/")
+        if len(parts) < 2:
+            continue
+        subdirs.setdefault(parts[0], []).append((title, url, "/".join(parts[1:])))
+
+    for subdir_name, subdir_pages in sorted(subdirs.items()):
+        out_index = DIST / section_name / subdir_name / "index.html"
+        if out_index.exists():
+            continue
+        out_index.parent.mkdir(parents=True, exist_ok=True)
+        pretty = subdir_name.replace("-", " ").replace("_", " ").title()
+        items_html = "\n".join(
+            f'<li><a href="{url}">{title}</a> <span class="path">{path}</span></li>'
+            for title, url, path in sorted(subdir_pages)
+        )
+        content_html = f"""
+<h1>{pretty}</h1>
+<p>The following {pretty.lower()} pages are available:</p>
+<ul class="page-index">
+{items_html}
+</ul>
+<p><a href="/{section_name}/">Back to {section_name.title()}</a></p>
+"""
+        breadcrumb = (
+            f'<a href="/">Home</a> / '
+            f'<a href="/{section_name}/">{section_name.title()}</a> / {pretty}'
+        )
+        output = (
+            template
+            .replace("{{PAGE_TITLE}}", f"{section_name.title()}: {pretty}")
+            .replace("{{SECTION}}", section_name)
+            .replace("{{BREADCRUMB}}", breadcrumb)
+            .replace("{{CANONICAL}}", canonical_for(out_index))
+            .replace("{{CONTENT}}", content_html)
+        )
+        out_index.write_text(output, encoding="utf-8")
+        rendered_count += 1
 
 schemas_dir = DIST / "schemas" / "v1"
 if schemas_dir.exists():
@@ -291,6 +375,7 @@ if schemas_dir.exists():
         .replace("{{PAGE_TITLE}}", "JSON Schemas v1")
         .replace("{{SECTION}}", "schemas")
         .replace("{{BREADCRUMB}}", breadcrumb)
+        .replace("{{CANONICAL}}", canonical_for(schemas_dir / "index.html"))
         .replace("{{CONTENT}}", content_html)
     )
     (schemas_dir / "index.html").write_text(output, encoding="utf-8")
@@ -308,7 +393,7 @@ if schemas_dir.exists():
             sub_items.append(f'<li><a href="/schemas/v1/{sub_name}/{rel.as_posix()}">{rel.as_posix()}</a></li>')
         sub_items_html = "\n".join(sub_items)
         sub_content = f"""
-<h1>JSON Schemas — {sub_name}</h1>
+<h1>JSON Schemas: {sub_name}</h1>
 <p>AAEP v1 JSON Schemas in the <code>{sub_name}</code> category. Each schema's <code>$id</code> matches its URL on this site.</p>
 <ul class="page-index">
 {sub_items_html}
@@ -321,6 +406,7 @@ if schemas_dir.exists():
             .replace("{{PAGE_TITLE}}", f"Schemas v1: {sub_name}")
             .replace("{{SECTION}}", "schemas")
             .replace("{{BREADCRUMB}}", sub_breadcrumb)
+            .replace("{{CANONICAL}}", canonical_for(subdir / "index.html"))
             .replace("{{CONTENT}}", sub_content)
         )
         (subdir / "index.html").write_text(sub_output, encoding="utf-8")
@@ -336,7 +422,7 @@ for src, dst in RELOCATED_REPO_DIRS.items():
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Redirecting to {dst}/ — AAEP</title>
+<title>Redirecting to {dst}/: AAEP</title>
 <meta http-equiv="refresh" content="0; url={dst}/">
 <link rel="canonical" href="{dst}/">
 </head>
@@ -353,17 +439,19 @@ print(f"  Rendered {rendered_count} HTML pages")
 print(f"  Generated {redirect_count} redirect stubs")
 
 if unresolved_links:
-    print(f"\n  ⚠ {len(unresolved_links)} suspicious link(s) remain:")
+    print(f"\n  ⚠ {len(unresolved_links)} link(s) climb above the site root:")
     for section, link in unresolved_links[:20]:
         print(f"      {section}: {link}")
     if len(unresolved_links) > 20:
         print(f"      ... and {len(unresolved_links) - 20} more")
+    print("\n  Run scripts/check-site-links for the full report.")
 else:
-    print("  ✓ All internal links resolved")
+    print("  ✓ No link climbs above the site root")
+    print("    (run scripts/check-site-links to verify every link and anchor)")
 PYEOF
 
 log "Validating output structure"
-for f in index.html 404.html styles/main.css CNAME; do
+for f in index.html 404.html styles/main.css CNAME .nojekyll .well-known/security.txt .well-known/funding-manifest-urls funding.json; do
   if [[ -f "$DIST/$f" ]]; then
     log "  ✓ $f"
   else
@@ -372,5 +460,28 @@ for f in index.html 404.html styles/main.css CNAME; do
   fi
 done
 
+log "Checking security.txt has not expired"
+python3 - "$DIST/.well-known/security.txt" <<'PYEOF'
+import datetime
+import re
+import sys
+
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+match = re.search(r"^Expires:\s*(\S+)\s*$", text, re.MULTILINE)
+if not match:
+    print("[err]   security.txt has no Expires field (RFC 9116 requires one)")
+    raise SystemExit(1)
+expires = datetime.datetime.fromisoformat(match.group(1).replace("Z", "+00:00"))
+now = datetime.datetime.now(datetime.timezone.utc)
+if expires <= now:
+    print(f"[err]   security.txt expired on {expires.date()}; update the Expires field")
+    raise SystemExit(1)
+days = (expires - now).days
+print(f"[build]   ✓ security.txt valid for {days} more days (expires {expires.date()})")
+if days < 30:
+    print("[warn]  security.txt expires in under 30 days; refresh it soon")
+PYEOF
+
 log "Build complete."
-log "Preview: open $DIST/index.html"cp "$ROOT/funding.json" "$DIST/funding.json"
+log "Preview: open $DIST/index.html"

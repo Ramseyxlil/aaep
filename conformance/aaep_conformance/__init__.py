@@ -1,21 +1,20 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 AAEP Conformance Test Suite.
 
 The official test suite for verifying implementations of the Agent Accessibility
-Event Protocol (AAEP). This package provides:
-
+Event Protocol (AAEP). This package provides
 - A CLI tool (`aaep-conformance`) for running tests against producers and subscribers
 - Programmatic test runner for embedding in CI pipelines
 - Schema validators for ad-hoc AAEP event validation
 - Report generators (JSON and HTML)
 
-For typical usage, install the package and run the CLI:
-
+For typical usage, install the package and run the CLI
     $ pip install aaep-conformance
     $ aaep-conformance producer --endpoint http://localhost:8080/agent --level 2
 
-For programmatic usage:
-
+For programmatic usage
     from aaep_conformance import Runner, Level, validate_event
 
     runner = Runner(target_kind="producer", endpoint="http://localhost:8080/agent")
@@ -64,7 +63,7 @@ class Level:
     ALL = (LEVEL_1, LEVEL_2, LEVEL_3)
 
 
-# Public exports — what `from aaep_conformance import *` provides
+# Public exports: what `from aaep_conformance import *` provides
 __all__ = [
     # Metadata
     "__version__",

@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-Test runner — orchestrates the execution of conformance tests.
+Test runner: orchestrates the execution of conformance tests.
 
 The Runner takes a configuration (target_kind, endpoint, level), loads
 the appropriate test cases, executes them against the target, and

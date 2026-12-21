@@ -1,8 +1,9 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-Safety rule checks — the most important checks in the conformance suite.
+Safety rule checks: the most important checks in the conformance suite.
 
-These checks verify the protocol's central safety guarantees at runtime:
-
+These checks verify the protocol's central safety guarantees at runtime
 1. The irreversible+high-risk rule: such confirmations MUST default to reject.
 2. Critical urgency: errored, confirmation, clarification, and handoff events
    MUST be emitted with urgency='critical'.
@@ -10,8 +11,7 @@ These checks verify the protocol's central safety guarantees at runtime:
 4. Producers MUST NOT include obvious secrets in user-facing string fields.
 5. Backpressure: subscriber's max_events_per_second is honored for non-critical.
 
-When these checks pass, AAEP's safety contract is mechanically verified —
-not just claimed in prose.
+When these checks pass, AAEP's safety contract is mechanically verified: not just claimed in prose.
 """
 
 from __future__ import annotations

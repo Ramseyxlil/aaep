@@ -1,0 +1,17 @@
+# Security contact information for the Agent Accessibility Event Protocol
+# (AAEP), per RFC 9116. Served at
+# https://aaep-protocol.org/.well-known/security.txt
+#
+# Do not report vulnerabilities in public GitHub Issues, Discussions, pull
+# requests, or on social media. Use one of the Contact URIs below.
+#
+# Source of this file: website/src/.well-known/security.txt in
+# https://github.com/Ramseyxlil/aaep
+# Update the Expires field, and redeploy, at least once a year.
+
+Contact: https://github.com/Ramseyxlil/aaep/security/advisories/new
+Contact: mailto:security@aaep-protocol.org
+Expires: 2027-12-21T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://aaep-protocol.org/.well-known/security.txt
+Policy: https://aaep-protocol.org/governance/SECURITY.html

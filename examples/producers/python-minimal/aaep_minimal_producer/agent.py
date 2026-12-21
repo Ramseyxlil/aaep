@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 Production-grade agent loop that uses AAEPEmitter to drive real sessions.
 
@@ -28,13 +30,26 @@ from aaep_minimal_producer.emitter import (
 
 @dataclass
 class ToolDescriptor:
-    """Description of a tool the agent can call."""
+    """
+    Description of a tool the agent can call.
+
+    risk_level and irreversible default to None, meaning "not classified",
+    rather than to "low" and False. A descriptor written without them is a
+    descriptor whose author did not say what the tool does, which is not the
+    same thing as a descriptor that says the tool is safe. Unclassified tools
+    are routed through the confirmation protocol; see AgentLoop._execute_tool.
+    """
 
     name: str
     description: str
     handler: Callable
-    risk_level: str = "low"
-    irreversible: bool = False
+    risk_level: str | None = None
+    irreversible: bool | None = None
+
+    @property
+    def is_classified(self) -> bool:
+        """True only when both risk fields were set explicitly."""
+        return self.risk_level is not None and self.irreversible is not None
 
 
 class AgentLoop:
@@ -43,7 +58,7 @@ class AgentLoop:
 
     This implementation is intentionally explicit. Every state transition,
     every tool call, every output emission appears in the code. If you find
-    parts that should be abstracted, fork this file and abstract them — but
+    parts that should be abstracted, fork this file and abstract them, but
     the unmodified version remains the reference.
     """
 
@@ -52,12 +67,21 @@ class AgentLoop:
         emitter: AAEPEmitter,
         llm_client: Any | None = None,
         tools: list[ToolDescriptor] | None = None,
+        *,
+        allow_unclassified: bool = False,
     ):
+        """
+        allow_unclassified turns off the fail-closed default. Leave it False
+        unless you accept that unclassified tool calls will run without a
+        confirmation prompt. Setting it True logs a warning on every
+        unclassified call.
+        """
         self.emitter = emitter
         self.llm = llm_client or _MockLLM()
         self.tools: dict[str, ToolDescriptor] = {
             t.name: t for t in (tools or _default_tools())
         }
+        self.allow_unclassified = allow_unclassified
         self._active_sessions: dict[str, asyncio.Task] = {}
 
     async def run(
@@ -212,12 +236,18 @@ class AgentLoop:
         aaep_tool_call_id = make_id("call")
         args = tool_call.get("arguments", {})
 
-        # Use descriptor metadata when available; fall back to name-based heuristic
-        if descriptor:
+        # Use descriptor metadata when the descriptor actually carries it. A
+        # missing descriptor, or one that never set risk_level and
+        # irreversible, is unclassified: classify_risk then falls back to the
+        # name heuristic and, failing that, to high risk and irreversible, so
+        # the call is gated below rather than executed on an assumption.
+        if descriptor is not None and descriptor.is_classified:
             risk_level = descriptor.risk_level
             irreversible = descriptor.irreversible
         else:
-            risk_level, irreversible = classify_risk(tool_name)
+            risk_level, irreversible = classify_risk(
+                tool_name, allow_unclassified=self.allow_unclassified
+            )
 
         # Emit tool.invoked BEFORE any side effect
         self.emitter.tool_invoked(

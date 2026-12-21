@@ -1,5 +1,7 @@
+// Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+// SPDX-License-Identifier: MIT
 /**
- * AAEP TypeScript Producer — public API.
+ * AAEP TypeScript Producer: public API.
  *
  * Reference implementation of an AAEP producer in TypeScript / Node.js.
  * Demonstrates the manual loop pattern with full safety machinery.
@@ -28,6 +30,9 @@ export {
     AAEPEmitter,
     classifyErrorCategory,
     classifyRisk,
+    isClassified,
+    UNCLASSIFIED_RISK_LEVEL,
+    UNCLASSIFIED_IRREVERSIBLE,
     makeId,
     nowIso,
     safeArgsSummary,
@@ -38,7 +43,12 @@ export {
 export { StreamCoalescer, type StreamCoalescerOptions } from "./coalescer.js";
 
 // Agent loop
-export { AgentLoop, type ToolDescriptor, type AgentLoopOptions } from "./agent.js";
+export {
+    AgentLoop,
+    isDescriptorClassified,
+    type ToolDescriptor,
+    type AgentLoopOptions,
+} from "./agent.js";
 
 // All type definitions
 export * from "./types.js";

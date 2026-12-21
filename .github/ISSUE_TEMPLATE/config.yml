@@ -4,18 +4,20 @@
 blank_issues_enabled: false
 
 contact_links:
-  - name: 🔒 Security vulnerability
+  - name: 🔒 Report a security vulnerability
     url: https://github.com/Ramseyxlil/aaep/security/advisories/new
     about: |
-      Please report security vulnerabilities privately via GitHub Security
-      Advisories or email security@aaep-protocol.org — do NOT open a public
-      issue. See SECURITY.md for our coordinated disclosure policy.
+      Report privately here, not in a public issue. This opens a GitHub
+      Private Vulnerability Report that only the maintainer can see. If you
+      cannot use GitHub, email security@aaep-protocol.org instead. Do not
+      post vulnerabilities in Issues, Discussions, pull requests or on
+      social media. See SECURITY.md for the disclosure policy.
 
   - name: 📜 Code of Conduct concern
     url: mailto:conduct@aaep-protocol.org
     about: |
       Report Code of Conduct violations or community concerns privately.
-      Use conduct-escalation@aaep-protocol.org if the issue involves a
+      Use conduct-escalation@aaep-protocol.org if the report involves the
       maintainer. See CODE_OF_CONDUCT.md for the full process.
 
   - name: 💬 Question or discussion
@@ -23,16 +25,16 @@ contact_links:
     about: |
       Ask a question or start a discussion. Use Discussions for open-ended
       questions ("How should I structure this?"); use Issues for specific,
-      actionable items.
+      actionable items. See SUPPORT.md for where things go.
 
   - name: 📚 Read the specification
     url: https://aaep-protocol.org/spec/
     about: |
-      Before reporting a spec issue, check the current spec — your question
+      Before reporting a spec issue, check the current spec. Your question
       may already be answered there.
 
   - name: 📖 Read the FAQ
-    url: https://aaep-protocol.org/guides/faq.html
+    url: https://aaep-protocol.org/guides/FAQ.html
     about: |
       Common questions are answered in the FAQ. Skim it first to save
       everyone time.

@@ -8,8 +8,7 @@ If you build agents that use MCP for tool integration and want them to also spea
 
 ## Why this bridge exists
 
-MCP and AAEP solve different problems:
-
+MCP and AAEP solve different problems
 | Protocol | Addresses | Standardizes |
 |---|---|---|
 | **MCP** | Agent ↔ Tool/Resource | Tool discovery, invocation, resources, prompts |
@@ -23,14 +22,12 @@ This bridge makes their cooperation concrete. It runs between an MCP-aware agent
 
 ## What the bridge does
 
-The bridge is a small process that:
-
+The bridge is a small process that
 1. **Wraps an MCP client** that connects to MCP servers exposing tools the agent uses
 2. **Embeds an AAEP producer** that emits events to AT subscribers
 3. **Observes MCP traffic** as the agent calls tools, and translates the relevant traffic into AAEP events
 
-Specifically:
-
+Specifically
 | MCP event | AAEP event emitted |
 |---|---|
 | `tools/list` returns server capabilities | (no emission; metadata only) |
@@ -43,8 +40,7 @@ Specifically:
 | `resources/read` | (optional; emitted as `state.changed` to `reading_resource`) |
 | `prompts/get` | (optional; emitted as `state.changed` to `loading_prompt`) |
 
-The bridge also supports the reverse direction:
-
+The bridge also supports the reverse direction
 | AAEP signal | MCP action |
 |---|---|
 | `confirmation.reply` decision=reject | Cancel pending `tools/call` request, return error to MCP client |
@@ -60,8 +56,7 @@ cd examples/bridges/mcp-aaep-bridge
 pip install -e .
 ```
 
-Requires Python 3.10 or newer. The bridge depends on:
-
+Requires Python 3.10 or newer. The bridge depends on
 - `aaep-minimal-producer>=1.0.0` (reuses the emitter)
 - `mcp>=1.0.0` (the official MCP Python SDK)
 - `aiohttp>=3.9.0` (HTTP/SSE transport for AAEP subscribers)
@@ -72,8 +67,7 @@ Requires Python 3.10 or newer. The bridge depends on:
 
 ### 1. Configure your MCP server
 
-The bridge connects to an MCP server you've already set up. For example, if you have an MCP filesystem server:
-
+The bridge connects to an MCP server you've already set up. For example, if you have an MCP filesystem server
 ```bash
 # In one terminal: an MCP server
 npx -y @modelcontextprotocol/server-filesystem /path/to/workspace
@@ -94,16 +88,14 @@ This starts a bridge that:
 
 ### 3. Connect an AT subscriber
 
-In another terminal:
-
+In another terminal
 ```bash
 aaep-listen --endpoint http://localhost:8090
 ```
 
 ### 4. Drive the agent through the bridge
 
-In a third terminal, send an MCP request through the bridge (or have your agent connect to the bridge as if it were the MCP server directly):
-
+In a third terminal, send an MCP request through the bridge (or have your agent connect to the bridge as if it were the MCP server directly)
 ```bash
 # Example: list available tools (simple MCP request)
 curl -X POST http://localhost:8090/mcp \
@@ -124,8 +116,7 @@ curl -X POST http://localhost:8090/mcp \
     }'
 ```
 
-The AAEP subscriber (terminal with `aaep-listen`) will show:
-
+The AAEP subscriber (terminal with `aaep-listen`) will show
 ```
 [12:34:56.789] aaep:agent.tool.invoked           Calling read_file via MCP.
                   tool: read_file
@@ -181,13 +172,11 @@ The agent talks to the bridge as if it were the MCP server. The MCP server is un
 
 ## Risk configuration
 
-By default, the bridge uses heuristics matching the python-minimal example to classify tool risk:
-
+By default, the bridge uses heuristics matching the python-minimal example to classify tool risk
 - Tool names containing `send_`, `delete_`, `transfer_`, `write_`, `execute_`, `publish_`, `make_payment` → **high-risk irreversible**
 - All other tools → **low-risk**
 
-To override, provide a `--risk-config` JSON file:
-
+To override, provide a `--risk-config` JSON file
 ```json
 {
   "tool_overrides": {
@@ -211,7 +200,7 @@ mcp-aaep-bridge/
 ├── pyproject.toml
 ├── aaep_mcp_bridge/
 │   ├── __init__.py
-│   ├── bridge.py            # MCPToAAEPBridge — the core translator
+│   ├── bridge.py            # MCPToAAEPBridge: the core translator
 │   ├── risk.py              # Risk classification + override config
 │   └── server.py            # HTTP server combining /mcp + AAEP /events
 └── tests/
@@ -222,8 +211,7 @@ mcp-aaep-bridge/
 
 ## Limitations and known issues
 
-This is a **reference bridge**, not production code. Specifically:
-
+This is a **reference bridge**, not production code. Specifically
 - **stdio transport only.** The bridge speaks JSON-RPC over stdio to the MCP server. HTTP/SSE-transported MCP servers will need adaptation. The MCP SDK supports both.
 - **One MCP server per bridge instance.** Multi-server MCP setups need to run one bridge per server (or extend this code).
 - **No streaming response support yet.** MCP doesn't currently stream `tools/call` responses; if/when it does, this bridge will need updating.
@@ -236,8 +224,49 @@ For production deployments, consider these as starting points to extend, not fin
 
 ## See also
 
-- [Model Context Protocol specification](https://modelcontextprotocol.io/) — the upstream MCP standard
-- [`../opentelemetry-aaep-bridge/`](../opentelemetry-aaep-bridge/) — sister bridge for OpenTelemetry
-- [Specification Chapter 11](../../../spec/11-internationalization.md) — bridge patterns
-- [Implementer's Guide §5](../../../guides/IMPLEMENTERS_GUIDE.md) — bridge integration patterns
-- [`../../subscribers/cli-debug/`](../../subscribers/cli-debug/) — subscriber to test this bridge with
+- [Model Context Protocol specification](https://modelcontextprotocol.io/): the upstream MCP standard
+- [`../opentelemetry-aaep-bridge/`](../opentelemetry-aaep-bridge/): sister bridge for OpenTelemetry
+- [Specification Chapter 4](../../../spec/04-core-event-types.md): the tool events this bridge emits
+- [Implementer's Guide §5](../../../guides/IMPLEMENTERS_GUIDE.md): bridge integration patterns
+- [`../../subscribers/cli-debug/`](../../subscribers/cli-debug/): subscriber to test this bridge with
+
+---
+
+## Install
+
+```bash
+pip install aaep-mcp-bridge
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/bridges/mcp-aaep-bridge
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: `RiskConfig().classify("delete_user")` returns `high` and `irreversible=True`, so the call is gated.
+
+## Running the tests
+
+```bash
+# from examples/bridges/mcp-aaep-bridge/
+pytest
+```
+
+9 tests.
+
+## Specification
+
+This implements
+- [Chapter 4](../../../spec/04-core-event-types.md): the tool events this bridge emits
+- [Chapter 6](../../../spec/06-confirmation-protocol.md): the confirmation gate on risky MCP tools
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

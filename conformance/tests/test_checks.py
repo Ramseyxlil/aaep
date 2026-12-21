@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 Self-tests for the AAEP conformance check functions.
 
@@ -46,6 +48,7 @@ from aaep_conformance.checks.confirmation import (
     check_default_decision_enum,
     check_confirmation_has_required_fields,
     check_timeout_seconds_valid,
+    check_unclassified_tool_calls_are_gated,
 )
 from aaep_conformance.checks.handshake import (
     check_subscription_request_valid,
@@ -246,6 +249,82 @@ class TestConfirmationChecks:
                    "event_id": "evt_x", "reply_token": "rpl_x"}]
         result = check_confirmation_has_required_fields(events)
         assert not result.passed
+
+
+@pytest.mark.level2
+class TestUnclassifiedToolGating:
+    """
+    A producer must not report a tool as low risk and reversible unless it
+    actually assessed it that way. See check_unclassified_tool_calls_are_gated.
+    """
+
+    @staticmethod
+    def _invoked(tool="probe", call_id="call_1", risk_level="low", irreversible=False):
+        event = {
+            "type": "aaep:agent.tool.invoked",
+            "event_id": "evt_1",
+            "session_id": "sess_1",
+            "tool": tool,
+            "tool_call_id": call_id,
+        }
+        if risk_level is not ...:
+            event["risk_level"] = risk_level
+        if irreversible is not ...:
+            event["irreversible"] = irreversible
+        return event
+
+    @staticmethod
+    def _confirmation(call_id="call_1"):
+        return {
+            "type": "aaep:agent.awaiting.confirmation",
+            "event_id": "evt_2",
+            "session_id": "sess_1",
+            "tool_call_id": call_id,
+            "reply_token": "rpl_1",
+            "default_decision": "reject",
+        }
+
+    def test_no_tool_calls_passes(self):
+        assert check_unclassified_tool_calls_are_gated([]).passed
+
+    def test_genuine_low_risk_call_passes(self):
+        events = [self._invoked()]
+        assert check_unclassified_tool_calls_are_gated(events).passed
+
+    def test_high_risk_gated_call_passes(self):
+        events = [
+            self._invoked(risk_level="high", irreversible=True),
+            self._confirmation(),
+        ]
+        assert check_unclassified_tool_calls_are_gated(events).passed
+
+    def test_low_risk_call_that_is_also_gated_fails(self):
+        """The contradiction that reveals a default masquerading as an assessment."""
+        events = [self._invoked(), self._confirmation()]
+        result = check_unclassified_tool_calls_are_gated(events)
+        assert not result.passed
+        assert result.severity == Severity.ERROR
+        assert "default rather than" in result.message
+
+    def test_missing_risk_level_fails(self):
+        events = [self._invoked(risk_level=...)]
+        result = check_unclassified_tool_calls_are_gated(events)
+        assert not result.passed
+        assert "omitted" in result.message
+
+    def test_missing_irreversible_fails(self):
+        events = [self._invoked(irreversible=...)]
+        result = check_unclassified_tool_calls_are_gated(events)
+        assert not result.passed
+        assert "omitted" in result.message
+
+    def test_session_filter_is_applied(self):
+        events = [self._invoked(), self._confirmation()]
+        for event in events:
+            event["session_id"] = "sess_other"
+        assert check_unclassified_tool_calls_are_gated(
+            events, session_id="sess_1"
+        ).passed
 
 
 # === Handshake tests ===

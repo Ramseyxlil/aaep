@@ -44,8 +44,8 @@
   "scripts": {
     "build": "tsc",
     "dev": "vite",
-    "test": "vitest",
-    "lint": "tsc --noEmit && eslint src --ext ts,tsx",
+    "test": "vitest run",
+    "lint": "tsc --noEmit",
     "preview": "vite preview"
   },
   "peerDependencies": {

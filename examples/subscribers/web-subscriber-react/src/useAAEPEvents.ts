@@ -1,11 +1,13 @@
+// Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+// SPDX-License-Identifier: MIT
 /**
- * useAAEPEvents — React hook for subscribing to an AAEP producer.
+ * useAAEPEvents: React hook for subscribing to an AAEP producer.
  *
  * Wraps the browser's EventSource API to consume the /events SSE endpoint,
  * manages connection state, exposes received events to consuming components,
  * and provides a function for POSTing replies back to /messages.
  *
- * Designed to be the lowest layer of any web-based AAEP subscriber — the
+ * Designed to be the lowest layer of any web-based AAEP subscriber: the
  * AAEPSubscriber component uses this hook, but other components could too.
  */
 
@@ -118,7 +120,7 @@ export function useAAEPEvents(
     try {
       source = new EventSource(url);
     } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
+      const error = err instanceof Error ? err: new Error(String(err));
       optionsRef.current.onError?.(error);
       updateStatus("error");
       scheduleReconnect();
@@ -140,7 +142,7 @@ export function useAAEPEvents(
         setEvents((prev) => [...prev, event]);
         optionsRef.current.onEvent?.(event);
       } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
+        const error = err instanceof Error ? err: new Error(String(err));
         optionsRef.current.onError?.(error);
       }
     };
@@ -198,7 +200,7 @@ export function useAAEPEvents(
         }
         return { success: true };
       } catch (err) {
-        const error = err instanceof Error ? err.message : String(err);
+        const error = err instanceof Error ? err.message: String(err);
         return { success: false, error };
       }
     },

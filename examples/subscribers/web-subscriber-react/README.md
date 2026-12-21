@@ -8,8 +8,7 @@ This is the second reference subscriber, after the [NVDA add-on prototype](../nv
 
 ## What this subscriber does
 
-When dropped into a React application, the component:
-
+When dropped into a React application, the component
 1. **Connects to an AAEP producer's `/events` SSE endpoint** via the browser's `EventSource` API
 2. **Announces events through ARIA live regions** that screen readers automatically read aloud
 3. **Renders a visible event log** (optional, for sighted observers and debugging)
@@ -23,8 +22,7 @@ The component is keyboard-accessible, screen-reader-friendly, and works in any m
 
 ## Why a web subscriber?
 
-Native screen reader integration (the NVDA add-on, future JAWS/VoiceOver/Narrator bridges) is the long-term goal for end users. But there are situations where a web subscriber is more practical:
-
+Native screen reader integration (the NVDA add-on, future JAWS/VoiceOver/Narrator bridges) is the long-term goal for end users. But there are situations where a web subscriber is more practical
 - **Web applications that embed AI agents.** When the agent runs in a web app, having a built-in AT-friendly UI lets blind users use the app without separately installing AT-specific add-ons.
 - **Accessibility testing and demos.** Web developers can verify their agents emit useful AAEP events by running this subscriber in their browser and inspecting the announcements.
 - **Education and onboarding.** New developers can experience how AAEP feels from the AT user's perspective without setting up a screen reader.
@@ -44,8 +42,7 @@ npm run build
 
 Requires Node.js 18+ and npm 9+.
 
-The build produces a UMD bundle in `dist/` plus TypeScript definitions. Importable in any React 18+ application:
-
+The build produces a UMD bundle in `dist/` plus TypeScript definitions. Importable in any React 18+ application
 ```bash
 npm install @aaep/web-subscriber-react
 ```
@@ -97,8 +94,7 @@ Once mounted, the component connects to the producer at the given endpoint and s
 
 ## How ARIA integration works
 
-The component renders two `<div role="status" aria-live="..." aria-atomic="true">` elements:
-
+The component renders two `<div role="status" aria-live="..." aria-atomic="true">` elements
 ```html
 <div role="status" aria-live="polite" aria-atomic="true" id="aaep-polite">
   <!-- Normal-urgency events announced here -->
@@ -111,9 +107,9 @@ The component renders two `<div role="status" aria-live="..." aria-atomic="true"
 
 When the component receives an AAEP event, it updates the appropriate live region. Screen readers detect the change and read the new content aloud.
 
-- **`aria-live="polite"`** — screen reader waits until current speech finishes, then announces
-- **`aria-live="assertive"`** — screen reader interrupts current speech to announce immediately
-- **`aria-atomic="true"`** — the entire region content is read, not just the changed portion
+- **`aria-live="polite"`**: screen reader waits until current speech finishes, then announces
+- **`aria-live="assertive"`**: screen reader interrupts current speech to announce immediately
+- **`aria-atomic="true"`**: the entire region content is read, not just the changed portion
 
 This is the standard W3C ARIA live region pattern, supported by every modern screen reader.
 
@@ -121,8 +117,7 @@ This is the standard W3C ARIA live region pattern, supported by every modern scr
 
 ## Confirmation flow
 
-When an `awaiting.confirmation` event arrives, the component:
-
+When an `awaiting.confirmation` event arrives, the component
 1. Announces the action via the `assertive` live region
 2. Renders an inline confirmation UI:
    ```
@@ -182,8 +177,7 @@ web-subscriber-react/
 
 ## Production readiness
 
-This prototype is functional but has known limitations:
-
+This prototype is functional but has known limitations
 - **No authentication.** Producers exposing /events must trust the requesting origin. Add CSRF tokens or signed URLs before production deployment.
 - **No reconnection backoff configuration.** The component reconnects on disconnect but doesn't expose tuning knobs yet.
 - **Limited mobile testing.** Tested on desktop browsers; mobile screen readers (TalkBack, VoiceOver iOS) may behave slightly differently.
@@ -196,8 +190,7 @@ For production use, fork this component and adapt to your specific authenticatio
 
 ## Browser compatibility
 
-Tested with:
-
+Tested with
 - Chrome 120+ with built-in screen reader
 - Firefox 120+ with NVDA
 - Safari 17+ with VoiceOver (macOS and iOS)
@@ -210,6 +203,53 @@ Older browsers may work but aren't validated.
 ## See also
 
 - [W3C ARIA Live Regions specification](https://www.w3.org/TR/wai-aria-1.2/#live_region_roles)
-- [`../nvda-addon-prototype/`](../nvda-addon-prototype/) — native Windows screen reader integration
-- [`../narrator-bridge-prototype/`](../narrator-bridge-prototype/) — Windows Narrator sibling
+- [`../nvda-addon-prototype/`](../nvda-addon-prototype/): native Windows screen reader integration
+- [`../narrator-bridge-prototype/`](../narrator-bridge-prototype/): Windows Narrator sibling
 - [Subscribers Guide](../../../guides/SUBSCRIBERS_GUIDE.md)
+
+---
+
+## Install
+
+```bash
+npm install @aaep/web-subscriber-react
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/subscribers/web-subscriber-react
+npm install
+```
+
+## Verified behaviour
+
+Checked against this revision: `npm run build` compiles cleanly with `tsc`.
+
+## Running the tests
+
+This package has no test files, so `npm test` exits non-zero with "No test
+files found". What does run
+```bash
+npm run build   # tsc, compiles cleanly
+npm run lint    # tsc --noEmit, reports no errors
+```
+
+Note on `npm run lint`: it previously ran `tsc --noEmit && eslint src --ext
+ts,tsx`, but eslint is not in `devDependencies` and was never installed, so the
+script always failed with `eslint: command not found`. It now runs the half
+that works. Adding eslint, with a configuration, is worth doing and is not done
+here.
+
+## Specification
+
+This implements
+- [Chapter 5](../../../spec/05-subscription-handshake.md): how a subscriber subscribes
+- [Chapter 6](../../../spec/06-confirmation-protocol.md): how a subscriber replies to a confirmation
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

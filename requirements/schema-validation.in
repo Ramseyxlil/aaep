@@ -1,0 +1,3 @@
+# Tools the schema validation workflow needs. CI only.
+jsonschema
+check-jsonschema

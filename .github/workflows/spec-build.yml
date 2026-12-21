@@ -42,22 +42,25 @@ jobs:
   build:
     name: Build website
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       total-pages: ${{ steps.summary.outputs.total-pages }}
       total-size-kb: ${{ steps.summary.outputs.total-size-kb }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.11"
           cache: pip
 
       - name: Install build dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install markdown
+        # Pinned to exact versions with hashes. Library dependency ranges live
+        # in pyproject.toml and package.json; CI tool installs are pinned so a
+        # build cannot change underneath a commit.
+        run: pip install --require-hashes -r requirements/website-build.txt
 
       - name: Run website build
         working-directory: website
@@ -130,60 +133,12 @@ jobs:
           print(f"  ✓ All {len(html_files)} pages structurally valid")
           PY
 
-      - name: Check internal link integrity
-        run: |
-          python <<'PY'
-          from pathlib import Path
-          import re
-
-          dist = Path("website/dist")
-          all_pages = {str(p.relative_to(dist)) for p in dist.rglob("*.html")}
-          all_pages.add("index.html")
-
-          # Build a set of all paths that exist in dist
-          existing = set()
-          for path in dist.rglob("*"):
-              if path.is_file():
-                  existing.add(str(path.relative_to(dist)))
-                  # Also accept directory-style references resolving to index.html
-                  parent = path.parent.relative_to(dist)
-                  if path.name == "index.html" and str(parent) != ".":
-                      existing.add(str(parent) + "/")
-                      existing.add(str(parent))
-
-          # Find all internal (root-relative) hrefs in HTML files
-          href_pattern = re.compile(r'href="(/[^"#?]*)["#?]')
-          broken = []
-          for html in dist.rglob("*.html"):
-              content = html.read_text(encoding="utf-8")
-              for match in href_pattern.finditer(content):
-                  href = match.group(1).lstrip("/")
-                  if not href:
-                      continue
-                  # Resolve dir-style references
-                  if href.endswith("/"):
-                      candidate = href + "index.html"
-                  else:
-                      candidate = href
-                  # Schemas, mailto:, github links and anchors handled separately
-                  if candidate.startswith(("schemas/", "mailto:")):
-                      continue
-                  if candidate not in existing and href not in existing:
-                      broken.append((html.relative_to(dist), match.group(1)))
-
-          if broken:
-              print(f"  ⚠ {len(broken)} potentially broken internal links found:")
-              # Only show first 15 to keep CI output readable
-              for source, target in broken[:15]:
-                  print(f"      {source} → {target}")
-              if len(broken) > 15:
-                  print(f"      ... and {len(broken) - 15} more")
-              # Don't fail the build on link rot during early development;
-              # mark as warning instead. Tighten to `exit 1` once stable.
-              print("\n  (treating as warning during pre-1.0 phase)")
-          else:
-              print("  ✓ All internal links resolve to existing pages")
-          PY
+      - name: Check internal links and anchors
+        # The previous version of this step treated link rot as a warning and
+        # carried on, which meant broken links reached production. It now
+        # fails, and the checking itself lives in scripts/check-site-links so
+        # the same check can be run locally before pushing.
+        run: ./scripts/check-site-links
 
       - name: Compute build summary
         id: summary
@@ -198,29 +153,42 @@ jobs:
 
       - name: Upload dist artifact for inspection
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: website-dist-preview
           path: website/dist/
           retention-days: 14
+          # Without this the preview artifact silently omits .well-known/ and
+          # .nojekyll, so it does not represent what would be deployed.
+          include-hidden-files: true
 
   build-summary:
     name: Build summary
     runs-on: ubuntu-latest
     needs: build
     if: always()
+    permissions:
+      contents: read
     steps:
       - name: Post summary
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          TOTAL_PAGES: ${{ needs.build.outputs.total-pages }}
+          TOTAL_SIZE_KB: ${{ needs.build.outputs.total-size-kb }}
         run: |
-          if [[ "${{ needs.build.result }}" == "success" ]]; then
-            echo "## ✅ Spec build succeeded" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "- Total HTML pages: ${{ needs.build.outputs.total-pages }}" >> "$GITHUB_STEP_SUMMARY"
-            echo "- Total size: ${{ needs.build.outputs.total-size-kb }} KB" >> "$GITHUB_STEP_SUMMARY"
-            echo "- Artifact: \`website-dist-preview\` (download from this run)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${BUILD_RESULT}" == "success" ]]; then
+            {
+              echo "## Spec build succeeded"
+              echo ""
+              echo "- Total HTML pages: ${TOTAL_PAGES}"
+              echo "- Total size: ${TOTAL_SIZE_KB} KB"
+              echo "- Artifact: \`website-dist-preview\` (download from this run)"
+            } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "## ❌ Spec build failed" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "Check the \`build\` job logs above for the specific error." >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "## Spec build failed"
+              echo ""
+              echo "Check the \`build\` job logs above for the specific error."
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi

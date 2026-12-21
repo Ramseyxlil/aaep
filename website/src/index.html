@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AAEP — Agent Accessibility Event Protocol</title>
-  <meta name="description" content="An open standard for AI agents to communicate with assistive technology. Specification, schemas, reference implementations, and conformance suite. v1.0.0 is live.">
+  <title>AAEP: Agent Accessibility Event Protocol</title>
+  <meta name="description" content="An open standard for AI agents to communicate with assistive technology. Specification, schemas, reference implementations, and a conformance suite.">
   <link rel="stylesheet" href="/styles/main.css">
+  <link rel="canonical" href="https://aaep-protocol.org/">
 </head>
 <body>
   <a href="#main" class="skip-link">Skip to main content</a>
@@ -16,21 +17,23 @@
         AAEP<span class="site-title-sub">Agent Accessibility Event Protocol</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
-        <a href="/spec/">Specification</a>
-        <a href="/guides/">Guides</a>
-        <a href="/governance/">Governance</a>
-        <a href="/schemas/v1/">Schemas</a>
-        <a href="https://github.com/Ramseyxlil/aaep">GitHub</a>
+        <ul>
+          <li><a href="/spec/">Specification</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/governance/">Governance</a></li>
+          <li><a href="/schemas/v1/">Schemas</a></li>
+          <li><a href="https://github.com/Ramseyxlil/aaep">GitHub</a></li>
+        </ul>
       </nav>
     </div>
   </header>
 
-  <main id="main" class="site-main wide">
+  <main id="main" class="site-main wide" tabindex="-1">
     <section class="hero">
       <p class="hero-badge"><strong>v1.0.0 is live.</strong> Released June&nbsp;30,&nbsp;2026.</p>
       <h1 class="hero-title">Agent Accessibility Event Protocol</h1>
       <p class="hero-tagline">An open standard for AI agents to communicate with assistive technology. Screen readers, AAC devices, Braille displays, and beyond.</p>
-      <p class="hero-version"><strong>Version 1.0.0</strong> ships with 13 reference implementations, 29 conformance tests, and a 5-year stability commitment.</p>
+      <p class="hero-version">13 reference implementations, a conformance suite covering three levels, and JSON Schemas for every event type. No external adopters yet.</p>
       <div class="hero-actions">
         <a href="/spec/" class="btn btn-primary">Read the specification</a>
         <a href="https://github.com/Ramseyxlil/aaep" class="btn btn-secondary">View on GitHub</a>
@@ -71,7 +74,7 @@
       <h2>What AAEP enables</h2>
       <p>Until today, AI agents and assistive technology had no standardized way to talk to each other. A blind user running an AI coding assistant had no reliable way for their screen reader to announce what the agent was doing, when it needed confirmation, or whether a tool invocation succeeded.</p>
       <p>AAEP defines a vendor-neutral protocol for AI agents to emit structured events about their lifecycle, reasoning, tool use, and human-in-the-loop interactions. Assistive technology subscribes to these events and presents them to users in their preferred modality and language.</p>
-      <p>The protocol is transport-agnostic, supports first-class multilingual operation including Yoruba, Hausa, and Igbo at v1.0.0, and ships with three conformance levels so vendors can certify their implementations.</p>
+      <p>The protocol is transport-agnostic, supports multilingual operation including Yoruba, Hausa, and Igbo through the multilingual extension, and defines three conformance levels that an implementation can be tested against.</p>
     </section>
 
     <section>
@@ -120,7 +123,18 @@
       </div>
     </div>
     <div class="site-footer-meta">
-      AAEP version 1.0.0. Specification under <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY-4.0</a>. Reference implementations under <a href="https://opensource.org/license/mit">MIT</a>.
+      <p>
+        Specification <a href="/spec/SPEC.html">v1.0.0</a>.
+        Specification text under <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY-4.0</a>,
+        reference implementations under <a href="https://opensource.org/license/mit">MIT</a>.
+      </p>
+      <p>
+        Security reports go to
+        <a href="https://github.com/Ramseyxlil/aaep/security/advisories/new">Private Vulnerability Reporting</a>,
+        not to public issues. See the
+        <a href="/governance/SECURITY.html">security policy</a> and
+        <a href="/.well-known/security.txt">security.txt</a>.
+      </p>
     </div>
   </footer>
 </body>

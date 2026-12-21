@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-handler.py — AAEP event-to-speech translation.
+handler.py: AAEP event-to-speech translation.
 
 Converts AAEP events into instructions for NVDA's speech engine. Designed to
 be NVDA-independent: the handler emits abstract "speak this with this

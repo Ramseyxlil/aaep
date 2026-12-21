@@ -1,4 +1,4 @@
-# Appendix A — Event state machine
+# Appendix A: Event state machine
 
 *Status: Informative*
 
@@ -10,8 +10,7 @@ In any conflict between this appendix and the normative text in Chapter 4, the n
 
 ## A.1 Top-level session lifecycle
 
-Every AAEP session traces a path through this top-level state diagram:
-
+Every AAEP session traces a path through this top-level state diagram
 ```text
                     ┌────────────────────────┐
                     │       (no session)     │
@@ -38,12 +37,11 @@ Every AAEP session traces a path through this top-level state diagram:
 - A session has exactly one `agent.session.started` event and exactly one terminal lifecycle event (`agent.session.completed`, `agent.session.errored`, or `agent.session.cancelled`).
 - All other events with the same `session_id` occur in the ACTIVE SESSION state.
 
-**Conformance test reference:** [`conformance/checks/lifecycle.py`](../../conformance/src/aaep_conformance/checks/lifecycle.py).
+**Conformance test reference:** [`conformance/aaep_conformance/checks/lifecycle.py`](../../conformance/aaep_conformance/checks/lifecycle.py).
 
 ## A.2 Internal state transitions during ACTIVE SESSION
 
-The substantive activity within ACTIVE SESSION is described by `agent.state.changed` events. The state machine traces these transitions:
-
+The substantive activity within ACTIVE SESSION is described by `agent.state.changed` events. The state machine traces these transitions
 ```text
                               ┌───────┐
                               │ idle  │  (initial state)
@@ -86,8 +84,7 @@ The substantive activity within ACTIVE SESSION is described by `agent.state.chan
 
 ## A.3 Tool invocation state machine
 
-Each tool invocation traces this sub-state machine:
-
+Each tool invocation traces this sub-state machine
 ```text
               (state: thinking or deciding)
                         │
@@ -128,8 +125,7 @@ Each tool invocation traces this sub-state machine:
 
 ## A.4 Confirmation state machine
 
-The confirmation flow involves multiple state changes:
-
+The confirmation flow involves multiple state changes
 ```text
               (state: thinking)
                         │
@@ -174,8 +170,7 @@ The confirmation flow involves multiple state changes:
 
 ## A.5 Clarification state machine
 
-Clarification is structurally similar to confirmation but does not involve a side-effecting action:
-
+Clarification is structurally similar to confirmation but does not involve a side-effecting action
 ```text
               (state: thinking or deciding)
                         │
@@ -208,8 +203,7 @@ Clarification is structurally similar to confirmation but does not involve a sid
 
 ## A.6 Streaming output state machine
 
-Output streaming involves multiple chunks terminated by a final chunk:
-
+Output streaming involves multiple chunks terminated by a final chunk
 ```text
               (state: writing_output)
                         │
@@ -253,7 +247,7 @@ The following tables list, for each core event type, which events may legally pr
 
 | Position in session | Legal predecessors |
 |---|---|
-| First event | (none — must be the first event of the session) |
+| First event | (none: must be the first event of the session) |
 
 | Legal successors |
 |---|
@@ -276,7 +270,7 @@ The following tables list, for each core event type, which events may legally pr
 
 | Legal successors |
 |---|
-| (none — these are terminal events for the session) |
+| (none: these are terminal events for the session) |
 
 ### A.7.3 `agent.state.changed`
 
@@ -298,7 +292,7 @@ The following tables list, for each core event type, which events may legally pr
 | Legal predecessors |
 |---|
 | `agent.state.changed` (to `calling_tool` or `thinking`) |
-| `confirmation.reply` (with decision: accept) — required if this `agent.tool.invoked` has `irreversible: true` |
+| `confirmation.reply` (with decision: accept): required if this `agent.tool.invoked` has `irreversible: true` |
 
 | Required successor |
 |---|
@@ -416,11 +410,10 @@ INVALID:
 
 ## A.9 Multi-agent sessions
 
-When a session involves multiple sub-agents collaborating, the state machine extends in one of two patterns described in [Chapter 2 §2.2.5](../02-terminology.md):
+When a session involves multiple sub-agents collaborating, the state machine extends in one of two patterns described in [Chapter 2 §2.2.5](../02-terminology.md)
+**Pattern 1: Single session, multiple producers:** All sub-agents emit events under the same `session_id`. The `producer` field distinguishes which agent emitted each event. The top-level state machine in §A.1 still applies; multiple sub-agents may be in different states simultaneously.
 
-**Pattern 1 — Single session, multiple producers:** All sub-agents emit events under the same `session_id`. The `producer` field distinguishes which agent emitted each event. The top-level state machine in §A.1 still applies; multiple sub-agents may be in different states simultaneously.
-
-**Pattern 2 — Linked sessions:** Each sub-agent has its own `session_id`. Parent/child relationships are encoded via an extension (often `extensions.parent_session_id`). Each session's state machine is independent.
+**Pattern 2: Linked sessions:** Each sub-agent has its own `session_id`. Parent/child relationships are encoded via an extension (often `extensions.parent_session_id`). Each session's state machine is independent.
 
 Implementers SHOULD document which pattern their producers use in their manifest.
 
@@ -428,7 +421,7 @@ Implementers SHOULD document which pattern their producers use in their manifest
 
 The AAEP project provides a debugging tool, `aaep-capture`, that records event streams to a file. The capture file can be inspected with `aaep-replay --visualize` to render a state-machine trace of a recorded session.
 
-This is useful for verifying that a producer's emission order conforms to the state machine in this appendix. See [`tools/aaep-capture/`](../../tools/aaep-capture/) and [`tools/aaep-replay/`](../../tools/aaep-replay/).
+This is useful for verifying that a producer's emission order conforms to the state machine in this appendix. See [`tools/aaep-tools/`](../../tools/aaep-tools/), which provides both `aaep-capture` and `aaep-replay`.
 
 ## A.11 Where to go next
 

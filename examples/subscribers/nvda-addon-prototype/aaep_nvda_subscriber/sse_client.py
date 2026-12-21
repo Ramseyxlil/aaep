@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-sse_client.py — SSE consumer for the NVDA AAEP subscriber.
+sse_client.py: SSE consumer for the NVDA AAEP subscriber.
 
 Connects to an AAEP producer's /events SSE endpoint and feeds each parsed
 event to a handler callback. Runs in a background thread so it doesn't block

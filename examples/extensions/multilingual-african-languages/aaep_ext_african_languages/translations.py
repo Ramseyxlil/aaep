@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-translations.py — Translation lookup and interpolation for AAEP events.
+translations.py: Translation lookup and interpolation for AAEP events.
 
 Loads JSON translation files from the translations/ directory and provides
 functions to look up event summaries by language with format-string
@@ -169,8 +171,7 @@ def interpolate(template: str, fields: dict[str, Any]) -> str:
     empty string instead of raising KeyError. This lets translations
     reference optional fields without strict requirements.
 
-    Examples:
-
+    Examples
         >>> interpolate("Calling {tool}", {"tool": "send_email"})
         'Calling send_email'
 

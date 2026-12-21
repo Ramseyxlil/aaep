@@ -16,7 +16,7 @@ If you're new to AAEP and want to see what events look like in practice, this is
 - Validates each received event against the AAEP schemas (optional, via `--validate`)
 - Saves the captured stream to a JSONL file (optional, via `--save`)
 
-This subscriber is the simplest possible AAEP consumer. It demonstrates the protocol's value without any AT integration — you can run it against any producer and observe how the protocol surfaces information to users.
+This subscriber is the simplest possible AAEP consumer. It demonstrates the protocol's value without any AT integration: you can run it against any producer and observe how the protocol surfaces information to users.
 
 ---
 
@@ -33,20 +33,17 @@ Requires Python 3.10 or newer.
 
 ## Quick start
 
-In one terminal, start any AAEP producer (e.g., the python-minimal example):
-
+In one terminal, start any AAEP producer (e.g., the python-minimal example)
 ```bash
 python -m aaep_minimal_producer.server --port 8080
 ```
 
-In another terminal, run this subscriber:
-
+In another terminal, run this subscriber
 ```bash
 aaep-listen --endpoint http://localhost:8080
 ```
 
-In a third terminal, send a request to the producer:
-
+In a third terminal, send a request to the producer
 ```bash
 curl -X POST http://localhost:8080/sessions \
     -H "Content-Type: application/json" \
@@ -55,8 +52,7 @@ curl -X POST http://localhost:8080/sessions \
 
 You should see events stream into the subscriber's terminal in real time, including state changes, tool invocations, streaming output, and the session completion event.
 
-For the confirmation flow, try:
-
+For the confirmation flow, try
 ```bash
 curl -X POST http://localhost:8080/sessions \
     -H "Content-Type: application/json" \
@@ -120,8 +116,7 @@ Critical-urgency events appear in red (or with `!!` prefix if `--no-color`).
 
 ## Confirmation flow
 
-When the producer emits an `awaiting.confirmation` event, the subscriber pauses and prompts:
-
+When the producer emits an `awaiting.confirmation` event, the subscriber pauses and prompts
 ```
 !! [12:34:57.300] aaep:agent.awaiting.confirmation    Confirm: call send_email?
                     action: Call send_email with: to=alice@example.com, subject=Hello
@@ -144,8 +139,7 @@ The default is reject, matching the protocol's safe-by-default contract for irre
 
 ## Using as a debugging tool
 
-Common debug recipes:
-
+Common debug recipes
 ```bash
 # Save everything from a session for later inspection
 aaep-listen --endpoint http://localhost:8080 --save session.jsonl
@@ -167,8 +161,7 @@ aaep-listen --endpoint http://localhost:8080 --quiet | jq 'select(.urgency == "c
 
 ## Using as the basis for your own subscriber
 
-This subscriber's source (`aaep_cli_debug/listener.py`) is structured as a starting point for real subscribers:
-
+This subscriber's source (`aaep_cli_debug/listener.py`) is structured as a starting point for real subscribers
 - The SSE consumer is in `aaep_cli_debug/listener.py:listen()`
 - The event-to-text rendering is in `aaep_cli_debug/listener.py:format_event()`
 - The reply mechanism is in `aaep_cli_debug/listener.py:send_reply()`
@@ -196,7 +189,47 @@ cli-debug/
 
 ## See also
 
-- [Subscribers Guide](../../../guides/SUBSCRIBERS_GUIDE.md) — full guide to building AAEP subscribers
-- [`../nvda-addon-prototype/`](../nvda-addon-prototype/) — NVDA add-on subscriber example
-- [`../web-subscriber-react/`](../web-subscriber-react/) — browser-based subscriber example
-- [`aaep-tools`](../../../tools/) — capture and replay tools that complement this debugger
+- [Subscribers Guide](../../../guides/SUBSCRIBERS_GUIDE.md): full guide to building AAEP subscribers
+- [`../nvda-addon-prototype/`](../nvda-addon-prototype/): NVDA add-on subscriber example
+- [`../web-subscriber-react/`](../web-subscriber-react/): browser-based subscriber example
+- [`aaep-tools`](../../../tools/): capture and replay tools that complement this debugger
+
+---
+
+## Install
+
+```bash
+pip install aaep-cli-debug
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/subscribers/cli-debug
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: the package imports and exposes its event listener.
+
+## Running the tests
+
+This package has no test suite yet.
+
+The repository-wide suites that do cover it are the conformance
+suite in [`../../../conformance/`](../../../conformance/) and the checks in
+`.github/workflows/`.
+
+## Specification
+
+This implements
+- [Chapter 5](../../../spec/05-subscription-handshake.md): how a subscriber subscribes
+- [Chapter 6](../../../spec/06-confirmation-protocol.md): how a subscriber replies to a confirmation
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

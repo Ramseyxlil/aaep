@@ -1,5 +1,7 @@
+// Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+// SPDX-License-Identifier: MIT
 /**
- * AAEPEmitter — TypeScript port of the python-minimal emitter.
+ * AAEPEmitter: TypeScript port of the python-minimal emitter.
  *
  * Same architecture as Python: one method per AAEP event type, transport
  * via a configurable sendEvent callback, Promise-based confirmation flow.
@@ -73,7 +75,38 @@ const HIGH_RISK_PATTERNS = [
     "publish_post", "make_payment", "execute_trade", "send_sms",
 ];
 
-export function classifyRisk(toolName: string): {
+/**
+ * What an unclassified tool is treated as. These are deliberately the most
+ * restrictive values the protocol has: a tool call nobody has classified gets
+ * the same treatment as one known to be dangerous, so the confirmation
+ * safeguard applies by default rather than only when someone remembered to
+ * annotate the tool.
+ */
+export const UNCLASSIFIED_RISK_LEVEL: RiskLevel = "high";
+export const UNCLASSIFIED_IRREVERSIBLE = true;
+
+/** True if the name heuristic recognises this tool. */
+export function isClassified(toolName: string): boolean {
+    const lower = toolName.toLowerCase();
+    return HIGH_RISK_PATTERNS.some((pattern) => lower.includes(pattern));
+}
+
+/**
+ * Classify a tool's risk level and reversibility from its name.
+ *
+ * Unclassified tools fail closed. When the name matches nothing this returns
+ * high and irreversible rather than low and reversible. A tool nobody has
+ * classified is not known to be safe, it is only unexamined, and treating it
+ * as low risk means the confirmation safeguard never sees the one call that
+ * most needed it.
+ *
+ * Pass `{ allowUnclassified: true }` to restore the old permissive default.
+ * Every such call warns, because the option disables a safety control.
+ */
+export function classifyRisk(
+    toolName: string,
+    opts: { allowUnclassified?: boolean } = {},
+): {
     riskLevel: RiskLevel;
     irreversible: boolean;
 } {
@@ -83,7 +116,26 @@ export function classifyRisk(toolName: string): {
             return { riskLevel: "high", irreversible: true };
         }
     }
-    return { riskLevel: "low", irreversible: false };
+
+    if (opts.allowUnclassified) {
+        console.warn(
+            `[aaep] Tool "${toolName}" has no risk classification and `
+            + `allowUnclassified is set, so it is being treated as low risk and `
+            + `reversible. The AAEP confirmation safeguard will not apply to this `
+            + `call. Classify the tool to remove this warning.`,
+        );
+        return { riskLevel: "low", irreversible: false };
+    }
+
+    console.warn(
+        `[aaep] Tool "${toolName}" has no risk classification, so it is being `
+        + `treated as high risk and irreversible and will require confirmation. `
+        + `Classify the tool to give it an accurate risk level.`,
+    );
+    return {
+        riskLevel: UNCLASSIFIED_RISK_LEVEL,
+        irreversible: UNCLASSIFIED_IRREVERSIBLE,
+    };
 }
 
 
@@ -105,7 +157,7 @@ export function safeArgsSummary(
             parts.push(`${k}=[redacted]`);
         } else {
             const vStr = String(v);
-            parts.push(`${k}=${vStr.length > 80 ? vStr.slice(0, 77) + "..." : vStr}`);
+            parts.push(`${k}=${vStr.length > 80 ? vStr.slice(0, 77) + "...": vStr}`);
         }
     }
     return parts.join(", ").slice(0, maxChars);
@@ -137,7 +189,7 @@ export class AAEPEmitter {
             agent_id: options.agentId ?? "aaep-typescript-producer",
             agent_version: options.agentVersion ?? "1.0.0",
             agent_name: options.agentName ?? "AAEP TypeScript Producer",
-            ...(options.model ? { model: options.model } : {}),
+            ...(options.model ? { model: options.model }: {}),
         };
     }
 
@@ -288,8 +340,10 @@ export class AAEPEmitter {
             tool: opts.tool,
             tool_call_id: opts.toolCallId,
             args_summary: opts.argsSummary,
-            risk_level: opts.riskLevel ?? "low",
-            irreversible: opts.irreversible ?? false,
+            // Omitting riskLevel means the caller did not classify the tool,
+            // which is not the same as classifying it as safe. Fail closed.
+            risk_level: opts.riskLevel ?? UNCLASSIFIED_RISK_LEVEL,
+            irreversible: opts.irreversible ?? UNCLASSIFIED_IRREVERSIBLE,
             summary_normal: opts.summaryNormal ?? `Calling ${opts.tool}.`,
         });
     }
@@ -366,8 +420,10 @@ export class AAEPEmitter {
         irreversible?: boolean;
         summaryNormal?: string;
     }): string {
-        const riskLevel = opts.riskLevel ?? "low";
-        const irreversible = opts.irreversible ?? false;
+        // An unclassified confirmation is the most dangerous kind to get
+        // wrong, so an omitted riskLevel fails closed here too.
+        const riskLevel = opts.riskLevel ?? UNCLASSIFIED_RISK_LEVEL;
+        const irreversible = opts.irreversible ?? UNCLASSIFIED_IRREVERSIBLE;
         const defaultDecision = opts.defaultDecision ?? "reject";
 
         // Runtime safety enforcement (mirrors Python emitter)

@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>404 — Page not found — AAEP</title>
+  <title>404: page not found | AAEP</title>
   <meta name="description" content="Page not found.">
   <link rel="stylesheet" href="/styles/main.css">
+  <link rel="canonical" href="https://aaep-protocol.org/404.html">
 </head>
 <body>
   <a href="#main" class="skip-link">Skip to main content</a>
@@ -16,16 +17,18 @@
         AAEP<span class="site-title-sub">Agent Accessibility Event Protocol</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
-        <a href="/spec/">Specification</a>
-        <a href="/guides/">Guides</a>
-        <a href="/governance/">Governance</a>
-        <a href="/schemas/v1/">Schemas</a>
-        <a href="https://github.com/Ramseyxlil/aaep">GitHub</a>
+        <ul>
+          <li><a href="/spec/">Specification</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/governance/">Governance</a></li>
+          <li><a href="/schemas/v1/">Schemas</a></li>
+          <li><a href="https://github.com/Ramseyxlil/aaep">GitHub</a></li>
+        </ul>
       </nav>
     </div>
   </header>
 
-  <main id="main" class="site-main">
+  <main id="main" class="site-main" tabindex="-1">
     <div class="error-page">
       <p class="error-code">404</p>
       <h1 style="border:none; padding:0;">Page not found</h1>
@@ -49,7 +52,18 @@
 
   <footer class="site-footer">
     <div class="site-footer-meta" style="margin-top: 0;">
-      AAEP version 1.0.0 — Specification under <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY-4.0</a> — Reference implementations under <a href="https://opensource.org/license/mit">MIT</a>
+      <p>
+        Specification <a href="/spec/SPEC.html">v1.0.0</a>.
+        Specification text under <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY-4.0</a>,
+        reference implementations under <a href="https://opensource.org/license/mit">MIT</a>.
+      </p>
+      <p>
+        Security reports go to
+        <a href="https://github.com/Ramseyxlil/aaep/security/advisories/new">Private Vulnerability Reporting</a>,
+        not to public issues. See the
+        <a href="/governance/SECURITY.html">security policy</a> and
+        <a href="/.well-known/security.txt">security.txt</a>.
+      </p>
     </div>
   </footer>
 </body>

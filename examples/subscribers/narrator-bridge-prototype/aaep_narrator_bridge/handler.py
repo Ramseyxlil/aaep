@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-handler.py — AAEP event routing for the Narrator bridge.
+handler.py: AAEP event routing for the Narrator bridge.
 
 Translates AAEP events into Narrator announcement requests. Unlike NVDA's
 direct speech API, Narrator integration goes through the announcer's UIA
@@ -177,7 +179,7 @@ class NarratorEventHandler:
         if self._confirm_dialog is not None:
             decision = self._confirm_dialog(action, consequence, timeout)
         else:
-            # No dialog available — use auto-reject fallback
+            # No dialog available: use auto-reject fallback
             decision = "reject"
             logger.warning(
                 "No confirmation dialog available; defaulting to reject "

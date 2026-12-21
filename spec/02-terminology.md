@@ -1,4 +1,4 @@
-# Chapter 2 — Terminology and conventions
+# Chapter 2: Terminology and conventions
 
 *Status: Normative*
 
@@ -51,8 +51,7 @@ An agent that emits AAEP events is referred to as a **producer**. The same softw
 
 ### 2.2.2 Producer
 
-A **producer** is an entity that emits AAEP events. In typical use, a producer is an AI agent, but other systems may also serve as producers if they implement the protocol correctly, such as:
-
+A **producer** is an entity that emits AAEP events. In typical use, a producer is an AI agent, but other systems may also serve as producers if they implement the protocol correctly, such as
 - Agent framework runtime libraries that emit AAEP events on behalf of agents they execute.
 - Bridges that translate other event streams (Model Context Protocol, OpenTelemetry traces, internal telemetry) into AAEP events.
 - Test fixtures and replay tools that emit pre-recorded event sequences.
@@ -61,8 +60,7 @@ A producer is normatively defined by its behavior: it emits AAEP events conformi
 
 ### 2.2.3 Subscriber
 
-A **subscriber** is an entity that receives AAEP events from a producer. Typical subscribers include:
-
+A **subscriber** is an entity that receives AAEP events from a producer. Typical subscribers include
 - Screen readers (Narrator, JAWS, NVDA, VoiceOver, TalkBack, Orca)
 - Voice control software
 - Switch control software
@@ -70,7 +68,7 @@ A **subscriber** is an entity that receives AAEP events from a producer. Typical
 - Accessible user interface components
 - Captioning and translation systems
 - Multi-modal output systems (haptic, audio-spatial, sensory substitution)
-- Debugging tools and event captures (e.g., the AAEP debug CLI in `tools/aaep-capture/`)
+- Debugging tools and event captures (e.g., the AAEP debug CLI in `tools/aaep-tools/`)
 - Logging and observability backends
 
 A subscriber is normatively defined by its behavior: it initiates the subscription handshake, it processes received events, and it sends valid reply messages when required by the protocol (such as confirmation replies). A subscriber MAY perform any presentation or routing of received events that is appropriate to its purpose; the specification does not constrain how subscribers render events to end users.
@@ -99,8 +97,7 @@ The envelope is rigidly specified. Producers MUST NOT add fields to the envelope
 
 An **event type** is a URI that identifies the semantic category of an event. Event types defined by this specification are prefixed with the `aaep:` namespace, which resolves to `https://aaep-protocol.org/types/`. Event types defined by extensions use their own namespaces; see [Chapter 7 (Extensions)](07-extensions.md) for details.
 
-The complete list of core event types is specified in [Chapter 4](04-core-event-types.md). The twelve core event types are:
-
+The complete list of core event types is specified in [Chapter 4](04-core-event-types.md). The twelve core event types are
 | Family | Event type | Brief purpose |
 |---|---|---|
 | Lifecycle | `aaep:agent.session.started` | Session begins. |
@@ -118,13 +115,12 @@ The complete list of core event types is specified in [Chapter 4](04-core-event-
 
 ### 2.2.8 Verbosity
 
-**Verbosity** is the level of detail at which information about an event is communicated to the end user. AAEP defines three normative verbosity levels:
-
+**Verbosity** is the level of detail at which information about an event is communicated to the end user. AAEP defines three normative verbosity levels
 | Level | Identifier | Description |
 |---|---|---|
 | Terse | `"terse"` | Minimal essential information. Suitable for users who want rapid notification without detail, or who are operating under high cognitive load. Typically a few words. |
 | Normal | `"normal"` | Default level. Conveys what the agent is doing and any user-relevant outcome. Typically a sentence or short paragraph. |
-| Detailed | `"detailed"` | Full context including reasoning, parameters, and rationale where relevant. Suitable for users who want comprehensive information or are debugging the agent's behavior. |
+| Detailed | `"detailed"` | Full context including reasoning, parameters, and rationale where relevant. Suitable for users who want the full picture or are debugging the agent's behavior. |
 
 Producers SHOULD provide event summaries at all three verbosity levels for events likely to be announced to users (state changes, tool invocations, confirmations). Subscribers indicate their preferred verbosity during the subscription handshake and MAY allow the end user to switch verbosity at runtime.
 
@@ -132,8 +128,7 @@ Verbosity is a presentation hint, not a content filter. A producer MUST NOT omit
 
 ### 2.2.9 Urgency
 
-**Urgency** is the priority a producer assigns to an event for delivery and announcement. AAEP defines three normative urgency levels:
-
+**Urgency** is the priority a producer assigns to an event for delivery and announcement. AAEP defines three normative urgency levels
 | Level | Identifier | Description |
 |---|---|---|
 | Background | `"background"` | Low priority. Subscribers MAY defer announcement, batch with other background events, or omit if user preferences indicate suppression. |
@@ -150,8 +145,7 @@ Producers SHOULD provide localization hints on every event whose payload contain
 
 ### 2.2.11 Conformance level
 
-A **conformance level** is one of three graded requirement sets that producers and subscribers may claim to satisfy. Levels are specified in [Chapter 9 (Conformance)](09-conformance.md):
-
+A **conformance level** is one of three graded requirement sets that producers and subscribers may claim to satisfy. Levels are specified in [Chapter 9 (Conformance)](09-conformance.md)
 | Level | Name | Summary |
 |---|---|---|
 | 1 | Notification | Emit and consume lifecycle and state events. |
@@ -264,8 +258,7 @@ Chapter numbers are stable within a major version of the specification. Section 
 
 ### 2.4.2 JSON examples
 
-JSON examples in this specification are presented in fenced code blocks with `json` syntax highlighting:
-
+JSON examples in this specification are presented in fenced code blocks with `json` syntax highlighting
 ```json
 {
   "@context": "https://aaep-protocol.org/context/v1",
@@ -283,16 +276,14 @@ Code examples in programming languages (Python, TypeScript, C#, Go, Rust) are pr
 
 ### 2.4.4 Schema references
 
-References to JSON Schema files appear as relative paths, for example:
-
+References to JSON Schema files appear as relative paths, for example
 > The envelope MUST conform to [`schemas/envelope.schema.json`](../schemas/envelope.schema.json).
 
 The canonical URL for any schema is the file at the indicated path in the AAEP repository. Schemas hosted at `https://aaep-protocol.org/schemas/v1/...` (once the project website is established) are mirrors of the repository files and are byte-identical to the canonical versions.
 
 ### 2.4.5 ABNF grammar
 
-Where structural grammars are specified (for example, for `event_id` formats, transport URIs, or namespace patterns), Augmented Backus-Naur Form ([RFC 5234]) is used. ABNF productions appear in fenced code blocks marked `abnf`:
-
+Where structural grammars are specified (for example, for `event_id` formats, transport URIs, or namespace patterns), Augmented Backus-Naur Form ([RFC 5234]) is used. ABNF productions appear in fenced code blocks marked `abnf`
 ```abnf
 event-id     = "evt_" 1*hexdig
 hexdig       = DIGIT / "a" / "b" / "c" / "d" / "e" / "f"

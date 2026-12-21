@@ -16,7 +16,7 @@
       "description": "The AAEP version the subscriber is requesting. Producer may negotiate down via subscription.accepted or reject via subscription.rejected.",
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.-]+)?$",
-      "examples": ["1.0.0", "0.1.0-draft"]
+      "examples": ["1.0.0", "1.1.0-rc.1"]
     },
     "subscriber_id": {
       "description": "Stable identifier for the subscriber. Like producer.agent_id but for the subscriber side.",

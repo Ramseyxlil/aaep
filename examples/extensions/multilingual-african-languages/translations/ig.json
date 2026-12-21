@@ -72,7 +72,7 @@
       "summary_terse": "Ịchọ nkwenye",
       "summary_normal": "Ị kwere ka m mee {action}?",
       "summary_detailed": "Ana m achọ nkwenye gị tupu m emee {action}. Nsonaazụ ya ga-abụ: {consequence}",
-      "notes": "'Ị kwere ka m mee X?' = 'do you agree that I do X?' — natural Igbo confirmation. 'Nkwenye' = consent/agreement."
+      "notes": "'Ị kwere ka m mee X?' = 'do you agree that I do X?': natural Igbo confirmation. 'Nkwenye' = consent/agreement."
     },
     "aaep:agent.awaiting.clarification": {
       "summary_terse": "Ajụjụ",

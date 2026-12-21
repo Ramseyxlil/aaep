@@ -33,9 +33,9 @@ abstract: >-
 
 type: software
 
-version: "0.1.0-draft"
+version: "1.0.0"
 
-date-released: "2026-05-24"
+date-released: "2026-06-30"
 
 url: "https://aaep-protocol.org"
 
@@ -65,7 +65,6 @@ authors:
   - family-names: Izuafa
     given-names: Abdulrafiu
     email: Abdulrafiu@izusoft.tech
-    orcid: "https://orcid.org/0000-0000-0000-0000"  # Replace with real ORCID before public release
     affiliation: "Founder, AAEP project"
     website: "https://abdulrafiu.xyz"
 
@@ -97,6 +96,8 @@ identifiers:
 references:
   - type: standard
     title: "Accessible Rich Internet Applications (WAI-ARIA) 1.2"
+    authors:
+      - name: "W3C"
     institution:
       name: "W3C"
     url: "https://www.w3.org/TR/wai-aria-1.2/"
@@ -104,6 +105,8 @@ references:
 
   - type: standard
     title: "ActivityStreams 2.0"
+    authors:
+      - name: "W3C"
     institution:
       name: "W3C"
     url: "https://www.w3.org/TR/activitystreams-core/"
@@ -111,6 +114,8 @@ references:
 
   - type: standard
     title: "HTTP Semantics (RFC 9110)"
+    authors:
+      - name: "IETF"
     institution:
       name: "IETF"
     url: "https://www.rfc-editor.org/rfc/rfc9110"

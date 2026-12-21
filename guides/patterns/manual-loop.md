@@ -10,16 +10,14 @@ The [Quickstart](../QUICKSTART.md) demonstrates this pattern in its simplest for
 
 ## When manual loop is the right choice
 
-Pick manual loop when:
-
+Pick manual loop when
 - You wrote the agent loop yourself and aren't using a framework
 - You're prototyping and don't want framework overhead
 - You're embedding an agent in a constrained environment (CLI tool, edge device, plugin)
 - You need exact control over event ordering and timing
 - You're building the reference implementation for some other adoption pathway
 
-Pick something else when:
-
+Pick something else when
 - You're using LangChain, MAF, AutoGen, Semantic Kernel, or any other framework (use that framework's natural pattern)
 - The verbosity becomes unmaintainable (refactor into one of the other patterns)
 
@@ -27,8 +25,7 @@ Pick something else when:
 
 ## Anatomy of a production manual loop
 
-A complete production manual loop:
-
+A complete production manual loop
 1. Starts the session and emits `agent.session.started`
 2. Runs the LLM-reasoning-and-tool-calling loop:
    - Emits `agent.state.changed` (idle → thinking)
@@ -317,8 +314,7 @@ class AgentLoop:
 
 ## Concurrent tool calls
 
-When the LLM returns multiple tool calls in a single response, you can execute them concurrently:
-
+When the LLM returns multiple tool calls in a single response, you can execute them concurrently
 ```python
 async def _execute_tools_concurrent(self, tool_calls, session_id):
     """Execute tools concurrently. Each emits its own AAEP cycle."""
@@ -337,8 +333,7 @@ Each concurrent tool emits its own `agent.tool.invoked` / `agent.tool.completed`
 
 ## Multi-turn conversations
 
-For a multi-turn conversation, each user message starts a new AAEP session. The conversation history is in the producer's `messages` list, but each session is independent from AAEP's perspective:
-
+For a multi-turn conversation, each user message starts a new AAEP session. The conversation history is in the producer's `messages` list, but each session is independent from AAEP's perspective
 ```python
 agent = AgentLoop(emitter, llm, tools)
 
@@ -351,14 +346,13 @@ async def chat():
         # Each call to .run() starts a fresh AAEP session
 ```
 
-If you want to model the multi-turn conversation as a single AAEP session, design your agent loop to handle multiple user inputs within one session lifecycle — but the simpler, more common pattern is one session per user message.
+If you want to model the multi-turn conversation as a single AAEP session, design your agent loop to handle multiple user inputs within one session lifecycle: but the simpler, more common pattern is one session per user message.
 
 ---
 
 ## Recovery and resumption
 
-If your agent might be killed mid-session (e.g., a long-running task interrupted by deployment), you can resume cleanly:
-
+If your agent might be killed mid-session (e.g., a long-running task interrupted by deployment), you can resume cleanly
 ```python
 async def run_with_recovery(self, user_message: str, session_id: str | None = None):
     """Resume a session if session_id is provided, otherwise start fresh."""
@@ -406,6 +400,6 @@ The conformance suite exercises your manual loop with synthetic prompts covering
 
 ## See also
 
-- [Implementer's Guide §2.5](../IMPLEMENTERS_GUIDE.md) — overview of the manual loop pattern
-- [`../QUICKSTART.md`](../QUICKSTART.md) — the minimal version of this pattern
-- [`../../examples/producers/python-minimal/`](../../examples/producers/python-minimal/) — production-grade reference of this pattern
+- [Implementer's Guide §2.5](../IMPLEMENTERS_GUIDE.md): overview of the manual loop pattern
+- [`../QUICKSTART.md`](../QUICKSTART.md): the minimal version of this pattern
+- [`../../examples/producers/python-minimal/`](../../examples/producers/python-minimal/): production-grade reference of this pattern

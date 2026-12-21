@@ -37,22 +37,19 @@ Requires Python 3.10 or newer.
 
 ## Quick start
 
-Start the producer server:
-
+Start the producer server
 ```bash
 python -m aaep_minimal_producer.server --port 8080
 ```
 
-In another terminal, run a session:
-
+In another terminal, run a session
 ```bash
 curl -X POST http://localhost:8080/sessions \
     -H "Content-Type: application/json" \
     -d '{"user_message": "Tell me about retirement planning."}'
 ```
 
-Subscribe to events via SSE:
-
+Subscribe to events via SSE
 ```bash
 curl -N http://localhost:8080/events
 ```
@@ -63,8 +60,7 @@ You'll see properly-formatted AAEP events stream in real time.
 
 ## Running the conformance suite against it
 
-Verify the example passes AAEP Conformance Level 2:
-
+Verify the example passes AAEP Conformance Level 2
 ```bash
 # Terminal 1: start the producer
 python -m aaep_minimal_producer.server --port 8080
@@ -73,7 +69,7 @@ python -m aaep_minimal_producer.server --port 8080
 aaep-conformance producer --endpoint http://localhost:8080 --level 2
 ```
 
-Expected output: `VERDICT: PASS`. If you see anything else, please file a bug — this is the reference; it must pass.
+Expected output: `VERDICT: PASS`. If you see anything else, please file a bug: this is the reference; it must pass.
 
 ---
 
@@ -103,11 +99,11 @@ The intent: someone reading this code top-to-bottom in an hour can understand ex
 
 `AAEPEmitter` is ~200 lines. It exposes one method per event type. You can read the whole thing in fifteen minutes.
 
-There's no plugin system, no middleware chain, no decorator magic. If you want those, see the other examples — they each demonstrate one pattern. This one shows the underlying machinery directly.
+There's no plugin system, no middleware chain, no decorator magic. If you want those, see the other examples: they each demonstrate one pattern. This one shows the underlying machinery directly.
 
 ### 2. The agent loop is explicit
 
-`AgentLoop.run()` shows every state transition, every tool call cycle, every output emission. It's verbose by design — verbosity is the price of transparency.
+`AgentLoop.run()` shows every state transition, every tool call cycle, every output emission. It's verbose by design: verbosity is the price of transparency.
 
 If your agent has different needs (concurrent tools, recovery from failures, multi-turn within one session), you'll edit this loop. That's the point: it's a starting template, not a black box.
 
@@ -123,8 +119,50 @@ Every exception path in the loop emits `agent.session.errored` with the appropri
 
 ## See also
 
-- [`../python-langchain/`](../python-langchain/) — same agent, LangChain callback pattern
-- [`../python-anthropic-sdk/`](../python-anthropic-sdk/) — direct Anthropic SDK integration
-- [`../typescript-minimal/`](../typescript-minimal/) — equivalent in TypeScript
-- [Implementer's Guide §2.5](../../../guides/IMPLEMENTERS_GUIDE.md) — the manual loop pattern theory
-- [Quickstart](../../../guides/QUICKSTART.md) — the 50-line version of this example
+- [`../python-langchain/`](../python-langchain/): same agent, LangChain callback pattern
+- [`../python-anthropic-sdk/`](../python-anthropic-sdk/): direct Anthropic SDK integration
+- [`../typescript-minimal/`](../typescript-minimal/): equivalent in TypeScript
+- [Implementer's Guide §2.5](../../../guides/IMPLEMENTERS_GUIDE.md): the manual loop pattern theory
+- [Quickstart](../../../guides/QUICKSTART.md): the 50-line version of this example
+
+---
+
+## Install
+
+```bash
+pip install aaep-minimal-producer
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/producers/python-minimal
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: emitting a session start, a tool invocation and a session completion produces 3 events: `aaep:agent.session.started`, `aaep:agent.tool.invoked`, `aaep:agent.session.completed`.
+
+## Running the tests
+
+```bash
+# from examples/producers/python-minimal/
+pytest
+```
+
+31 tests.
+
+## Specification
+
+This implements
+- [Chapter 3](../../../spec/03-event-envelope.md): the envelope every event carries
+- [Chapter 4](../../../spec/04-core-event-types.md): the twelve core event types
+- [Chapter 6](../../../spec/06-confirmation-protocol.md): the confirmation gate in `agent.py`
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

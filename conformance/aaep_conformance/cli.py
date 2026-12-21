@@ -1,8 +1,9 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-AAEP Conformance Suite — Command Line Interface.
+AAEP Conformance Suite: Command Line Interface.
 
-Provides the `aaep-conformance` command with subcommands:
-
+Provides the `aaep-conformance` command with subcommands
   producer   - Verify an AAEP producer at a given conformance level
   subscriber - Verify an AAEP subscriber at a given conformance level
   validate   - Validate a single AAEP event file against the schema
@@ -129,12 +130,12 @@ def producer(
     """Test an AAEP producer endpoint at the given conformance level."""
 
     console.print(Panel.fit(
-        f"[bold]AAEP Conformance Test — Producer Mode[/bold]\n"
-        f"Endpoint:  {endpoint}\n"
-        f"Level:     {level}\n"
-        f"Profile:   {profile}\n"
-        f"Suite:     {__version__}\n"
-        f"Spec:      {__aaep_spec_version__}",
+        f"[bold]AAEP Conformance Test: Producer Mode[/bold]\n"
+        f"Endpoint: {endpoint}\n"
+        f"Level:    {level}\n"
+        f"Profile:  {profile}\n"
+        f"Suite:    {__version__}\n"
+        f"Spec:     {__aaep_spec_version__}",
         border_style="cyan",
     ))
 
@@ -216,10 +217,10 @@ def subscriber(
     """Test an AAEP subscriber by acting as a synthetic producer."""
 
     console.print(Panel.fit(
-        f"[bold]AAEP Conformance Test — Subscriber Mode[/bold]\n"
-        f"Connect:   {connect}\n"
-        f"Level:     {level}\n"
-        f"Suite:     {__version__}",
+        f"[bold]AAEP Conformance Test: Subscriber Mode[/bold]\n"
+        f"Connect:  {connect}\n"
+        f"Level:    {level}\n"
+        f"Suite:    {__version__}",
         border_style="cyan",
     ))
 

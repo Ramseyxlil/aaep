@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-bridge.py — AAEP-to-OTEL bridge subscriber loop and CLI entry.
+bridge.py: AAEP-to-OTEL bridge subscriber loop and CLI entry.
 
 Connects to an AAEP producer's /events SSE endpoint, consumes events,
 and feeds them through AAEPToOTELTranslator. Behaves as a standard AAEP

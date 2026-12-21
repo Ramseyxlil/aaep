@@ -1,6 +1,6 @@
 # AAEP Conformance Test Suite
 
-The official test suite for verifying AAEP implementations. This package, `aaep-conformance`, lets producers and subscribers prove they conform to a claimed AAEP Conformance Level by running a comprehensive battery of automated tests.
+The official test suite for verifying AAEP implementations. This package, `aaep-conformance`, lets producers and subscribers prove they conform to a claimed AAEP Conformance Level by running the full battery of automated tests.
 
 If you ship a product claiming AAEP support, you should run this suite and publish the report.
 
@@ -12,8 +12,7 @@ If you ship a product claiming AAEP support, you should run this suite and publi
 pip install aaep-conformance
 ```
 
-Or from source:
-
+Or from source
 ```bash
 git clone https://github.com/Ramseyxlil/aaep.git
 cd aaep/conformance
@@ -56,8 +55,7 @@ Pure schema validation without exercising any endpoint.
 
 ### Level 1 (Notification)
 
-Tests verify the producer:
-
+Tests verify the producer
 - Emits well-formed AAEP events
 - Includes all required envelope fields
 - Uses correct event types from the core vocabulary
@@ -71,8 +69,7 @@ Tests verify the producer:
 
 ### Level 2 (Interactive)
 
-Everything in Level 1, plus tests verifying:
-
+Everything in Level 1, plus tests verifying
 - Producer emits `agent.awaiting.confirmation` before irreversible actions
 - Producer blocks until reply arrives or timeout elapses
 - `default_decision` follows the safety rule (irreversible+high → reject)
@@ -86,8 +83,7 @@ Everything in Level 1, plus tests verifying:
 
 ### Level 3 (Negotiated)
 
-Everything in Levels 1 and 2, plus tests verifying:
-
+Everything in Levels 1 and 2, plus tests verifying
 - Producer responds to `subscription.request` with `subscription.accepted` or `subscription.rejected`
 - `honored_capabilities` is not more permissive than the request
 - Producer honors `max_events_per_second` (backpressure)
@@ -104,12 +100,10 @@ Everything in Levels 1 and 2, plus tests verifying:
 
 ## Reports
 
-The suite produces two output formats:
-
+The suite produces two output formats
 ### JSON report (`conformance-report.json`)
 
-Machine-readable, suitable for CI pipelines:
-
+Machine-readable, suitable for CI pipelines
 ```json
 {
   "aaep_version": "1.0.0",
@@ -141,16 +135,14 @@ Human-readable, suitable for product documentation. Shows pass/fail by category 
 
 ### Publishing the report
 
-Once your implementation passes, publish the report alongside your product's accessibility documentation. Recommended format:
-
+Once your implementation passes, publish the report alongside your product's accessibility documentation. Recommended format
 > *Product Name X.Y.Z supports AAEP v1.0.0 at Conformance Level 2. Verified 2026-09-15 against `aaep-conformance` 1.0.0. Full report: [link]*
 
 ---
 
 ## Running in CI
 
-Add to your `.github/workflows/`:
-
+Add to your `.github/workflows/`
 ```yaml
 name: AAEP Conformance
 on: [push, pull_request]
@@ -223,8 +215,7 @@ The suite is itself tested (it would be ironic if the conformance suite had bugs
 
 ## Contributing new test cases
 
-If you find AAEP behavior that ought to be tested but isn't, contribute a test case:
-
+If you find AAEP behavior that ought to be tested but isn't, contribute a test case
 1. Identify what level the test belongs to (1, 2, or 3)
 2. Open `aaep_conformance/level_N.py` and add your test function
 3. Use the helpers in `aaep_conformance/checks/`
@@ -238,7 +229,47 @@ Test cases are reviewed by the AAEP maintainers and other contributors. The bar:
 
 ## See also
 
-- [`../spec/09-conformance.md`](../spec/09-conformance.md) — normative conformance criteria
-- [`../guides/IMPLEMENTERS_GUIDE.md`](../guides/IMPLEMENTERS_GUIDE.md) — what implementations should do
-- [`../guides/SUBSCRIBERS_GUIDE.md`](../guides/SUBSCRIBERS_GUIDE.md) — what subscribers should do
-- [`../tools/aaep-validate/`](../tools/aaep-validate/) — lightweight standalone validator
+- [`../spec/09-conformance.md`](../spec/09-conformance.md): normative conformance criteria
+- [`../guides/IMPLEMENTERS_GUIDE.md`](../guides/IMPLEMENTERS_GUIDE.md): what implementations should do
+- [`../guides/SUBSCRIBERS_GUIDE.md`](../guides/SUBSCRIBERS_GUIDE.md): what subscribers should do
+- [`../tools/aaep-tools/`](../tools/aaep-tools/): provides the `aaep-validate` command
+
+---
+
+## Install
+
+```bash
+pip install aaep-conformance
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/conformance
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: `validate_event()` on the bundled valid fixture returns 0 errors.
+
+## Running the tests
+
+```bash
+# from conformance/
+pytest
+```
+
+65 tests, including the Hypothesis property tests in `tests/test_properties.py`.
+
+## Specification
+
+This implements
+- [Chapter 9](../spec/09-conformance.md): conformance levels and what each one requires
+
+## License
+
+MIT. See [`../LICENSE-MIT`](../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../LICENSE`](../LICENSE) for the combined notice.

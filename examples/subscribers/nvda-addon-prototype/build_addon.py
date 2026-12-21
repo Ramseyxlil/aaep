@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-build_addon.py — Package this directory as a .nvda-addon archive.
+build_addon.py: Package this directory as a .nvda-addon archive.
 
 A .nvda-addon file is a renamed ZIP archive containing:
 - manifest.ini at the root

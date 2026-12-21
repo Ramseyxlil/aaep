@@ -10,16 +10,14 @@ If you want more context before diving in, read the project [README](../README.m
 
 ## What you'll build
 
-A tiny Python agent that:
-
+A tiny Python agent that
 1. Starts an AAEP session.
 2. Announces a state change.
 3. Asks the user for confirmation before performing a fake action.
 4. Streams output.
 5. Completes the session.
 
-And a tiny subscriber that:
-
+And a tiny subscriber that
 1. Receives the events.
 2. Prints them to the terminal in a screen-reader-like style.
 3. Replies to the confirmation when prompted.
@@ -40,8 +38,7 @@ That's it. No libraries to install. AAEP doesn't have a "library" you install in
 
 ## Step 1: Create your working directory
 
-Open a terminal and create a folder for this tutorial:
-
+Open a terminal and create a folder for this tutorial
 ```bash
 mkdir aaep-quickstart
 cd aaep-quickstart
@@ -53,8 +50,7 @@ You'll create two files here: `producer.py` and `subscriber.py`.
 
 ## Step 2: Write the producer
 
-Create `producer.py` with the following content:
-
+Create `producer.py` with the following content
 ```python
 """
 AAEP Quickstart: tiny producer that emits a complete session.
@@ -218,8 +214,7 @@ if __name__ == "__main__":
 
 ## Step 3: Write the subscriber
 
-Create `subscriber.py`:
-
+Create `subscriber.py`
 ```python
 """
 AAEP Quickstart: tiny subscriber that reads events from a producer's stdout
@@ -317,14 +312,12 @@ if __name__ == "__main__":
 
 ## Step 4: Run it
 
-In your terminal:
-
+In your terminal
 ```bash
 python3 subscriber.py
 ```
 
-You should see output similar to this:
-
+You should see output similar to this
 ```
 [AAEP] Session started. Quickstart demo session started.
 [AAEP] State: idle → thinking. Thinking about what to do.
@@ -344,16 +337,14 @@ If you see that output, **congratulations: you've just shipped a working AAEP in
 
 ## Step 5: Inspect the raw events
 
-To see the actual JSON flying between producer and subscriber, run the producer alone with a forced reject input:
-
+To see the actual JSON flying between producer and subscriber, run the producer alone with a forced reject input
 ```bash
 echo '{"type":"confirmation.reply","reply_token":"x","decision":"reject","subscription_id":"sub_x","timestamp":"2026-01-01T00:00:00.000Z"}' | python3 producer.py
 ```
 
 Each line of output is one complete AAEP event. Copy any of them into a JSON formatter to see the full envelope structure.
 
-You'll notice every event carries:
-
+You'll notice every event carries
 - `@context` pointing to the AAEP JSON-LD context
 - `type` identifying the event kind
 - `event_id` and `session_id` for correlation
@@ -368,18 +359,16 @@ That's the full envelope spec from [Chapter 3](../spec/03-event-envelope.md) at 
 
 ## What just happened
 
-In about 100 lines of Python, you implemented:
+In about 100 lines of Python, you implemented
+- **Conformance Level 1**: emitted lifecycle, state, and output events
+- **Conformance Level 2**: blocked on a confirmation, waited for a valid reply
+- **The safety contract from [Chapter 6 §6.1](../spec/06-confirmation-protocol.md)**: the producer literally did not proceed until the subscriber sent a reply
 
-- **Conformance Level 1** — emitted lifecycle, state, and output events
-- **Conformance Level 2** — blocked on a confirmation, waited for a valid reply
-- **The safety contract from [Chapter 6 §6.1](../spec/06-confirmation-protocol.md)** — the producer literally did not proceed until the subscriber sent a reply
-
-What's missing for production:
-
-- **Subscription handshake (Level 3)** — your producer started emitting events immediately. A real Level-3 producer would wait for `subscription.request` and respond with `subscription.accepted` first.
-- **Capability negotiation** — your subscriber didn't declare a rate limit, language, or coalescing preference.
-- **Real authentication** — there's no auth between producer and subscriber here.
-- **Multiple subscribers** — the demo has a single producer-subscriber pair.
+What's missing for production
+- **Subscription handshake (Level 3)**: your producer started emitting events immediately. A real Level-3 producer would wait for `subscription.request` and respond with `subscription.accepted` first.
+- **Capability negotiation**: your subscriber didn't declare a rate limit, language, or coalescing preference.
+- **Real authentication**: there's no auth between producer and subscriber here.
+- **Multiple subscribers**: the demo has a single producer-subscriber pair.
 
 The [Implementer's Guide](IMPLEMENTERS_GUIDE.md) shows how to add all of these to a production agent.
 
@@ -387,29 +376,24 @@ The [Implementer's Guide](IMPLEMENTERS_GUIDE.md) shows how to add all of these t
 
 ## Where to go next
 
-**To build a real producer** in your existing agent framework:
-
-- [Implementer's Guide](IMPLEMENTERS_GUIDE.md) — framework-specific integration patterns
-- [Integration patterns](patterns/) — middleware, callback, decorator, event-emitter, manual-loop
+**To build a real producer** in your existing agent framework
+- [Implementer's Guide](IMPLEMENTERS_GUIDE.md): framework-specific integration patterns
+- [Integration patterns](patterns/): middleware, callback, decorator, event-emitter, manual-loop
 - Reference examples in [`../examples/producers/`](../examples/producers/) for Python, TypeScript, C#, Go, and Rust
 
-**To build an AAEP-aware subscriber** (screen reader, voice control, etc.):
-
-- [Subscribers' Guide](SUBSCRIBERS_GUIDE.md) — assistive technology integration patterns
+**To build an AAEP-aware subscriber** (screen reader, voice control, etc.)
+- [Subscribers' Guide](SUBSCRIBERS_GUIDE.md): assistive technology integration patterns
 - Reference examples in [`../examples/subscribers/`](../examples/subscribers/) including an NVDA add-on prototype
 
-**To extend AAEP for a specific domain**:
-
-- [Extensions Guide](EXTENSIONS_GUIDE.md) — how to publish your own AAEP extension
+**To extend AAEP for a specific domain**
+- [Extensions Guide](EXTENSIONS_GUIDE.md): how to publish your own AAEP extension
 - The multilingual African languages extension in [`../examples/extensions/multilingual-african-languages/`](../examples/extensions/multilingual-african-languages/) as a worked template
 
-**To verify your implementation conforms**:
+**To verify your implementation conforms**
+- The conformance test suite in [`../conformance/`](../conformance/): run it against your endpoint and publish the result
 
-- The conformance test suite in [`../conformance/`](../conformance/) — run it against your endpoint and publish the result
-
-**For common questions**:
-
-- [FAQ](FAQ.md) — frequently asked questions and common misconceptions
+**For common questions**
+- [FAQ](FAQ.md): frequently asked questions and common misconceptions
 
 ---
 

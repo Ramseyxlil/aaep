@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 AAEP emitter helpers.
 
@@ -16,6 +18,7 @@ exactly how AAEP events are produced.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import secrets
 import time
@@ -23,6 +26,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
 
+
+logger = logging.getLogger(__name__)
 
 CONTEXT_URL = "https://aaep-protocol.org/context/v1"
 AAEP_VERSION = "1.0.0"
@@ -38,6 +43,14 @@ HIGH_RISK_TOOL_PATTERNS = (
 MEDIUM_RISK_TOOL_PATTERNS = (
     "update_profile", "create_record", "send_message", "publish_draft",
 )
+
+# What an unclassified tool is treated as. These are deliberately the most
+# restrictive values the protocol has: a tool call nobody has classified gets
+# the same treatment as one known to be dangerous, so the confirmation
+# safeguard applies by default rather than only when someone remembered to
+# annotate the tool.
+UNCLASSIFIED_RISK_LEVEL = "high"
+UNCLASSIFIED_IRREVERSIBLE = True
 
 
 def make_id(prefix: str) -> str:
@@ -81,14 +94,44 @@ def classify_error_category(exc: BaseException) -> str:
     return "unknown"
 
 
-def classify_risk(tool_name: str) -> tuple[str, bool]:
+def is_classified(tool_name: str) -> bool:
+    """
+    Return True if the name heuristic recognises this tool, False otherwise.
+
+    A False result means the tool is unclassified: nothing in this process
+    knows what calling it does. See classify_risk for how that is handled.
+    """
+    lower = tool_name.lower()
+    return any(p in lower for p in HIGH_RISK_TOOL_PATTERNS) or any(
+        p in lower for p in MEDIUM_RISK_TOOL_PATTERNS
+    )
+
+
+def classify_risk(
+    tool_name: str,
+    *,
+    allow_unclassified: bool = False,
+) -> tuple[str, bool]:
     """
     Classify a tool's risk level and reversibility based on its name.
 
     Returns (risk_level, irreversible).
 
-    This is a heuristic. Real production code should use an explicit
-    tool registry with metadata rather than name-matching.
+    This is a heuristic. Real production code should use an explicit tool
+    registry with metadata rather than name matching.
+
+    Unclassified tools fail closed. When the name matches nothing, this
+    returns ("high", True) rather than ("low", False). A tool nobody has
+    classified is not known to be safe, it is only unexamined, and treating
+    it as low risk and reversible means the confirmation safeguard never
+    sees the one call that most needed it. Callers gate on
+    `irreversible or risk_level == "high"`, so the fail-closed value routes
+    the call through the confirmation protocol instead of running it silently.
+
+    Set allow_unclassified=True to restore the old permissive default of
+    ("low", False). Every such call logs a warning, because the setting
+    disables a safety control and that should be visible in the logs of
+    whoever turned it on.
     """
     lower = tool_name.lower()
     for pattern in HIGH_RISK_TOOL_PATTERNS:
@@ -97,7 +140,24 @@ def classify_risk(tool_name: str) -> tuple[str, bool]:
     for pattern in MEDIUM_RISK_TOOL_PATTERNS:
         if pattern in lower:
             return "medium", False
-    return "low", False
+
+    if allow_unclassified:
+        logger.warning(
+            "Tool %r has no risk classification and allow_unclassified is set, so it "
+            "is being treated as low risk and reversible. The AAEP confirmation "
+            "safeguard will not apply to this call. Classify the tool to remove this "
+            "warning.",
+            tool_name,
+        )
+        return "low", False
+
+    logger.warning(
+        "Tool %r has no risk classification, so it is being treated as high risk and "
+        "irreversible and will require confirmation. Classify the tool to give it an "
+        "accurate risk level.",
+        tool_name,
+    )
+    return UNCLASSIFIED_RISK_LEVEL, UNCLASSIFIED_IRREVERSIBLE
 
 
 def safe_args_summary(args: dict[str, Any], max_chars: int = 1000) -> str:
@@ -223,7 +283,13 @@ class AAEPEmitter:
     ):
         self._send = send_event
         self._sequence_numbers: dict[str, int] = {}
-        self._reply_decisions: dict[str, asyncio.Future] = {}
+        # reply_token -> Future, created lazily. await_confirmation can be
+        # called from a synchronous callback with no running event loop (the
+        # LangChain integration does exactly that), so the Future is built on
+        # the first wait_for_decision instead of at emit time.
+        self._reply_decisions: dict[str, asyncio.Future | None] = {}
+        # Replies that arrived before anyone awaited them.
+        self._early_replies: dict[str, str] = {}
         self.producer_info = {
             "agent_id": agent_id,
             "agent_version": agent_version,
@@ -482,7 +548,7 @@ class AAEPEmitter:
             )
 
         reply_token = make_id("rpl")
-        self._reply_decisions[reply_token] = asyncio.Future()
+        self._reply_decisions[reply_token] = None
 
         self._emit({
             "@context": CONTEXT_URL,
@@ -506,19 +572,33 @@ class AAEPEmitter:
 
     def submit_reply(self, reply_token: str, decision: str) -> None:
         """Called by the transport when a confirmation reply arrives."""
+        if reply_token not in self._reply_decisions:
+            return
         future = self._reply_decisions.get(reply_token)
-        if future and not future.done():
+        if future is None:
+            # Nobody is awaiting yet; hold the decision for whoever does.
+            self._early_replies[reply_token] = decision
+            return
+        if not future.done():
             future.set_result(decision)
 
     async def wait_for_decision(self, reply_token: str) -> str:
         """Block until the reply arrives (or timeout, handled by caller)."""
+        if reply_token not in self._reply_decisions:
+            raise KeyError(f"Unknown reply_token: {reply_token}")
+        early = self._early_replies.pop(reply_token, None)
+        if early is not None:
+            self._reply_decisions.pop(reply_token, None)
+            return early
         future = self._reply_decisions.get(reply_token)
         if future is None:
-            raise KeyError(f"Unknown reply_token: {reply_token}")
+            future = asyncio.get_running_loop().create_future()
+            self._reply_decisions[reply_token] = future
         try:
             return await future
         finally:
             self._reply_decisions.pop(reply_token, None)
+            self._early_replies.pop(reply_token, None)
 
     # === Internals ===
 

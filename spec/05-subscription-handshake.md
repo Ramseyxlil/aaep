@@ -1,4 +1,4 @@
-# Chapter 5 โ€” Subscription handshake
+# Chapter 5: Subscription handshake
 
 *Status: Normative*
 
@@ -12,8 +12,7 @@ The canonical machine-readable definitions are the JSON Schemas in [`schemas/han
 
 ## 5.1 Handshake overview
 
-The handshake is a short exchange of two to four messages between subscriber and producer at the start of a subscription:
-
+The handshake is a short exchange of two to four messages between subscriber and producer at the start of a subscription
 ```text
 Subscriber                              Producer
     |                                       |
@@ -156,8 +155,7 @@ A screen-reader subscriber typically declares `["sentence", "completion"]`. A vi
 
 **Default if absent:** `{ "include": ["aaep:agent.*"], "exclude": [] }`
 
-**Meaning:** Patterns of event types the subscriber wishes to receive (`include`) or suppress (`exclude`). Patterns use the literal event type or the wildcard `*` at the end:
-
+**Meaning:** Patterns of event types the subscriber wishes to receive (`include`) or suppress (`exclude`). Patterns use the literal event type or the wildcard `*` at the end
 - `"aaep:agent.*"` matches all core AAEP events.
 - `"aaep:agent.tool.*"` matches all tool-family events.
 - `"aaep:agent.session.started"` matches only that exact type.
@@ -190,7 +188,7 @@ Events of urgency `"critical"` MAY still be emitted regardless of filters; see ย
 
 **Default if absent:** `"medium"`
 
-**Meaning:** The cognitive load mode the user has configured. The producer SHOULD adapt verbosity and event volume accordingly. `"low"` cognitive load means the user wants minimum announcements and shorter sentences; `"high"` means the user wants comprehensive announcements and full context. This is distinct from `preferred_verbosity` because it affects whether to emit events at all, not just their length.
+**Meaning:** The cognitive load mode the user has configured. The producer SHOULD adapt verbosity and event volume accordingly. `"low"` cognitive load means the user wants minimum announcements and shorter sentences; `"high"` means the user wants detailed announcements and full context. This is distinct from `preferred_verbosity` because it affects whether to emit events at all, not just their length.
 
 #### 5.3.1.11 `pace_wpm`
 
@@ -210,8 +208,7 @@ Events of urgency `"critical"` MAY still be emitted regardless of filters; see ย
 
 ### 5.3.2 Extension capabilities
 
-Subscribers MAY include extension-specific capability declarations under a namespaced key inside `capabilities`. For example, a haptic subscriber might declare:
-
+Subscribers MAY include extension-specific capability declarations under a namespaced key inside `capabilities`. For example, a haptic subscriber might declare
 ```json
 {
   "capabilities": {
@@ -276,8 +273,7 @@ The producer responds to a `subscription.request` with `subscription.accepted` w
 
 ### 5.4.4 Honored vs. requested capabilities
 
-The producer's `honored_capabilities` MUST NOT be more permissive than the subscriber's request:
-
+The producer's `honored_capabilities` MUST NOT be more permissive than the subscriber's request
 - `max_events_per_second` in `honored_capabilities` MUST be โค the requested value.
 - `languages` in `honored_capabilities` MUST be a subset of (or intersection with) the requested set.
 - `coalesce_boundaries` in `honored_capabilities` MUST be a subset of (or intersection with) the requested set.
@@ -331,8 +327,7 @@ The combination of `max_events_per_second` and `coalesce_boundaries` produces ba
 
 ### 5.6.1 Producer responsibilities
 
-When emitting events that may be subject to coalescing (primarily `agent.output.streaming`, `agent.progress.updated`, and `agent.state.changed`), the producer MUST:
-
+When emitting events that may be subject to coalescing (primarily `agent.output.streaming`, `agent.progress.updated`, and `agent.state.changed`), the producer MUST
 1. Maintain a per-subscription emission budget tied to `max_events_per_second`. The budget is replenished smoothly over time (token bucket or equivalent), not at fixed intervals.
 
 2. For each event eligible for coalescing, evaluate whether emitting now would exceed the budget. If yes, the producer MUST:
@@ -345,8 +340,7 @@ When emitting events that may be subject to coalescing (primarily `agent.output.
 
 Subscribers MUST be prepared to receive bursts of events up to the negotiated `max_events_per_second`. Subscribers that cannot sustain their declared rate are non-conforming and SHOULD declare a lower rate.
 
-If a subscriber detects that incoming events are arriving faster than declared, the subscriber MAY:
-
+If a subscriber detects that incoming events are arriving faster than declared, the subscriber MAY
 - Buffer events locally and announce them at the user's pace.
 - Drop background-urgency events.
 - Send a renegotiation message (see ยง5.7) requesting a lower rate.
@@ -355,8 +349,7 @@ The subscriber MUST NOT drop critical events.
 
 ### 5.6.3 Coalescing for streaming output
 
-The `agent.output.streaming` event is the primary case where coalescing matters. The recommended pattern:
-
+The `agent.output.streaming` event is the primary case where coalescing matters. The recommended pattern
 - Subscriber declares `coalesce_boundaries: ["sentence", "completion"]`.
 - Producer streams LLM tokens internally at the LLM's native rate.
 - Producer buffers tokens until a sentence boundary (period, exclamation, question mark followed by whitespace) or completion.
@@ -404,8 +397,7 @@ Either party MAY close a subscription at any time. The closing party SHOULD send
 
 ### 5.8.2 Producer behavior on subscription closure
 
-When a subscription closes:
-
+When a subscription closes
 - The producer MUST stop emitting events to that subscription.
 - If the producer is in the middle of a session and was awaiting a confirmation reply from the closed subscription, the producer MUST apply the `default_decision` of the pending confirmation as if a timeout had occurred.
 - The producer MAY continue serving other subscriptions normally.
@@ -453,8 +445,7 @@ A producer SHOULD publish a manifest describing its capabilities. Manifests are 
 
 ### 5.10.2 Manifest discovery
 
-Subscribers MAY discover producer manifests by:
-
+Subscribers MAY discover producer manifests by
 - Following the `manifest_uri` returned in a `subscription.accepted` message.
 - Fetching `/.well-known/aaep-manifest.json` at the producer's HTTP origin.
 - Consulting a directory or registry (out of scope of this specification).

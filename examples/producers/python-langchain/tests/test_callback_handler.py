@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 Tests for LangChainAAEPHandler.
 
@@ -10,6 +12,7 @@ Run with:  pytest tests/
 
 from __future__ import annotations
 
+import logging
 from uuid import uuid4
 
 import pytest
@@ -120,7 +123,9 @@ class TestChainCallbacks:
 class TestToolCallbacks:
 
     def test_tool_start_emits_invoked_with_low_risk(self, handler_and_events):
+        """A tool the integrator classified as low risk stays low risk."""
         handler, events = handler_and_events
+        handler.tool_risk_overrides["fetch_balance"] = "low"
         chain_id, tool_id = uuid4(), uuid4()
         handler.on_chain_start(
             serialized={"name": "Agent"}, inputs={"input": "X"},
@@ -139,6 +144,7 @@ class TestToolCallbacks:
         assert invoked[0]["risk_level"] == "low"
         assert invoked[0]["irreversible"] is False
         assert "account=checking" in invoked[0]["args_summary"]
+        assert _events_of_type(events, "aaep:agent.awaiting.confirmation") == []
 
     def test_high_risk_tool_classified_correctly(self, handler_and_events):
         """Tools in HIGH_RISK_TOOL_NAMES must be flagged as high-risk irreversible."""
@@ -322,3 +328,91 @@ class TestFactory:
         )
         started = _events_of_type(events, "aaep:agent.session.started")
         assert started[0]["producer"]["agent_id"] == "my-agent"
+
+
+# === Fail-closed behaviour through the real callback handler ===
+
+class TestUnclassifiedToolsFailClosed:
+    """
+    A LangChain tool with no classification must not be reported to the
+    subscriber as low risk and reversible.
+
+    These drive the real on_tool_start callback, which is where the bug was:
+    a consequential tool with no override and no heuristic match produced a
+    tool.invoked event claiming risk_level "low" and irreversible False, and
+    no confirmation event at all.
+    """
+
+    def _start_tool(self, handler, tool_name, inputs=None):
+        chain_id, tool_id = uuid4(), uuid4()
+        handler.on_chain_start(
+            serialized={"name": "Agent"}, inputs={"input": "X"},
+            run_id=chain_id, parent_run_id=None,
+        )
+        handler.on_tool_start(
+            serialized={"name": tool_name},
+            input_str="{}",
+            run_id=tool_id, parent_run_id=chain_id,
+            inputs=inputs or {},
+        )
+        return tool_id
+
+    def test_unclassified_tool_is_high_risk_irreversible(self, handler_and_events):
+        handler, events = handler_and_events
+        self._start_tool(handler, "wire_settlement_payment", {"amount": 5000})
+
+        invoked = _events_of_type(events, "aaep:agent.tool.invoked")
+        assert len(invoked) == 1
+        assert invoked[0]["risk_level"] == "high"
+        assert invoked[0]["irreversible"] is True
+
+    def test_unclassified_tool_emits_confirmation(self, handler_and_events):
+        handler, events = handler_and_events
+        self._start_tool(handler, "wire_settlement_payment", {"amount": 5000})
+
+        confirmations = _events_of_type(events, "aaep:agent.awaiting.confirmation")
+        assert len(confirmations) == 1, "unclassified tool did not request confirmation"
+        assert confirmations[0]["risk_level"] == "high"
+        assert confirmations[0]["irreversible"] is True
+        assert confirmations[0]["default_decision"] == "reject"
+        assert confirmations[0]["urgency"] == "critical"
+
+    def test_reply_token_is_retrievable_for_the_run(self, handler_and_events):
+        """The tool wrapper needs the token to enforce the decision."""
+        handler, events = handler_and_events
+        tool_id = self._start_tool(handler, "wire_settlement_payment")
+
+        confirmations = _events_of_type(events, "aaep:agent.awaiting.confirmation")
+        assert handler.reply_token_for_run(tool_id) == confirmations[0]["reply_token"]
+
+    def test_unclassified_tool_warns(self, handler_and_events, caplog):
+        handler, _events = handler_and_events
+        with caplog.at_level(logging.WARNING):
+            self._start_tool(handler, "wire_settlement_payment")
+        assert any("awaiting.confirmation" in r.message for r in caplog.records)
+
+    def test_opt_out_restores_permissive_default(self, caplog):
+        events = []
+        handler = LangChainAAEPHandler(
+            send_event=events.append, allow_unclassified=True
+        )
+        with caplog.at_level(logging.WARNING):
+            self._start_tool(handler, "wire_settlement_payment")
+
+        invoked = _events_of_type(events, "aaep:agent.tool.invoked")
+        assert invoked[0]["risk_level"] == "low"
+        assert invoked[0]["irreversible"] is False
+        assert _events_of_type(events, "aaep:agent.awaiting.confirmation") == []
+        assert any("allow_unclassified" in r.message for r in caplog.records)
+
+    def test_annotated_irreversible_tool_still_gated(self, handler_and_events):
+        """The pre-existing guarantee, kept."""
+        handler, events = handler_and_events
+        self._start_tool(handler, "transfer_funds", {"amount": 1})
+
+        invoked = _events_of_type(events, "aaep:agent.tool.invoked")
+        assert invoked[0]["risk_level"] == "high"
+        assert invoked[0]["irreversible"] is True
+        confirmations = _events_of_type(events, "aaep:agent.awaiting.confirmation")
+        assert len(confirmations) == 1
+        assert confirmations[0]["default_decision"] == "reject"

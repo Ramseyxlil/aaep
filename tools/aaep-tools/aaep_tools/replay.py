@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-aaep-replay — replay a captured AAEP event stream as an SSE server.
+aaep-replay: replay a captured AAEP event stream as an SSE server.
 
 Reads a JSONL file of AAEP events and serves them as a Server-Sent Events
 stream at /events. Subscribers connecting during replay receive the rest
@@ -121,7 +123,7 @@ class ReplayState:
 # === HTTP handlers ===
 
 async def handle_events(request: web.Request) -> web.StreamResponse:
-    """GET /events — serve the SSE stream."""
+    """GET /events: serve the SSE stream."""
     state: ReplayState = request.app["state"]
 
     response = web.StreamResponse(

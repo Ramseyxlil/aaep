@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
+# Crawl the deployed site and report what is broken in production.
+#
+# scripts/check-site-links checks the build output before it ships. This
+# checks what is actually being served, which is a different question: a page
+# can be correct in website/dist and still be missing on the host, stale from
+# an earlier deploy, or redirecting somewhere unintended.
+#
+# Run it after a deploy has finished, not before.
+#
+# What it reports:
+#
+#   - Any page or asset that does not return 200
+#   - Redirect chains, which cost a round trip and sometimes drop fragments
+#   - Mixed content: an http:// reference on an https:// page
+#   - Whether the files that are meant to be at fixed addresses are there:
+#     /.well-known/security.txt, /CNAME, /funding.json, /404.html
+#
+# Usage:
+#   scripts/check-live-site                        crawl https://aaep-protocol.org
+#   scripts/check-live-site https://example.org    crawl somewhere else
+#   SKIP_EXTERNAL=1 scripts/check-live-site        only check our own host
+
+set -uo pipefail
+
+SITE="${1:-https://aaep-protocol.org}"
+HOST="$(printf '%s' "$SITE" | sed -E 's#^https?://##; s#/.*##')"
+REPORT_DIR="${REPORT_DIR:-$(mktemp -d)}"
+REPORT="${REPORT_DIR}/linkinator.json"
+
+echo "Crawling ${SITE}"
+echo "Report:  ${REPORT}"
+echo
+
+# --- Fixed addresses that must exist ---------------------------------------
+
+echo "Checking the files that live at fixed addresses:"
+fixed_failures=0
+for path in \
+  "/" \
+  "/404.html" \
+  "/CNAME" \
+  "/funding.json" \
+  "/.well-known/security.txt" \
+  "/.well-known/funding-manifest-urls" \
+  "/styles/main.css" \
+  "/spec/" \
+  "/guides/" \
+  "/governance/" \
+  "/schemas/v1/"
+do
+  read -r code final < <(
+    curl -sS -o /dev/null --max-time 30 \
+      -w '%{http_code} %{url_effective}\n' -L "${SITE}${path}" 2>/dev/null \
+      || echo "000 -"
+  )
+  if [ "${code}" = "200" ]; then
+    printf '  %-44s %s\n' "${path}" "${code}"
+  else
+    printf '  %-44s %s  <- FAILED (%s)\n' "${path}" "${code}" "${final}"
+    fixed_failures=$((fixed_failures + 1))
+  fi
+done
+echo
+
+# --- security.txt validity --------------------------------------------------
+
+echo "Checking security.txt:"
+security_txt="$(curl -sS --max-time 30 "${SITE}/.well-known/security.txt" 2>/dev/null || true)"
+if printf '%s' "${security_txt}" | grep -q '^Contact:'; then
+  printf '%s\n' "${security_txt}" | grep -E '^(Contact|Expires|Canonical|Policy|Preferred-Languages):' \
+    | sed 's/^/  /'
+  expires="$(printf '%s' "${security_txt}" | sed -nE 's/^Expires:[[:space:]]*(.*)$/\1/p' | tr -d '\r')"
+  if [ -n "${expires}" ]; then
+    if python3 - "${expires}" <<'PY'
+import datetime, sys
+expires = datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
+now = datetime.datetime.now(datetime.timezone.utc)
+if expires <= now:
+    print(f"  EXPIRED on {expires.date()}")
+    raise SystemExit(1)
+print(f"  Valid for {(expires - now).days} more days")
+PY
+    then :; else fixed_failures=$((fixed_failures + 1)); fi
+  fi
+else
+  echo "  No Contact: field found. security.txt is missing or not being served."
+  echo "  If the change has not been deployed yet, this is expected."
+  fixed_failures=$((fixed_failures + 1))
+fi
+echo
+
+# --- Full crawl -------------------------------------------------------------
+
+SKIP_ARGS=()
+if [ "${SKIP_EXTERNAL:-0}" = "1" ]; then
+  echo "Skipping external links (SKIP_EXTERNAL=1)"
+  SKIP_ARGS+=(--skip "^https?://(?!${HOST})")
+fi
+
+# --retry and --retry-errors are deliberately not passed: under Node 24 they
+# leave linkinator's CLI with an unsettled top-level await and it exits having
+# written nothing. Transient failures show up as broken external links, which
+# are reported but do not fail the check.
+echo "Running linkinator. This follows every link on every page and can take a few minutes."
+npx --yes linkinator@6 "${SITE}" \
+  --recurse \
+  --format json \
+  --timeout 30000 \
+  --concurrency 25 \
+  ${SKIP_ARGS[@]+"${SKIP_ARGS[@]}"} \
+  > "${REPORT}" 2>"${REPORT_DIR}/linkinator.err"
+
+if [ ! -s "${REPORT}" ]; then
+  echo "linkinator produced no output. Its stderr:"
+  cat "${REPORT_DIR}/linkinator.err"
+  exit 2
+fi
+
+python3 - "${REPORT}" "${SITE}" "${HOST}" <<'PY'
+import collections
+import json
+import sys
+from urllib.parse import urlparse
+
+report_path, site, host = sys.argv[1], sys.argv[2], sys.argv[3]
+data = json.load(open(report_path, encoding="utf-8"))
+links = data.get("links", [])
+
+states = collections.Counter(link["state"] for link in links)
+print(f"\nScanned {len(links)} links: {dict(states)}")
+
+internal = [link for link in links if host in urlparse(link["url"]).netloc]
+external = [link for link in links if host not in urlparse(link["url"]).netloc]
+print(f"  {len(internal)} on {host}, {len(external)} elsewhere")
+
+broken = [link for link in links if link["state"] == "BROKEN"]
+broken_internal = [link for link in broken if host in urlparse(link["url"]).netloc]
+broken_external = [link for link in broken if host not in urlparse(link["url"]).netloc]
+
+def show(title, entries):
+    if not entries:
+        return
+    print(f"\n{title} ({len(entries)}):")
+    grouped = collections.defaultdict(list)
+    for entry in entries:
+        grouped[(entry["url"], entry.get("status"))].append(entry.get("parent", "?"))
+    for (url, status), parents in sorted(grouped.items(), key=lambda kv: -len(kv[1])):
+        print(f"  [{status}] {url}")
+        for parent in sorted(set(parents))[:4]:
+            print(f"      linked from {parent}")
+        if len(set(parents)) > 4:
+            print(f"      ... and {len(set(parents)) - 4} more pages")
+
+show("BROKEN ON THIS SITE", broken_internal)
+show("BROKEN EXTERNAL LINKS", broken_external)
+
+# Mixed content: an http:// reference reached from an https:// page.
+mixed = [
+    link for link in links
+    if link["url"].startswith("http://")
+    and str(link.get("parent", "")).startswith("https://")
+]
+if mixed:
+    print(f"\nMIXED CONTENT ({len(mixed)}):")
+    for link in mixed:
+        print(f"  {link['url']}")
+        print(f"      on {link.get('parent')}")
+
+# Redirects. linkinator reports the final status, so a 3xx here means the
+# chain did not resolve to a 200.
+redirects = [
+    link for link in links
+    if isinstance(link.get("status"), int) and 300 <= link["status"] < 400
+]
+if redirects:
+    print(f"\nREDIRECTS NOT FOLLOWED TO A 200 ({len(redirects)}):")
+    for link in redirects:
+        print(f"  [{link['status']}] {link['url']}")
+
+print()
+if broken_internal:
+    print(f"FAILED: {len(broken_internal)} broken link(s) on {host}.")
+    raise SystemExit(1)
+if broken_external:
+    print(
+        f"{len(broken_external)} external link(s) are broken. These are other "
+        "people's sites, so this does not fail the check, but they are worth "
+        "fixing or removing."
+    )
+print(f"No broken links on {host}.")
+PY
+
+crawl_status=$?
+
+echo
+if [ "${fixed_failures}" -gt 0 ]; then
+  echo "${fixed_failures} fixed-address check(s) failed."
+  exit 1
+fi
+exit "${crawl_status}"

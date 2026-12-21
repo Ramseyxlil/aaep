@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
+"""
+Check every internal link, anchor, image, stylesheet and script in the built
+website.
+
+This runs against website/dist after a build, and needs no network: it
+resolves links against the files on disk the way GitHub Pages would serve
+them. External links are listed but not fetched, because a link checker that
+needs the internet gives a different answer depending on who is running it and
+whether a third-party site happens to be up. Use scripts/check-live-site for
+the external and production crawl.
+
+What it checks:
+
+  - Root-relative links (/spec/, /guides/FAQ.html) resolve to a real file
+  - Relative links (../02-terminology.html) resolve from the page they are on
+  - Directory links (/spec/) resolve to that directory's index.html
+  - Every #fragment points at an id or a name that exists on the target page
+  - Images, stylesheets and scripts resolve
+  - The 404 page exists and is self-contained
+  - No page links to a .md file, which would 404 on the site
+
+Usage:
+    scripts/check-site-links                 check website/dist
+    scripts/check-site-links --dist PATH     check a different directory
+    scripts/check-site-links --list-external print the external links found
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from collections import defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class PageParser(HTMLParser):
+    """Collect the references and the anchor targets on one page."""
+
+    # (attribute, tag) pairs that carry a URL we should resolve.
+    URL_ATTRS = {
+        ("a", "href"),
+        ("link", "href"),
+        ("area", "href"),
+        ("img", "src"),
+        ("script", "src"),
+        ("iframe", "src"),
+        ("source", "src"),
+        ("video", "src"),
+        ("audio", "src"),
+        ("embed", "src"),
+        ("object", "data"),
+        ("form", "action"),
+    }
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.references: list[tuple[str, str, int]] = []  # (kind, url, line)
+        self.ids: set[str] = set()
+        self.names: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = {key: (value or "") for key, value in attrs}
+
+        if "id" in attributes and attributes["id"]:
+            self.ids.add(attributes["id"])
+        if tag == "a" and attributes.get("name"):
+            self.names.add(attributes["name"])
+
+        for attr_tag, attr in self.URL_ATTRS:
+            if tag == attr_tag and attr in attributes:
+                url = attributes[attr].strip()
+                if url:
+                    self.references.append((f"{tag}[{attr}]", url, self.getpos()[0]))
+
+
+def parse_page(path: Path) -> PageParser:
+    parser = PageParser()
+    parser.feed(path.read_text(encoding="utf-8", errors="replace"))
+    parser.close()
+    return parser
+
+
+# The site's own origin. A link written as a full URL to this host is still an
+# internal link, and has to resolve against the build like any other. Writing
+# them as absolute URLs is how /errata/ and /references/ reached production as
+# 404s while a relative-only checker reported the site as clean.
+SITE_ORIGINS = (
+    "aaep-protocol.org",
+    "www.aaep-protocol.org",
+)
+
+
+def is_external(url: str) -> bool:
+    parsed = urlparse(url)
+    if not parsed.scheme or parsed.scheme in ("", "file"):
+        return False
+    return parsed.netloc.lower() not in SITE_ORIGINS
+
+
+def resolve(dist: Path, page: Path, url: str) -> Path | None:
+    """
+    Resolve a URL to a path on disk the way a static host would.
+
+    Returns None when the URL is not something we resolve (an anchor on the
+    same page, a mailto:, an external address).
+    """
+    parsed = urlparse(url)
+    path_part = parsed.path
+
+    # A same-origin absolute URL resolves from the site root.
+    if parsed.netloc and parsed.netloc.lower() in SITE_ORIGINS:
+        if not path_part:
+            path_part = "/"
+        if not path_part.startswith("/"):
+            path_part = "/" + path_part
+
+    if not path_part:
+        return None
+
+    path_part = unquote(path_part)
+
+    if path_part.startswith("/"):
+        target = dist / path_part.lstrip("/")
+    else:
+        target = (page.parent / path_part).resolve()
+
+    # A trailing slash, or a directory, means that directory's index.html.
+    if path_part.endswith("/") or (target.is_dir()):
+        target = target / "index.html"
+
+    return target
+
+
+def anchor_targets(dist: Path, target: Path) -> tuple[set[str], set[str]] | None:
+    """Return (ids, names) for an HTML page, or None if it is not HTML."""
+    if target.suffix.lower() not in (".html", ".htm"):
+        return None
+    if not target.is_file():
+        return None
+    parsed = parse_page(target)
+    return parsed.ids, parsed.names
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--dist",
+        default=str(REPO_ROOT / "website" / "dist"),
+        help="directory holding the built site (default: website/dist)",
+    )
+    parser.add_argument(
+        "--list-external",
+        action="store_true",
+        help="print every external link found, grouped by host",
+    )
+    args = parser.parse_args()
+
+    dist = Path(args.dist).resolve()
+    if not dist.is_dir():
+        print(
+            f"No built site at {dist}.\nRun: cd website && ./build.sh --clean",
+            file=sys.stderr,
+        )
+        return 2
+
+    pages = sorted(dist.rglob("*.html"))
+    if not pages:
+        print(f"No HTML pages under {dist}", file=sys.stderr)
+        return 2
+
+    # Cache anchors so a page linked from 200 others is parsed once.
+    anchor_cache: dict[Path, tuple[set[str], set[str]] | None] = {}
+
+    broken_targets: list[str] = []
+    broken_anchors: list[str] = []
+    markdown_links: list[str] = []
+    external: dict[str, set[str]] = defaultdict(set)
+    checked = 0
+
+    for page in pages:
+        rel_page = page.relative_to(dist).as_posix()
+        parsed = parse_page(page)
+
+        for kind, url, line in parsed.references:
+            if url.startswith(("mailto:", "tel:", "javascript:", "data:")):
+                continue
+
+            if is_external(url):
+                external[urlparse(url).netloc].add(url)
+                # A site page must not link to a .md file: the build renders
+                # markdown to .html, so a .md link 404s unless it points at
+                # GitHub's blob view.
+                if url.endswith(".md") and "github.com" not in url:
+                    markdown_links.append(f"{rel_page}:{line}  {kind} -> {url}")
+                continue
+
+            fragment = urlparse(url).fragment
+
+            # A bare "#frag" is an anchor on this same page.
+            if url.startswith("#"):
+                target = page
+            else:
+                resolved = resolve(dist, page, url)
+                if resolved is None:
+                    continue
+                target = resolved
+                checked += 1
+
+                if not target.exists():
+                    broken_targets.append(
+                        f"{rel_page}:{line}  {kind} -> {url}  "
+                        f"(no such file: {target.relative_to(dist) if dist in target.parents or target == dist else target})"
+                    )
+                    continue
+
+                if url.endswith(".md"):
+                    markdown_links.append(f"{rel_page}:{line}  {kind} -> {url}")
+
+            if not fragment:
+                continue
+
+            if target not in anchor_cache:
+                anchor_cache[target] = anchor_targets(dist, target)
+            anchors = anchor_cache[target]
+            if anchors is None:
+                continue
+            ids, names = anchors
+            if fragment not in ids and fragment not in names:
+                target_label = (
+                    target.relative_to(dist).as_posix()
+                    if target.is_relative_to(dist)
+                    else str(target)
+                )
+                broken_anchors.append(
+                    f"{rel_page}:{line}  {kind} -> {url}  "
+                    f"(no id or name {fragment!r} on {target_label})"
+                )
+
+    # --- The 404 page ---
+    structural: list[str] = []
+    not_found = dist / "404.html"
+    if not not_found.is_file():
+        structural.append("404.html is missing")
+    else:
+        content = not_found.read_text(encoding="utf-8")
+        if "<title>" not in content:
+            structural.append("404.html has no <title>")
+        if "<main" not in content:
+            structural.append("404.html has no <main> landmark")
+
+    # --- Report ---
+    print(f"Checked {len(pages)} pages and {checked} internal references under {dist}")
+    print(f"  External links: {sum(len(v) for v in external.values())} "
+          f"across {len(external)} hosts (not fetched)")
+
+    if args.list_external:
+        print("\nExternal links by host:")
+        for host in sorted(external):
+            print(f"\n  {host}")
+            for url in sorted(external[host]):
+                print(f"    {url}")
+
+    failed = False
+
+    if broken_targets:
+        failed = True
+        print(f"\nBROKEN LINKS ({len(broken_targets)}):", file=sys.stderr)
+        for entry in broken_targets:
+            print(f"  {entry}", file=sys.stderr)
+
+    if broken_anchors:
+        failed = True
+        print(f"\nBROKEN ANCHORS ({len(broken_anchors)}):", file=sys.stderr)
+        for entry in broken_anchors:
+            print(f"  {entry}", file=sys.stderr)
+
+    if markdown_links:
+        failed = True
+        print(
+            f"\nLINKS TO .md FILES ({len(markdown_links)}):",
+            file=sys.stderr,
+        )
+        print(
+            "  The build renders markdown to .html, so these 404 on the site.\n"
+            "  Point them at the rendered page, or at the GitHub blob URL when\n"
+            "  there is no rendered page.",
+            file=sys.stderr,
+        )
+        for entry in markdown_links:
+            print(f"  {entry}", file=sys.stderr)
+
+    if structural:
+        failed = True
+        print(f"\nSTRUCTURAL PROBLEMS ({len(structural)}):", file=sys.stderr)
+        for entry in structural:
+            print(f"  {entry}", file=sys.stderr)
+
+    if failed:
+        return 1
+
+    print("\n  All internal links, anchors and assets resolve.")
+    print("  404.html is present and structurally sound.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

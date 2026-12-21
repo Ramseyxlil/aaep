@@ -1,4 +1,4 @@
-# Chapter 3 — Event envelope
+# Chapter 3: Event envelope
 
 *Status: Normative*
 
@@ -12,8 +12,7 @@ The canonical machine-readable definition is the JSON Schema at [`schemas/envelo
 
 Every AAEP event is a JSON object that conforms to the envelope structure defined in this chapter, extended with event-type-specific fields defined elsewhere in the specification or in published extensions.
 
-The minimal envelope of a valid AAEP event looks like this:
-
+The minimal envelope of a valid AAEP event looks like this
 ```json
 {
   "@context": "https://aaep-protocol.org/context/v1",
@@ -44,21 +43,18 @@ The `@context` field is a JSON-LD context that identifies the vocabularies used 
 
 **Format:**
 
-The value MUST be either:
-
+The value MUST be either
 - The string `"https://aaep-protocol.org/context/v1"` (when the event uses only core AAEP vocabulary), OR
 - An array of strings whose first element is `"https://aaep-protocol.org/context/v1"` (when the event also references extension vocabularies).
 
 **Examples:**
 
-Minimal context (core only):
-
+Minimal context (core only)
 ```json
 { "@context": "https://aaep-protocol.org/context/v1" }
 ```
 
-Extended context (core plus an extension):
-
+Extended context (core plus an extension)
 ```json
 {
   "@context": [
@@ -89,8 +85,7 @@ The `type` field identifies the semantic category of the event. It MUST be prese
 
 **Format:**
 
-The value MUST be one of:
-
+The value MUST be one of
 - A compact prefixed identifier of the form `<prefix>:<local-name>`, where the prefix is defined in the `@context` (for example, `aaep:agent.session.started`), OR
 - A fully-qualified URI (for example, `https://aaep-protocol.org/types/agent.session.started`).
 
@@ -129,8 +124,7 @@ The `event_id` field is a unique identifier for the event itself.
 
 **Format:**
 
-The value MUST be a string conforming to the following ABNF grammar:
-
+The value MUST be a string conforming to the following ABNF grammar
 ```abnf
 event-id   = "evt_" 1*64( ALPHA / DIGIT )
 ALPHA      = %x41-5A / %x61-7A   ; A-Z, a-z
@@ -159,8 +153,7 @@ The `session_id` field links the event to its enclosing session.
 
 **Format:**
 
-The value MUST conform to the following ABNF grammar:
-
+The value MUST conform to the following ABNF grammar
 ```abnf
 session-id = "sess_" 1*64( ALPHA / DIGIT )
 ```
@@ -184,8 +177,7 @@ The `timestamp` field indicates when the producer emitted the event.
 
 **Format:**
 
-The value MUST be a string conforming to [ISO 8601] / [RFC 3339] with the following constraints:
-
+The value MUST be a string conforming to [ISO 8601] / [RFC 3339] with the following constraints
 - The format MUST be `YYYY-MM-DDTHH:MM:SS.sssZ` (date, T separator, time, optional fractional seconds, Z indicating UTC) or `YYYY-MM-DDTHH:MM:SS.sss±HH:MM` (with explicit offset).
 - The fractional seconds component is RECOMMENDED at millisecond precision (three digits after the decimal point). Microsecond precision (six digits) is permitted. Other precisions MUST NOT be used.
 - The timestamp MUST reference an actual point in time, not a placeholder.
@@ -285,8 +277,7 @@ A URI pointing to the producer's published manifest. OPTIONAL.
 
 **Examples:**
 
-Minimal `producer`:
-
+Minimal `producer`
 ```json
 {
   "producer": {
@@ -295,8 +286,7 @@ Minimal `producer`:
 }
 ```
 
-Recommended `producer`:
-
+Recommended `producer`
 ```json
 {
   "producer": {
@@ -308,8 +298,7 @@ Recommended `producer`:
 }
 ```
 
-Fully populated `producer` with manifest reference:
-
+Fully populated `producer` with manifest reference
 ```json
 {
   "producer": {
@@ -480,7 +469,7 @@ A string indicating the version of the AAEP specification that the producer clai
 
 **Required:** No (but RECOMMENDED)
 
-**Format:** Semantic version string of the AAEP specification, for example `"1.0.0"` or `"0.1.0-draft"`.
+**Format:** Semantic version string of the AAEP specification, for example `"1.0.0"` or `"1.1.0-rc.1"`.
 
 **Example:**
 
@@ -495,8 +484,7 @@ A string indicating the version of the AAEP specification that the producer clai
 
 ## 3.5 Forbidden envelope fields
 
-The following field names are reserved and MUST NOT be used at the envelope level for purposes other than those specified in this chapter or future versions of the AAEP specification:
-
+The following field names are reserved and MUST NOT be used at the envelope level for purposes other than those specified in this chapter or future versions of the AAEP specification
 - Any field name beginning with `aaep_`
 - Any field name listed in §3.2, §3.3, or §3.4
 - The reserved JSON-LD field names `@id`, `@graph`, `@base`, `@vocab`
@@ -507,8 +495,7 @@ Producers MUST place all extension or custom fields inside the `extensions` obje
 
 The order of fields within a JSON object is not significant under [RFC 8259]. Producers MAY emit envelope fields in any order. Subscribers MUST NOT depend on field order for correctness.
 
-For readability, the RECOMMENDED order is:
-
+For readability, the RECOMMENDED order is
 1. `@context`
 2. `aaep_version` (if present)
 3. `type`
@@ -550,8 +537,7 @@ Numbers MUST conform to JSON's IEEE 754 double-precision floating-point semantic
 
 ## 3.9 Validation procedure
 
-To determine whether a candidate JSON object is a valid AAEP envelope, an implementation MUST perform the following steps in order:
-
+To determine whether a candidate JSON object is a valid AAEP envelope, an implementation MUST perform the following steps in order
 1. Verify that the value is a JSON object (not a string, number, array, boolean, or null).
 2. Verify that all required fields listed in §3.2 are present.
 3. Verify that each required field has the correct type and format as specified in §3.2.

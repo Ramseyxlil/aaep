@@ -1,0 +1,179 @@
+name: 📐 Specification change proposal
+description: Propose a normative change to the specification or the JSON Schemas
+title: "[Spec change]: "
+labels:
+  - specification
+  - acp
+  - triage
+assignees: []
+
+body:
+  - type: checkboxes
+    id: not-a-security-report
+    attributes:
+      label: Before you start
+      options:
+        - label: >-
+            This is not a security vulnerability. Security issues go to
+            https://github.com/Ramseyxlil/aaep/security/advisories/new
+          required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        This form is for changes to the **normative** specification text or the
+        JSON Schemas: new event types, changed field semantics, new required
+        fields, new conformance requirements, changes to the handshake or the
+        confirmation protocol.
+
+        Those changes go through the **AAEP Change Proposal (ACP)** process.
+        This issue is step one: it is where the idea is discussed and shaped
+        before anyone writes the proposal document.
+
+        **The process**
+
+        1. Open this issue. It gets discussed here.
+        2. If there is agreement that the change is worth pursuing, write an
+           ACP using
+           [governance/proposals/template.md](https://github.com/Ramseyxlil/aaep/blob/main/governance/proposals/template.md).
+        3. Open a pull request adding your ACP to
+           [governance/proposals/](https://github.com/Ramseyxlil/aaep/tree/main/governance/proposals).
+        4. The ACP is reviewed, revised, and either accepted or declined.
+        5. An accepted ACP is implemented: spec text, schemas, conformance
+           tests, and reference implementations together.
+
+        Read
+        [governance/CONTRIBUTING.md](https://github.com/Ramseyxlil/aaep/blob/main/governance/CONTRIBUTING.md)
+        for the full decision process, and the existing ACPs in
+        [governance/proposals/](https://github.com/Ramseyxlil/aaep/tree/main/governance/proposals)
+        for worked examples.
+
+        **If the spec is merely unclear** rather than wrong, use the
+        specification clarification form instead. A clarification does not
+        need an ACP.
+
+  - type: dropdown
+    id: change-type
+    attributes:
+      label: What kind of change is this?
+      options:
+        - New event type
+        - New field on an existing event type
+        - Changed semantics of an existing field
+        - New or changed conformance requirement
+        - Change to the subscription handshake
+        - Change to the confirmation or clarification protocol
+        - Change to the extension mechanism
+        - Change to a transport binding
+        - Change to versioning or compatibility rules
+        - Other normative change
+    validations:
+      required: true
+
+  - type: dropdown
+    id: compatibility
+    attributes:
+      label: Is this backward compatible?
+      description: |
+        Backward compatible means an implementation conforming to the current
+        version stays conforming after the change.
+      options:
+        - "Yes: additive only, existing implementations stay conformant"
+        - "No: existing conformant implementations would become non-conformant"
+        - I am not sure
+    validations:
+      required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: Which chapters and schemas does this affect?
+      placeholder: "e.g. Chapter 4 §4.7, Chapter 6 §6.4.1, schemas/core/agent.tool.invoked.schema.json"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: |
+        Describe the problem in terms of what an implementer or an assistive
+        technology user cannot do today. Start with the problem, not the
+        solution.
+      placeholder: |
+        Producers currently have no way to express X, so subscribers have to
+        guess, and the guess is wrong when Y.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: |
+        The normative wording you are proposing, as close to final as you can
+        get it. Use RFC 2119 keywords (MUST, SHOULD, MAY) deliberately: say
+        which one you mean and why.
+      render: markdown
+    validations:
+      required: true
+
+  - type: textarea
+    id: accessibility
+    attributes:
+      label: Accessibility impact
+      description: |
+        Required. AAEP exists to make agents usable with assistive technology,
+        so every normative change is assessed on that basis. Say who is helped,
+        and name anyone who might be harmed or left out.
+      placeholder: |
+        Screen reader users currently hear X in this situation. After this
+        change they would hear Y. Users of Z are unaffected because ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: |
+        Including doing nothing, and including solving it in an extension
+        rather than in the core specification. An extension is often the right
+        answer: see
+        [guides/EXTENSIONS_GUIDE.md](https://github.com/Ramseyxlil/aaep/blob/main/guides/EXTENSIONS_GUIDE.md).
+    validations:
+      required: true
+
+  - type: textarea
+    id: migration
+    attributes:
+      label: Migration path
+      description: |
+        If this is not backward compatible, what does an existing
+        implementation have to do? If it is backward compatible, say so.
+
+  - type: textarea
+    id: implementations
+    attributes:
+      label: Implementation experience
+      description: |
+        Have you built this? Running code carries more weight than a design
+        sketch. Link to a branch, a fork, or a prototype if you have one.
+
+  - type: checkboxes
+    id: acknowledgements
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: >-
+            I have read governance/CONTRIBUTING.md and understand this change
+            requires an accepted ACP before it can be merged.
+          required: true
+        - label: >-
+            I have checked the existing ACPs in governance/proposals/ and the
+            open issues for overlapping proposals.
+          required: true
+        - label: >-
+            I agree to license my contribution under CC-BY-4.0 (specification
+            text) or MIT (code).
+          required: true

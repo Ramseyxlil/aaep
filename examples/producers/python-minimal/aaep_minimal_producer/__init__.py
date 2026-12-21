@@ -1,12 +1,13 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-AAEP Minimal Producer — reference implementation of the manual loop pattern.
+AAEP Minimal Producer: reference implementation of the manual loop pattern.
 
 This package demonstrates how to emit AAEP events from a Python agent without
 using any agent framework. It is intended as a learning resource and as a
 starting template for custom integrations.
 
-Public API:
-
+Public API
     from aaep_minimal_producer import AAEPEmitter, AgentLoop, make_id
 
     # Create an emitter for your transport
@@ -31,12 +32,16 @@ __license__ = "MIT"
 __aaep_spec_version__ = "1.0.0"
 
 from aaep_minimal_producer.emitter import (
+    UNCLASSIFIED_IRREVERSIBLE,
+    UNCLASSIFIED_RISK_LEVEL,
     AAEPEmitter,
     StreamCoalescer,
-    make_id,
     classify_error_category,
+    classify_risk,
+    is_classified,
+    make_id,
 )
-from aaep_minimal_producer.agent import AgentLoop
+from aaep_minimal_producer.agent import AgentLoop, ToolDescriptor
 
 
 __all__ = [
@@ -50,6 +55,12 @@ __all__ = [
     "AAEPEmitter",
     "StreamCoalescer",
     "AgentLoop",
+    "ToolDescriptor",
     "make_id",
     "classify_error_category",
+    "classify_risk",
+    "is_classified",
+    # Fail-closed defaults for unclassified tools
+    "UNCLASSIFIED_RISK_LEVEL",
+    "UNCLASSIFIED_IRREVERSIBLE",
 ]

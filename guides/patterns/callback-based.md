@@ -8,24 +8,21 @@ This is the natural integration for frameworks built around the observer pattern
 
 ## When callbacks are the right choice
 
-Pick callbacks when:
-
+Pick callbacks when
 - Your framework exposes a hook system with named events (`on_llm_start`, `on_tool_end`, etc.)
 - The framework reliably fires these hooks at meaningful points
 - You want emission code separated from agent code, but coarser-grained than middleware allows
 
-Pick something else when:
-
+Pick something else when
 - Your framework's hooks don't fire at all the lifecycle points AAEP needs (combine with decorator or manual emission)
 - You can't register multiple callback handlers simultaneously (use a single composite handler)
-- You need to interpose logic before a tool executes (callbacks fire after, not before — combine with decorator)
+- You need to interpose logic before a tool executes (callbacks fire after, not before: combine with decorator)
 
 ---
 
 ## The callback emission model
 
-Each framework callback maps to one or more AAEP events:
-
+Each framework callback maps to one or more AAEP events
 | Framework callback | AAEP event to emit | Notes |
 |---|---|---|
 | `on_chain_start` / `on_agent_start` | `agent.session.started` | The top-level callback only; nested chains don't re-emit |
@@ -256,8 +253,7 @@ class AAEPCallbackHandler(BaseCallbackHandler):
         return tool_name in irreversible
 ```
 
-Usage:
-
+Usage
 ```python
 from langchain.agents import AgentExecutor
 
@@ -309,8 +305,7 @@ This is the combination most production LangChain deployments use.
 
 ## AutoGen variant
 
-AutoGen v0.4+ uses message-passing rather than named callbacks. The pattern is similar but you subscribe to a message stream:
-
+AutoGen v0.4+ uses message-passing rather than named callbacks. The pattern is similar but you subscribe to a message stream
 ```python
 from autogen_core.base import MessageContext
 
@@ -354,8 +349,8 @@ The conformance suite has a LangChain-specific test profile that exercises typic
 
 ## See also
 
-- [Implementer's Guide §2.2](../IMPLEMENTERS_GUIDE.md) — overview of the callback pattern
-- [Implementer's Guide §3.1](../IMPLEMENTERS_GUIDE.md) — LangChain specifics
-- [Implementer's Guide §3.3](../IMPLEMENTERS_GUIDE.md) — AutoGen specifics
-- [`decorator-based.md`](decorator-based.md) — the natural pairing partner for confirmation flow
-- [`../../examples/producers/python-langchain/`](../../examples/producers/python-langchain/) — complete working example
+- [Implementer's Guide §2.2](../IMPLEMENTERS_GUIDE.md): overview of the callback pattern
+- [Implementer's Guide §3.1](../IMPLEMENTERS_GUIDE.md): LangChain specifics
+- [Implementer's Guide §3.3](../IMPLEMENTERS_GUIDE.md): AutoGen specifics
+- [`decorator-based.md`](decorator-based.md): the natural pairing partner for confirmation flow
+- [`../../examples/producers/python-langchain/`](../../examples/producers/python-langchain/): complete working example

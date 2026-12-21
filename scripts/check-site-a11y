@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
+"""
+Check every built page against WCAG 2.2 AA.
+
+AAEP is a protocol for making AI agents usable with assistive technology. A
+site documenting that protocol which is itself inaccessible is not a small
+inconsistency, so this runs on every page rather than a sample, and a single
+error fails the check.
+
+How it works: serve website/dist on a local port, enumerate every .html file
+in it, and run pa11y against each one. pa11y drives headless Chrome and runs
+both axe-core and HTML CodeSniffer, so it catches what a static HTML parser
+cannot: computed colour contrast, focus order, and whether an element is
+actually reachable.
+
+What this does not catch, and what still needs a person: whether the announced
+text makes sense, whether focus lands somewhere useful, and whether the
+reading order matches the visual order. Automated checks find roughly a third
+of real accessibility problems. Passing this is the floor, not the ceiling.
+
+Requires Node, for `npx pa11y`. The first run downloads a headless browser.
+
+Usage:
+    scripts/check-site-a11y                  check every page
+    scripts/check-site-a11y --sample 10      check the first 10 pages
+    scripts/check-site-a11y --port 8099      use a different port
+    scripts/check-site-a11y --json OUT.json  also write a machine-readable report
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import contextlib
+import functools
+import http.server
+import json
+import socket
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def free_port(preferred: int) -> int:
+    """Return the preferred port if it is free, otherwise any free port."""
+    with contextlib.closing(socket.socket()) as probe:
+        try:
+            probe.bind(("127.0.0.1", preferred))
+            return preferred
+        except OSError:
+            pass
+    with contextlib.closing(socket.socket()) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args: object) -> None:  # noqa: D102
+        pass
+
+
+def serve(directory: Path, port: int) -> http.server.ThreadingHTTPServer:
+    handler = functools.partial(QuietHandler, directory=str(directory))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
+
+
+def run_pa11y(url: str, standard: str, timeout: int) -> list[dict]:
+    """Run pa11y against one URL and return its issues."""
+    result = subprocess.run(
+        [
+            "npx",
+            "--yes",
+            "pa11y@8",
+            "--standard",
+            standard,
+            "--reporter",
+            "json",
+            "--timeout",
+            str(timeout * 1000),
+            "--include-warnings",
+            url,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=timeout + 120,
+    )
+    stdout = result.stdout.strip()
+    if not stdout:
+        raise RuntimeError(
+            f"pa11y produced no output for {url}.\n"
+            f"  exit code: {result.returncode}\n"
+            f"  stderr: {result.stderr.strip()[:500]}"
+        )
+    try:
+        return json.loads(stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(
+            f"pa11y output for {url} was not JSON: {exc}\n"
+            f"  stdout: {stdout[:500]}"
+        ) from exc
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--dist",
+        default=str(REPO_ROOT / "website" / "dist"),
+        help="directory holding the built site (default: website/dist)",
+    )
+    parser.add_argument("--port", type=int, default=8099)
+    parser.add_argument("--standard", default="WCAG2AA")
+    parser.add_argument("--sample", type=int, default=0, help="check only the first N pages")
+    parser.add_argument("--timeout", type=int, default=60, help="per-page timeout in seconds")
+    parser.add_argument("--json", dest="json_out", help="write a JSON report to this path")
+    args = parser.parse_args()
+
+    dist = Path(args.dist).resolve()
+    if not dist.is_dir():
+        print(
+            f"No built site at {dist}\nRun: cd website && ./build.sh --clean",
+            file=sys.stderr,
+        )
+        return 2
+
+    pages = sorted(p.relative_to(dist).as_posix() for p in dist.rglob("*.html"))
+    if not pages:
+        # A check that examines nothing must not report success.
+        print(f"No HTML pages found under {dist}. Nothing was checked.", file=sys.stderr)
+        return 2
+    if args.sample > 0:
+        pages = pages[: args.sample]
+
+    port = free_port(args.port)
+    server = serve(dist, port)
+
+    print(f"Serving {dist} on port {port}")
+    print(f"Standard: {args.standard}")
+    print(f"Checking {len(pages)} pages. Each one starts a headless browser.\n")
+
+    results: dict[str, list[dict]] = {}
+    code_tally: collections.Counter[str] = collections.Counter()
+    pages_with_errors = 0
+    pages_with_warnings = 0
+    total_errors = 0
+    total_warnings = 0
+    failures: list[str] = []
+
+    try:
+        for index, page in enumerate(pages, start=1):
+            url = f"http://127.0.0.1:{port}/{page}"
+            try:
+                issues = run_pa11y(url, args.standard, args.timeout)
+            except (RuntimeError, subprocess.TimeoutExpired) as exc:
+                failures.append(f"{page}: {exc}")
+                print(f"  [{index:3d}/{len(pages)}] {page:<52s} COULD NOT CHECK")
+                continue
+
+            results[page] = issues
+            errors = [i for i in issues if i.get("type") == "error"]
+            warnings = [i for i in issues if i.get("type") == "warning"]
+            total_errors += len(errors)
+            total_warnings += len(warnings)
+
+            for issue in errors:
+                code_tally[issue.get("code", "unknown")] += 1
+
+            if errors:
+                pages_with_errors += 1
+                print(
+                    f"  [{index:3d}/{len(pages)}] {page:<52s} "
+                    f"{len(errors)} errors, {len(warnings)} warnings"
+                )
+                for issue in errors:
+                    print(f"             {issue.get('code')}")
+                    print(f"               {issue.get('message')}")
+                    if issue.get("selector"):
+                        print(f"               at: {issue.get('selector')}")
+            else:
+                if warnings:
+                    pages_with_warnings += 1
+                print(
+                    f"  [{index:3d}/{len(pages)}] {page:<52s} "
+                    f"clean ({len(warnings)} warnings)"
+                )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    print()
+    print("=" * 64)
+    print(f"  Pages checked:        {len(results)} of {len(pages)}")
+    print(f"  Pages with errors:    {pages_with_errors}")
+    print(f"  Pages with warnings:  {pages_with_warnings}")
+    print(f"  Total errors:         {total_errors}")
+    print(f"  Total warnings:       {total_warnings}")
+    print(f"  Standard:             {args.standard}")
+    print("=" * 64)
+
+    if code_tally:
+        print("\nErrors by rule:")
+        for code, count in code_tally.most_common():
+            print(f"  {count:4d}x  {code}")
+
+    if args.json_out:
+        Path(args.json_out).write_text(
+            json.dumps(
+                {
+                    "standard": args.standard,
+                    "pages_checked": len(results),
+                    "total_errors": total_errors,
+                    "total_warnings": total_warnings,
+                    "results": results,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        print(f"\nJSON report written to {args.json_out}")
+
+    if failures:
+        print(f"\n{len(failures)} page(s) could not be checked:", file=sys.stderr)
+        for failure in failures:
+            print(f"  {failure}", file=sys.stderr)
+        return 2
+
+    if total_errors:
+        print(
+            f"\nFAILED: {total_errors} accessibility error(s) across "
+            f"{pages_with_errors} page(s).\n"
+            "Fix them in website/src or in the markdown source, never in "
+            "website/dist.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(f"\nNo accessibility errors at {args.standard}.")
+    print("Warnings are listed above and are worth reading, but do not fail this check.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

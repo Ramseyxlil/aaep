@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 HTTP/SSE server wrapping the MAF AAEP middleware for conformance testing.
 
@@ -55,7 +57,7 @@ DEMO_TOOLS = [
     {"name": "search_records"},
 ]
 
-# Tool keyword routing — picks a tool based on user message content
+# Tool keyword routing: picks a tool based on user message content
 TOOL_KEYWORDS = {
     "list_calendar_events": ("calendar", "schedule", "meeting", "agenda"),
     "send_email": ("email", "send mail", "send message", "compose"),

@@ -4,7 +4,7 @@
 # Uses GitHub's official Pages deployment action so we get HTTPS, custom
 # domain, and audit logging without managing tokens or gh-pages branches.
 #
-# Triggers only on push to main — not on PRs, not on schedule. Each
+# Triggers only on push to main: not on PRs, not on schedule. Each
 # deployment must come from a merge commit reviewed in the normal flow.
 
 name: Publish Website
@@ -27,29 +27,32 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Least privilege by default. Only the deploy job gets pages: write and
+# id-token: write; the build job only needs to read the repository.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
 
   build:
     name: Build for Pages
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.11"
           cache: pip
 
       - name: Install build dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install markdown
+        # Pinned to exact versions with hashes. Library dependency ranges live
+        # in pyproject.toml and package.json; CI tool installs are pinned so a
+        # build cannot change underneath a commit.
+        run: pip install --require-hashes -r requirements/website-build.txt
 
       - name: Build website
         working-directory: website
@@ -60,49 +63,116 @@ jobs:
           expected="aaep-protocol.org"
           actual=$(cat website/dist/CNAME)
           if [[ "$actual" != "$expected" ]]; then
-            echo "::error::CNAME mismatch: expected $expected, got $actual"
+            echo ":error:CNAME mismatch: expected $expected, got $actual"
             exit 1
           fi
           echo "  ✓ CNAME contains $expected"
 
+      - name: Verify the dot-prefixed files that must be served exist
+        run: |
+          missing=0
+          for f in \
+            .nojekyll \
+            .well-known/security.txt \
+            .well-known/funding-manifest-urls
+          do
+            if [[ -f "website/dist/$f" ]]; then
+              echo "  ✓ $f"
+            else
+              echo "::error::Required output missing: website/dist/$f"
+              missing=$((missing + 1))
+            fi
+          done
+          [[ "$missing" -eq 0 ]] || exit 1
+
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: website/dist
+          # Required. The action defaults this to false, which adds
+          # --exclude=.[^/]* to the tar it builds, dropping every dot-prefixed
+          # entry from the artifact. That silently removed .well-known/ and
+          # .nojekyll from every deploy, which is why security.txt and
+          # funding-manifest-urls returned 404 in production while the build
+          # produced both. .git and .github are excluded regardless.
+          include-hidden-files: true
+
+  verify-artifact:
+    name: Verify the artifact contains .well-known
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Download the Pages artifact
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: github-pages
+          path: artifact
+
+      - name: List the archive and check the dot-prefixed entries
+        # The artifact is a tar. Checking its contents here catches a
+        # regression in the upload step before it reaches production, where
+        # the only symptom is a 404 on a path nobody routinely requests.
+        run: |
+          tar -tvf artifact/artifact.tar | sort
+          missing=0
+          for entry in ./.nojekyll ./.well-known/security.txt ./.well-known/funding-manifest-urls; do
+            if tar -tf artifact/artifact.tar | grep -qx "$entry"; then
+              echo "  ✓ $entry is in the artifact"
+            else
+              echo "::error::$entry is missing from the Pages artifact. Check include-hidden-files on the upload step."
+              missing=$((missing + 1))
+            fi
+          done
+          [[ "$missing" -eq 0 ]] || exit 1
 
   deploy:
     name: Deploy to Pages
-    needs: build
+    needs: [build, verify-artifact]
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   notify:
     name: Notify on failure
-    needs: [build, deploy]
+    needs: [build, verify-artifact, deploy]
     if: failure()
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
+      # Context values go through env rather than being interpolated straight
+      # into the script. Anything expanded inline is pasted into the shell
+      # before it runs; through env it arrives as data.
       - name: Post failure summary
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          TRIGGERED_BY: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           {
-            echo "## ❌ Website deploy FAILED"
+            echo "## Website deploy FAILED"
             echo ""
-            echo "Commit: ${{ github.sha }}"
-            echo "Triggered by: @${{ github.actor }}"
+            echo "Commit: ${COMMIT_SHA}"
+            echo "Triggered by: @${TRIGGERED_BY}"
             echo ""
             echo "**aaep-protocol.org may now be stale.** Investigate immediately."
             echo ""
             echo "Check:"
             echo "1. Build logs (workflow run above)"
-            echo "2. GitHub Pages settings: https://github.com/${{ github.repository }}/settings/pages"
+            echo "2. GitHub Pages settings: https://github.com/${REPOSITORY}/settings/pages"
             echo "3. DNS for aaep-protocol.org"
           } >> "$GITHUB_STEP_SUMMARY"

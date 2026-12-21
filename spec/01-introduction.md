@@ -1,4 +1,4 @@
-# Chapter 1 — Introduction
+# Chapter 1: Introduction
 
 *Status: Informative*
 
@@ -10,8 +10,7 @@ In the span of roughly thirty months between 2023 and 2026, AI agents moved from
 
 For a sighted user with no significant disabilities, an AI agent typically appears in a side panel or chat window. The user types a request, watches a sequence of visible indicators describe what the agent is doing ("searching files," "calling the calendar tool," "drafting response"), reads or skims the output as it streams in, clicks a confirmation button when the agent asks, and moves on. The experience is imperfect but workable.
 
-For the more than one billion people worldwide who use assistive technology, the same agent often presents an unusable interface. Several specific failure modes recur across virtually every AI agent product shipping today:
-
+For the more than one billion people worldwide who use assistive technology, the same agent often presents an unusable interface. Several specific failure modes recur across virtually every AI agent product shipping today
 1. **State transitions are visually-signaled and inaudible.** When the agent transitions from "thinking" to "calling a tool" to "writing output," the visible indicator changes color or animates. The screen reader has no way of knowing that anything happened.
 
 2. **Tool invocations are silent.** When the agent reads files, queries databases, or calls external APIs, those actions happen in a side panel that the screen reader does not announce. Users with vision impairments learn after the fact that the agent did things they did not authorize and could not perceive.
@@ -46,8 +45,7 @@ AAEP defines the missing protocol layer: a vocabulary, exchange model, and confo
 
 ## 1.3 What AAEP is
 
-AAEP is, formally, three things:
-
+AAEP is, formally, three things
 1. **A wire format.** A precise JSON-based encoding for events that agents emit. The format includes a fixed envelope, twelve core event types, and an extension mechanism for domain-specific additions. The format is specified in [Chapter 3 (Event envelope)](03-event-envelope.md) and [Chapter 4 (Core event types)](04-core-event-types.md).
 
 2. **An exchange model.** A defined protocol for how subscribers (assistive technology, accessible UIs, voice control, switch software) connect to producers (agents), negotiate capabilities, receive events, and reply to confirmation requests. The exchange model is specified in [Chapter 5 (Subscription handshake)](05-subscription-handshake.md) and [Chapter 6 (Confirmation protocol)](06-confirmation-protocol.md).
@@ -70,7 +68,7 @@ AAEP does not define how assistive technology should render announcements. It do
 
 ### AAEP is not a safety framework
 
-AAEP does not define whether an agent should be permitted to perform a particular action. It does not encode policy about which tools agents may call, which data they may access, or which decisions they may make autonomously. AAEP describes what the agent is doing to consumers that need to know, including the user. Policies about what the agent may do belong to other systems (organizational policy, regulatory frameworks, agent governance platforms like [Microsoft Agent 365](https://techcommunity.microsoft.com/blog/agent-365-blog), corporate compliance tools).
+AAEP does not define whether an agent should be permitted to perform a particular action. It does not encode policy about which tools agents may call, which data they may access, or which decisions they may make autonomously. AAEP describes what the agent is doing to consumers that need to know, including the user. Policies about what the agent may do belong to other systems (organizational policy, regulatory frameworks, agent governance platforms like [Microsoft Agent 365](https://www.microsoft.com/en-us/microsoft-365/agent-365), corporate compliance tools).
 
 The distinction matters: AAEP's confirmation protocol can be used to surface a request for user consent before an irreversible action, but AAEP does not decide which actions require consent. That decision is made by the agent's author or the deploying organization.
 
@@ -134,7 +132,7 @@ In practice, this means AAEP avoids tying its design to any particular programmi
 
 ### Principle 2: Rigid core, extensible periphery
 
-The core of AAEP — the envelope, the twelve event types, the subscription handshake, the confirmation protocol — is rigidly specified and not extensible. Implementations must conform to these exactly. The periphery — additional event types, additional fields on existing events, additional transports, additional capabilities — is open and extensible by anyone, without requiring permission from AAEP maintainers.
+The core of AAEP, meaning the envelope, the twelve event types, the subscription handshake and the confirmation protocol, is rigidly specified and not extensible. Implementations must conform to these exactly. The periphery, meaning additional event types, additional fields on existing events, additional transports and additional capabilities, is open and extensible by anyone, without requiring permission from AAEP maintainers.
 
 This principle is borrowed from successful prior standards (HTTP, ARIA, ActivityStreams). The rigid core enables interoperability. The extensible periphery enables evolution. A protocol with neither dies; a protocol with only one or the other fragments.
 
@@ -176,8 +174,7 @@ With AAEP support in both the agent and Narrator, the same workflow proceeds as 
 
 Folake types: "Please look into the fraud report on case 4471."
 
-Narrator announces, paced naturally:
-
+Narrator announces, paced naturally
 > "Customer service agent started."
 >
 > "Thinking."
@@ -214,8 +211,7 @@ This is not an aspirational scenario. It describes the end state that AAEP is de
 
 ## 1.8 What this specification does not require of you
 
-Implementers approaching AAEP for the first time sometimes assume that adopting the protocol implies large changes to their existing codebase. This is generally not the case. The following are explicitly *not* required:
-
+Implementers approaching AAEP for the first time sometimes assume that adopting the protocol implies large changes to their existing codebase. This is generally not the case. The following are explicitly *not* required
 - **You do not need to rewrite your agent.** AAEP events are emitted at lifecycle points your agent already has (session start, LLM call, tool call, output stream, session end). Most frameworks expose these as middleware hooks, callbacks, or events. AAEP integration typically adds 100-300 lines of code to an existing agent codebase.
 
 - **You do not need to choose AAEP exclusively.** AAEP coexists with WAI-ARIA for web UI accessibility, with platform accessibility APIs for native UI accessibility, with MCP for tool calling, with OpenTelemetry for observability. An agent can use all of these simultaneously without conflict.

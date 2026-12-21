@@ -1,4 +1,4 @@
-# Chapter 11 — Internationalization
+# Chapter 11: Internationalization
 
 *Status: Normative*
 
@@ -43,8 +43,7 @@ The `primary_language`, `available_languages`, and `fallback_chain` values MUST 
 [BCP 47]: https://www.rfc-editor.org/info/bcp47
 [RFC 5646]: https://www.rfc-editor.org/rfc/rfc5646
 
-Examples of well-formed BCP 47 tags:
-
+Examples of well-formed BCP 47 tags
 | Tag | Meaning |
 |---|---|
 | `en` | English (any region) |
@@ -67,8 +66,7 @@ Subscribers MUST handle both region-qualified tags (`en-US`) and bare language t
 
 ### 11.1.3 Tag matching rules
 
-When matching a subscriber's requested languages against a producer's available languages, the following rules apply in order:
-
+When matching a subscriber's requested languages against a producer's available languages, the following rules apply in order
 1. **Exact match.** A request for `en-US` matches a producer offering `en-US`.
 2. **Region fallback.** A request for `en-US` matches a producer offering `en` if no `en-US` is available.
 3. **Script fallback.** A request for `zh-Hant` matches a producer offering `zh` if no `zh-Hant` is available.
@@ -84,8 +82,7 @@ After the handshake, the producer SHOULD emit events whose `localization_hints.p
 
 ### 11.2.1 Multilingual subscribers
 
-Subscribers serving multilingual users (a common case in many parts of the world) MAY declare a primary language plus one or more fallbacks:
-
+Subscribers serving multilingual users (a common case in many parts of the world) MAY declare a primary language plus one or more fallbacks
 ```json
 {
   "capabilities": {
@@ -116,8 +113,7 @@ Subscribers MUST accept any Unicode-valid input regardless of normalization form
 
 ### 11.3.3 Combining characters and grapheme clusters
 
-Many languages use combining characters (Hebrew vowel points, Arabic harakat, tonal marks in Yoruba, Vietnamese diacritics). Subscribers presenting AAEP text MUST handle combining characters correctly:
-
+Many languages use combining characters (Hebrew vowel points, Arabic harakat, tonal marks in Yoruba, Vietnamese diacritics). Subscribers presenting AAEP text MUST handle combining characters correctly
 - Speech subscribers MUST pass the combined grapheme cluster to text-to-speech without splitting characters.
 - Braille subscribers MUST translate via grapheme-cluster-aware translation tables.
 - Visual subscribers MUST render combining characters at correct positions.
@@ -128,8 +124,7 @@ Producers SHOULD avoid emitting "bare" combining characters (combining character
 
 ### 11.4.1 Direction declaration
 
-The `text_direction` field in `localization_hints` indicates the writing direction of the event's text:
-
+The `text_direction` field in `localization_hints` indicates the writing direction of the event's text
 - `"ltr"` (left-to-right): English, Spanish, most European and African languages.
 - `"rtl"` (right-to-left): Arabic, Hebrew, Persian, Urdu.
 - `"auto"`: Determined by Unicode Bidirectional Algorithm ([UAX #9]) on the actual text content.
@@ -146,12 +141,10 @@ Producers MUST NOT depend on subscribers applying any particular bidirectional r
 
 ## 11.5 Multiple languages within a single event
 
-A single AAEP event MAY contain content in multiple languages. The patterns are:
-
+A single AAEP event MAY contain content in multiple languages. The patterns are
 ### 11.5.1 Per-field language override
 
-A specific field MAY override the envelope's `primary_language` by using a language-tagged variant. For example, when a multilingual subscriber prefers content in both Yoruba and English:
-
+A specific field MAY override the envelope's `primary_language` by using a language-tagged variant. For example, when a multilingual subscriber prefers content in both Yoruba and English
 ```json
 {
   "summary_normal": "Calculating retirement projections.",
@@ -167,8 +160,7 @@ A field MAY include inline mixed-language content with HTML `<span>` or equivale
 
 ### 11.5.3 Streaming output language
 
-For `agent.output.streaming` events, the producer MAY indicate per-chunk language via the optional `language` field:
-
+For `agent.output.streaming` events, the producer MAY indicate per-chunk language via the optional `language` field
 ```json
 {
   "type": "aaep:agent.output.streaming",
@@ -183,8 +175,7 @@ Subscribers use the per-chunk `language` to select appropriate text-to-speech vo
 
 ## 11.6 Culturally sensitive verbosity
 
-Verbosity preferences interact with cultural conventions. Different languages and cultures have different norms about:
-
+Verbosity preferences interact with cultural conventions. Different languages and cultures have different norms about
 - Formality (use of honorifics, indirect speech).
 - Length (some languages convey more in fewer words; others require more elaboration for the same meaning).
 - Directness (some cultures expect explicit instructions; others prefer suggestion).
@@ -198,8 +189,7 @@ Producers serving multiple cultures SHOULD work with native speakers and cultura
 
 AAEP does not standardize number, date, or currency formatting. The producer formats values according to its own logic; subscribers MAY re-format if they have richer locale information than the producer used.
 
-For high-precision domains (finance, medical, scientific), producers SHOULD include both a formatted human-readable value AND a machine-readable raw value in event payloads:
-
+For high-precision domains (finance, medical, scientific), producers SHOULD include both a formatted human-readable value AND a machine-readable raw value in event payloads
 ```json
 {
   "summary_normal": "Transferring ₦240,000 to your savings account.",
@@ -220,8 +210,7 @@ Some languages and writing systems have requirements that exceed what `localizat
 
 ### 11.8.1 Worked example: multilingual African languages
 
-The Multilingual African Languages extension (referenced in [Chapter 7 §7.7.1](07-extensions.md) and at [`examples/extensions/multilingual-african-languages/`](../examples/extensions/multilingual-african-languages/)) adds:
-
+The Multilingual African Languages extension (referenced in [Chapter 7 §7.7.1](07-extensions.md) and at [`examples/extensions/multilingual-african-languages/`](../examples/extensions/multilingual-african-languages/)) adds
 - **Tonal mark preservation.** Tonal languages (Yoruba, Igbo, Lingala) carry meaning in tonal marks; the extension specifies how tonal marks are preserved or transformed by subscribers.
 - **Transliteration variants.** When users prefer reading their language in Latin script vs native script (e.g., Hausa in Latin vs Ajami script), the extension declares the user's preference and lets the producer emit either form.
 - **Dominant-language signaling.** Multilingual users in code-switching contexts (English-Yoruba, Swahili-English) often switch dominant language mid-conversation; the extension carries dominant-language hints.
@@ -231,8 +220,7 @@ This extension is a reference template for any language community with similar n
 
 ### 11.8.2 Other potential extensions
 
-Examples of language/region extensions that could be published in the future:
-
+Examples of language/region extensions that could be published in the future
 - **Right-to-left enhancement extension.** Richer support for Arabic and Hebrew with bidirectional algorithm hints, RTL number formatting, calligraphic preferences.
 - **Sign language interface extension.** When the subscriber is a sign-language renderer, the producer emits semantic-level structured content rather than spoken-language transcripts.
 - **Plain language extension.** For users with cognitive disabilities or for whom the primary language is a second language, the producer offers simplified vocabulary and shorter sentences.
@@ -244,8 +232,7 @@ These are not yet published; they are listed here as examples of the range of in
 
 ### 11.9.1 Producer guidance
 
-Producers building AAEP support should:
-
+Producers building AAEP support should
 1. Declare `localization_hints.primary_language` on every event with human-readable text.
 2. Provide multiple language variants when feasible (`available_languages`).
 3. Work with native speakers for any language being supported, especially for confirmation event wording.
@@ -255,8 +242,7 @@ Producers building AAEP support should:
 
 ### 11.9.2 Subscriber guidance
 
-Subscribers building AAEP support should:
-
+Subscribers building AAEP support should
 1. Honor the user's preferred languages declared at runtime (do not hardcode English).
 2. Implement BCP 47 tag matching correctly, including fallback rules.
 3. Test with right-to-left languages and bidirectional text.

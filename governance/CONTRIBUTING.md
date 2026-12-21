@@ -3,9 +3,9 @@
 We welcome contributions from everyone. This document explains how to participate effectively.
 
 Before contributing, please read:
-
-- [`GOVERNANCE.md`](./GOVERNANCE.md) — the governance model and decision processes
-- [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) — our community norms
+- [`GOVERNANCE.md`](./GOVERNANCE.md): the governance model and decision processes
+- [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md): the Contributor Covenant 2.1, which applies in full
+- [`COMMUNITY_NORMS.md`](./COMMUNITY_NORMS.md): the accessibility-specific norms and confidentiality commitments that sit alongside it
 
 If you're new to open source, see §10 below for a first-time contributor walkthrough.
 
@@ -69,8 +69,7 @@ The first six can typically be done through normal pull requests. The last two r
 
 ## 3. Issue reports
 
-Good issues include:
-
+Good issues include
 - A clear, descriptive title
 - What you expected to happen
 - What actually happened
@@ -104,8 +103,7 @@ acp-NNNN/short-description      # implementation of an accepted ACP
 
 ### 4.3 Commit messages
 
-We follow [Conventional Commits](https://www.conventionalcommits.org/):
-
+We follow [Conventional Commits](https://www.conventionalcommits.org/)
 ```
 fix(emitter): correctly redact API keys with hyphens
 feat(conformance): add Level 3 handshake check
@@ -115,8 +113,7 @@ test(replay): cover --loop with multiple subscribers
 chore(deps): bump httpx to 0.27.0
 ```
 
-Each commit message must:
-
+Each commit message must
 - Have a type prefix (`fix`, `feat`, `docs`, `refactor`, `test`, `chore`)
 - Include a scope in parentheses (the directory or module touched)
 - Be in the imperative mood ("add" not "added")
@@ -127,8 +124,7 @@ For breaking changes, add `BREAKING CHANGE:` in the commit body and reference th
 
 ### 4.4 Sign-off
 
-All commits must be signed off with the Developer Certificate of Origin (DCO):
-
+All commits must be signed off with the Developer Certificate of Origin (DCO)
 ```bash
 git commit -s -m "fix(emitter): correctly redact API keys with hyphens"
 ```
@@ -137,18 +133,16 @@ The `-s` flag adds a `Signed-off-by: Your Name <your@email>` line. This certifie
 
 ### 4.5 PR review
 
-Reviews check:
-
-- **Correctness** — does the change do what it claims?
-- **Tests** — are there tests for the new behavior?
-- **Documentation** — are user-facing docs updated?
-- **Style** — does it match the language's conventions and ours?
-- **Accessibility implications** — does this change anything an AT user would notice?
+Reviews check
+- **Correctness**: does the change do what it claims?
+- **Tests**: are there tests for the new behavior?
+- **Documentation**: are user-facing docs updated?
+- **Style**: does it match the language's conventions and ours?
+- **Accessibility implications**: does this change anything an AT user would notice?
 
 We aim to acknowledge new PRs within 7 days and provide a first review within 14 days. Reviews may request changes. Please don't take this personally; reviews are about the code, not the contributor.
 
-A PR is ready to merge when:
-
+A PR is ready to merge when
 1. All CI checks pass.
 2. The PR has approval per the decision tier in [`GOVERNANCE.md`](./GOVERNANCE.md) §3.
 3. All review comments are resolved or explicitly deferred.
@@ -156,8 +150,7 @@ A PR is ready to merge when:
 
 ### 4.6 What we won't accept
 
-These get declined regardless of how well-written they are:
-
+These get declined regardless of how well-written they are
 - Removal of accessibility-related behavior without ACP approval
 - Changes that break declared conformance guarantees in the current major version
 - Additions that increase complexity without clear benefit
@@ -211,8 +204,7 @@ ACPs are how significant changes get proposed and adopted. The full process is i
 
 ### 6.1 When to write an ACP
 
-You need an ACP if your change:
-
+You need an ACP if your change
 - Adds, removes, or modifies any field in a schema
 - Adds, removes, or modifies any event type
 - Adds a new conformance level or changes an existing one
@@ -220,8 +212,7 @@ You need an ACP if your change:
 - Changes the CLI contract of one of the official tools
 - Modifies any "MUST" or "SHALL" requirement in the specification
 
-You do **not** need an ACP for:
-
+You do **not** need an ACP for
 - Bug fixes that bring implementations into compliance with the existing spec
 - Documentation clarifications that don't change meaning
 - New reference examples
@@ -231,8 +222,7 @@ If you're unsure, ask in an issue.
 
 ### 6.2 What makes a good ACP
 
-Strong ACPs share these traits:
-
+Strong ACPs share these traits
 1. **Concrete problem statement.** Not "X would be nice." Instead: "Users with cognitive disabilities cannot adjust verbosity per-session; the current spec requires global setting changes."
 2. **Specific proposed change.** With actual schema snippets, event examples, and field definitions.
 3. **Alternatives considered.** What other approaches were rejected, and why.
@@ -247,34 +237,31 @@ ACPs without an accessibility implications section are returned to the author wi
 - Keep discussion on the PR. Don't move to private channels.
 - Substantively engage with disagreement. "I disagree" is not a review.
 - The author may revise the proposal in response to feedback. Significant revisions reset the discussion clock.
-- If consensus seems unreachable, the working group chair or a Maintainer may call for a structured vote per [`GOVERNANCE.md`](./GOVERNANCE.md) §3.
+- If consensus seems unreachable, a Maintainer decides and records the reasoning, per [`GOVERNANCE.md`](./GOVERNANCE.md) §3. No working groups have been chartered, so there is no chair to escalate to.
 - Avoid pile-on. If three people have already made the same point, one more "+1" doesn't help.
 
 ---
 
 ## 7. Documentation contributions
 
-Documentation matters as much as code. We especially welcome:
-
+Documentation matters as much as code. We especially welcome
 - Clearer explanations of confusing sections in the specification
 - Worked examples for things the implementer's guide currently glosses over
 - Translations into languages where AAEP could broaden access
 - Tutorials and walkthroughs that complement the formal documentation
 
-Docs follow the same review process as code. We use the Diataxis framework (tutorials, how-tos, reference, explanation) loosely — each piece of documentation should be obviously one of these four types.
+Docs follow the same review process as code. We use the Diataxis framework (tutorials, how-tos, reference, explanation) loosely: each piece of documentation should be obviously one of these four types.
 
 ### 7.1 Translation contributions
 
-We welcome translations of:
-
+We welcome translations of
 - The implementer's guide
 - The quickstart guide
 - Specification appendices (the formal spec body is canonical English only, per W3C tradition)
 - README files
 - Localized strings in the multilingual extension
 
-Translation contributions must:
-
+Translation contributions must
 - Be done by a fluent speaker of the target language (machine translation is OK as a starting point only)
 - Preserve any code samples and technical terms unchanged
 - Add the translator's name to the document's frontmatter
@@ -286,15 +273,13 @@ We particularly welcome translations into Yoruba, Hausa, Igbo, Arabic, Swahili, 
 
 ## 8. Conformance test contributions
 
-The conformance suite is what makes AAEP a real standard rather than a vague proposal. We welcome new tests for:
-
+The conformance suite is what makes AAEP a real standard rather than a vague proposal. We welcome new tests for
 - Edge cases of already-specified behavior
 - Specific producer or subscriber patterns
 - Cross-language compatibility scenarios
 - Stress and load conditions
 
-Test contributions follow the same review process as code. Tests must:
-
+Test contributions follow the same review process as code. Tests must
 - Have a clear, descriptive name
 - Test exactly one behavior
 - Pass on all current reference implementations
@@ -312,7 +297,7 @@ Tests that break existing reference implementations are not bugs in the implemen
 | GitHub Issues | Bug reports, feature requests |
 | GitHub Discussions | Open-ended technical discussion |
 | GitHub Pull Requests | Code, documentation, and ACP submissions |
-| Email: discuss@aaep-protocol.org | Mailing list for protocol discussions (subscription via GitHub Discussions) |
+| Email: discuss@aaep-protocol.org | Reaches the maintainer for protocol discussion. It is an address, not a mailing list: there is nothing to subscribe to. Prefer GitHub Discussions, which is public and searchable. |
 | Email: security@aaep-protocol.org | Security disclosures (see [`SECURITY.md`](./SECURITY.md)) |
 
 We are intentionally NOT using Slack, Discord, or other realtime chat. Asynchronous discussion produces better-considered proposals and reduces the burden on contributors in different time zones.
@@ -323,11 +308,10 @@ Working groups may use their own communication channels documented in their char
 
 ## 10. First-time contributors
 
-If you've never contributed to open source before, you're welcome here. Try this path:
-
+If you've never contributed to open source before, you're welcome here. Try this path
 1. **Read an existing issue or PR** to see how contributions look. Look for issues labeled `good first issue`.
 2. **Fork the repository** to your GitHub account.
-3. **Make a small change** — fixing a typo, improving a code comment, adding a clarifying sentence to a doc. The change being small makes it easy to focus on the process rather than the content.
+3. **Make a small change**: fixing a typo, improving a code comment, adding a clarifying sentence to a doc. The change being small makes it easy to focus on the process rather than the content.
 4. **Push your fork and open a PR** against the main branch. Add the `-s` flag to your commit for DCO sign-off.
 5. **Wait for review.** A Maintainer will respond, typically within 7 days. The response might be "looks great, merging" or it might be "please fix these few things." Either is normal and expected.
 6. **Iterate as needed.** Push additional commits to your branch; they'll automatically update the PR.
@@ -339,8 +323,7 @@ After your first PR, the second is easier. After the fifth, you might be invited
 
 ## 11. Recognition
 
-Contributors are recognized in:
-
+Contributors are recognized in
 - The git commit history (your name on every commit)
 - `CHANGELOG.md` entries for significant changes
 - `MAINTAINERS.md` for sustained Maintainer-level contribution
@@ -355,6 +338,6 @@ We don't use point systems, badges, or contributor leaderboards. We do recognize
 - For technical questions, open a GitHub Discussion.
 - For governance questions, email discuss@aaep-protocol.org or open a Discussion.
 - For commercial inquiries (commercial support, custom development, partnership), email Abdulrafiu@izusoft.tech.
-- For Code of Conduct concerns, see [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
+- For Code of Conduct concerns, see [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) and [`COMMUNITY_NORMS.md`](./COMMUNITY_NORMS.md).
 
 Thank you for considering contributing to AAEP. The protocol exists to make agents accessible to everyone; that work depends on you.

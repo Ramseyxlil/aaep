@@ -16,7 +16,7 @@ If you're building Claude-powered agents using the Anthropic SDK and want AAEP s
 - Streaming output with sentence-boundary coalescing
 - All 12 core AAEP event types in realistic Anthropic-API-driven usage
 
-This example **reuses the `AAEPEmitter` from python-minimal** — same machinery, different integration. The Anthropic-specific code is just the adapter between Anthropic's API and the emitter.
+This example **reuses the `AAEPEmitter` from python-minimal**: same machinery, different integration. The Anthropic-specific code is just the adapter between Anthropic's API and the emitter.
 
 ---
 
@@ -24,7 +24,7 @@ This example **reuses the `AAEPEmitter` from python-minimal** — same machinery
 
 **Pick this pattern when:**
 - You use the Anthropic Python SDK directly
-- You want to leverage Anthropic's native tool use, prompt caching, or extended thinking
+- You want to use Anthropic's native tool use, prompt caching, or extended thinking
 - You don't need (or don't want) a framework abstraction
 
 **Pick `python-langchain` when:** you already use LangChain (regardless of LLM provider).
@@ -40,8 +40,7 @@ cd examples/producers/python-anthropic-sdk
 pip install -e .
 ```
 
-You'll need an Anthropic API key in your environment:
-
+You'll need an Anthropic API key in your environment
 ```bash
 export ANTHROPIC_API_KEY="sk-ant-..."
 ```
@@ -138,12 +137,12 @@ python-anthropic-sdk/
 ### 1. The adapter directly consumes Anthropic's streaming events
 
 Anthropic's `client.messages.stream()` returns a structured event stream:
-- `message_start` — model begins responding
-- `content_block_start` — new content block (text, tool_use, etc.)
-- `content_block_delta` — incremental update (text_delta, input_json_delta)
-- `content_block_stop` — content block done
-- `message_delta` — usage stats, stop_reason
-- `message_stop` — full message done
+- `message_start`: model begins responding
+- `content_block_start`: new content block (text, tool_use, etc.)
+- `content_block_delta`: incremental update (text_delta, input_json_delta)
+- `content_block_stop`: content block done
+- `message_delta`: usage stats, stop_reason
+- `message_stop`: full message done
 
 The adapter translates each into the appropriate AAEP event. Text deltas feed the StreamCoalescer; tool_use blocks become `tool.invoked`/`tool.completed` pairs; stop_reason informs the terminal event.
 
@@ -155,7 +154,7 @@ When Claude emits a `tool_use` content block, the adapter:
 3. Only executes the tool handler on `decision: "accept"`
 4. Emits `agent.tool.completed` with the result
 
-This means an unsafe action (e.g., `send_email`) cannot execute without explicit user consent — regardless of what the model "wants" to do.
+This means an unsafe action (e.g., `send_email`) cannot execute without explicit user consent: regardless of what the model "wants" to do.
 
 ### 3. Model version included in producer
 
@@ -169,7 +168,48 @@ The adapter imports `AAEPEmitter`, `StreamCoalescer`, and `make_id` from the pyt
 
 ## See also
 
-- [`../python-minimal/`](../python-minimal/) — manual loop pattern with the same emitter
-- [`../python-langchain/`](../python-langchain/) — callback pattern with LangChain
-- [Implementer's Guide §3.4](../../../guides/IMPLEMENTERS_GUIDE.md) — Anthropic SDK specifics
-- [Anthropic SDK documentation](https://docs.anthropic.com/claude/reference/messages-streaming) — upstream reference
+- [`../python-minimal/`](../python-minimal/): manual loop pattern with the same emitter
+- [`../python-langchain/`](../python-langchain/): callback pattern with LangChain
+- [Implementer's Guide §3.4](../../../guides/IMPLEMENTERS_GUIDE.md): Anthropic SDK specifics
+- [Anthropic SDK documentation](https://docs.anthropic.com/claude/reference/messages-streaming): upstream reference
+
+---
+
+## Install
+
+```bash
+pip install aaep-anthropic-sdk-producer
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/producers/python-anthropic-sdk
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: constructing the adapter with no `ANTHROPIC_API_KEY` yields `mock_mode=True`, so the example runs with no API key and no network.
+
+## Running the tests
+
+```bash
+# from examples/producers/python-anthropic-sdk/
+pytest
+```
+
+21 tests.
+
+## Specification
+
+This implements
+- [Chapter 4](../../../spec/04-core-event-types.md): the events the adapter emits
+- [Chapter 6](../../../spec/06-confirmation-protocol.md): the confirmation gate on tool calls
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

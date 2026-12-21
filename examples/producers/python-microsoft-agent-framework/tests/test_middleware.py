@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 Tests for MAFAAEPMiddleware.
 
@@ -12,6 +14,9 @@ Run with:  pytest tests/
 """
 
 from __future__ import annotations
+
+import asyncio
+import logging
 
 import pytest
 
@@ -124,9 +129,14 @@ class TestToolCalls:
 
     @pytest.mark.asyncio
     async def test_tool_call_emits_invoked_completed_pair(
-        self, middleware, collected_events,
+        self, collected_events,
     ):
-        # Set up an active session first
+        # search_records is classified low risk here: this test is about
+        # invoked/completed pairing, not about risk policy.
+        middleware = MAFAAEPMiddleware(
+            send_event=collected_events.append,
+            low_risk_tools={"search_records"},
+        )
         agent_ctx = AgentContext(user_message="Test")
 
         async def _run_inner(c):
@@ -156,7 +166,7 @@ class TestToolCalls:
     async def test_high_risk_tool_emits_confirmation(
         self, middleware, collected_events,
     ):
-        """send_email is in HIGH_RISK_TOOLS — middleware must emit confirmation."""
+        """send_email is in HIGH_RISK_TOOLS, so the middleware must gate it."""
         agent_ctx = AgentContext(user_message="Send email")
 
         async def _run_inner(c):
@@ -332,3 +342,172 @@ class TestConformanceSmoke:
                 assert field in event, (
                     f"Event missing {field!r}: {event.get('type')}"
                 )
+
+
+# === Fail-closed behaviour through the real middleware ===
+
+class TestUnclassifiedToolsFailClosed:
+    """
+    An unclassified tool call must pass through the confirmation protocol
+    before on_tool_call lets the inner executor run.
+
+    These drive on_tool_call, the real middleware hook. The bug being guarded
+    against was that a tool in neither high_risk_tools nor irreversible_tools,
+    and matching nothing in the name heuristic, ran with risk_level "low" and
+    irreversible False, so the gate at on_tool_call never fired.
+    """
+
+    @staticmethod
+    async def _call_tool(middleware, tool_name, *, decision, executed):
+        """
+        Run one tool call, answering any confirmation with `decision`.
+
+        A declined call makes the middleware raise PermissionError, which is
+        the point: the tool is blocked rather than quietly skipped. The
+        exception is swallowed here so the caller can assert on the events.
+        """
+        agent_ctx = AgentContext(user_message="Test")
+
+        async def _run_inner(_c):
+            tool_ctx = ToolCallContext(
+                tool_name=tool_name, tool_arguments={"amount": 5000}
+            )
+            tool_ctx.agent_context = agent_ctx
+
+            async def _execute(_tc):
+                executed.append(tool_name)
+                return "done"
+
+            async def _auto_respond():
+                for _ in range(400):
+                    for token in list(middleware.emitter._reply_decisions.keys()):
+                        middleware.emitter.submit_reply(token, decision)
+                    await asyncio.sleep(0.01)
+
+            responder = asyncio.create_task(_auto_respond())
+            try:
+                return await middleware.on_tool_call(tool_ctx, _execute)
+            except PermissionError:
+                return "declined"
+            finally:
+                responder.cancel()
+
+        try:
+            await middleware.on_agent_start(agent_ctx, _run_inner)
+        except PermissionError:
+            pass
+
+    @pytest.mark.asyncio
+    async def test_unclassified_tool_requires_confirmation(self, collected_events):
+        middleware = MAFAAEPMiddleware(send_event=collected_events.append)
+        executed = []
+
+        await self._call_tool(
+            middleware, "wire_settlement_payment", decision="reject", executed=executed
+        )
+
+        conf = _events_of_type(collected_events, "aaep:agent.awaiting.confirmation")
+        assert len(conf) == 1, "unclassified tool did not request confirmation"
+        assert conf[0]["risk_level"] == "high"
+        assert conf[0]["irreversible"] is True
+        assert conf[0]["default_decision"] == "reject"
+        assert conf[0]["urgency"] == "critical"
+        assert executed == [], "tool executed despite the user declining"
+
+    @pytest.mark.asyncio
+    async def test_declining_an_unclassified_tool_raises(self, collected_events):
+        """The middleware blocks the call by raising, not by returning None."""
+        middleware = MAFAAEPMiddleware(send_event=collected_events.append)
+        executed = []
+        agent_ctx = AgentContext(user_message="Test")
+
+        tool_ctx = ToolCallContext(
+            tool_name="wire_settlement_payment", tool_arguments={"amount": 1}
+        )
+        tool_ctx.agent_context = agent_ctx
+
+        async def _execute(_tc):
+            executed.append("ran")
+            return "done"
+
+        async def _auto_reject():
+            for _ in range(400):
+                for token in list(middleware.emitter._reply_decisions.keys()):
+                    middleware.emitter.submit_reply(token, "reject")
+                await asyncio.sleep(0.01)
+
+        async def _run_inner(_c):
+            responder = asyncio.create_task(_auto_reject())
+            try:
+                with pytest.raises(PermissionError):
+                    await middleware.on_tool_call(tool_ctx, _execute)
+            finally:
+                responder.cancel()
+            return "done"
+
+        await middleware.on_agent_start(agent_ctx, _run_inner)
+        assert executed == []
+
+    @pytest.mark.asyncio
+    async def test_unclassified_tool_invoked_event_is_not_low_risk(
+        self, collected_events,
+    ):
+        middleware = MAFAAEPMiddleware(send_event=collected_events.append)
+        executed = []
+
+        await self._call_tool(
+            middleware, "wire_settlement_payment", decision="reject", executed=executed
+        )
+
+        invoked = _events_of_type(collected_events, "aaep:agent.tool.invoked")
+        assert len(invoked) == 1
+        assert invoked[0]["risk_level"] == "high"
+        assert invoked[0]["irreversible"] is True
+
+    @pytest.mark.asyncio
+    async def test_unclassified_tool_runs_once_confirmed(self, collected_events):
+        """Failing closed must still let an authorized call proceed."""
+        middleware = MAFAAEPMiddleware(send_event=collected_events.append)
+        executed = []
+
+        await self._call_tool(
+            middleware, "wire_settlement_payment", decision="accept", executed=executed
+        )
+
+        assert executed == ["wire_settlement_payment"]
+
+    @pytest.mark.asyncio
+    async def test_opt_out_restores_permissive_default(self, collected_events, caplog):
+        middleware = MAFAAEPMiddleware(
+            send_event=collected_events.append, allow_unclassified=True
+        )
+        executed = []
+
+        with caplog.at_level(logging.WARNING):
+            await self._call_tool(
+                middleware,
+                "wire_settlement_payment",
+                decision="reject",
+                executed=executed,
+            )
+
+        assert _events_of_type(collected_events, "aaep:agent.awaiting.confirmation") == []
+        assert executed == ["wire_settlement_payment"]
+        assert any("allow_unclassified" in r.message for r in caplog.records)
+
+    @pytest.mark.asyncio
+    async def test_classified_low_risk_tool_runs_unguarded(self, collected_events):
+        middleware = MAFAAEPMiddleware(
+            send_event=collected_events.append, low_risk_tools={"search_records"}
+        )
+        executed = []
+
+        await self._call_tool(
+            middleware, "search_records", decision="reject", executed=executed
+        )
+
+        assert _events_of_type(collected_events, "aaep:agent.awaiting.confirmation") == []
+        assert executed == ["search_records"]
+        invoked = _events_of_type(collected_events, "aaep:agent.tool.invoked")
+        assert invoked[0]["risk_level"] == "low"
+        assert invoked[0]["irreversible"] is False

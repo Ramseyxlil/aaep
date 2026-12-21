@@ -19,7 +19,7 @@
 
 ## Abstract
 
-This ACP formally registers the `aaep-ext-african-languages` extension as a canonical AAEP extension shipped with v1.0.0. The extension provides first-class translation support for Yoruba, Hausa, and Igbo — three of West Africa's most widely-spoken languages, together used by approximately 150 million people. It demonstrates the **content extension pattern** as the canonical model for non-English language extensions.
+This ACP formally registers the `aaep-ext-african-languages` extension as a canonical AAEP extension shipped with v1.0.0. The extension provides first-class translation support for Yoruba, Hausa, and Igbo: three of West Africa's most widely-spoken languages, together used by approximately 150 million people. It demonstrates the **content extension pattern** as the canonical model for non-English language extensions.
 
 ---
 
@@ -27,8 +27,7 @@ This ACP formally registers the `aaep-ext-african-languages` extension as a cano
 
 AAEP's stated purpose is to make AI agents accessible to everyone, not just English speakers. The canonical specification is in English by W3C convention, but launching with only English summary fields would fail the protocol's stated purpose for the majority of the world's potential AT users.
 
-Three specific gaps motivated this extension:
-
+Three specific gaps motivated this extension
 1. **No accessibility specification has shipped with Yoruba/Hausa/Igbo as first-class.** All major accessibility specs launched English-only and added other languages later, often years later. This extension reverses that pattern.
 
 2. **Tonal language handling is poorly served by generic i18n.** Yoruba and Igbo tone marks encode meaning; stripping them in TTS pipelines changes what the text says. A canonical extension can specify normative tone-mark preservation rules.
@@ -43,8 +42,7 @@ Three specific gaps motivated this extension:
 
 The extension manifest is defined in [`examples/extensions/multilingual-african-languages/extension.json`](../../examples/extensions/multilingual-african-languages/extension.json).
 
-Key fields:
-
+Key fields
 | Field | Value |
 |---|---|
 | `extension_id` | `aaep-ext-african-languages` |
@@ -56,8 +54,7 @@ Key fields:
 
 ### Schema additions
 
-No envelope changes. No new event types. Only optional capability fields:
-
+No envelope changes. No new event types. Only optional capability fields
 ```json
 {
   "ext_african_languages.preferred_dialect": "string",
@@ -67,8 +64,7 @@ No envelope changes. No new event types. Only optional capability fields:
 
 ### Translation file format
 
-Each language has a JSON file in `translations/` mapping AAEP event types to summary translations with format-string interpolation:
-
+Each language has a JSON file in `translations/` mapping AAEP event types to summary translations with format-string interpolation
 ```json
 {
   "language": "yo",
@@ -85,8 +81,7 @@ Each language has a JSON file in `translations/` mapping AAEP event types to sum
 
 ### Helper functions (Python reference implementation)
 
-Reference implementation provides 5 helpers:
-
+Reference implementation provides 5 helpers
 ```python
 from aaep_ext_african_languages import (
     translate_summary,       # Look up translation
@@ -113,8 +108,7 @@ This extension introduces no breaking changes. Implementations that don't recogn
 
 ## Accessibility implications
 
-This extension benefits Yoruba, Hausa, and Igbo speakers using AT — a population currently underserved by accessibility tooling. Specific benefits:
-
+This extension benefits Yoruba, Hausa, and Igbo speakers using AT: a population currently underserved by accessibility tooling. Specific benefits
 - **Screen reader users in Nigeria, Benin, Niger, Ghana, and the African diaspora** receive agent announcements in their native language rather than English-only
 - **Tonal language users** receive properly accented text that TTS engines with appropriate voices can pronounce correctly
 - **AT users learning English as a second language** can hear agent context in their first language
@@ -137,26 +131,24 @@ The AT community has been consulted via informal channels with native-speaker re
 
 ## Rationale
 
-The choice of Yoruba, Hausa, and Igbo (rather than, say, Spanish, French, Chinese) reflects three considerations:
-
+The choice of Yoruba, Hausa, and Igbo (rather than, say, Spanish, French, Chinese) reflects three considerations
 1. **The protocol architect's authorship context.** Yoruba is the architect's native language and language he can reliably review translations for. Authorship credibility matters for canonical extensions.
 
 2. **Underserved demographics.** Spanish, French, German, Japanese, and Mandarin already have extensive accessibility tooling. Yoruba, Hausa, and Igbo do not. Shipping canonical support for these three signals AAEP fills the gap that other specs leave open.
 
 3. **Linguistic diversity.** The three languages cover tonal (Yoruba, Igbo) and non-tonal (Hausa), Latin script (all three) and historical Arabic script (Hausa Ajami). This forces the extension design to handle the variety of patterns future language extensions will need.
 
-The decision to include normative rules about tone-mark preservation (not just translation content) was made because tone marks aren't decorative — they encode meaning. Allowing subscribers to strip them silently would create accessibility regression compared to producers emitting unmarked text.
+The decision to include normative rules about tone-mark preservation (not just translation content) was made because tone marks aren't decorative: they encode meaning. Allowing subscribers to strip them silently would create accessibility regression compared to producers emitting unmarked text.
 
 ---
 
 ## Reference implementation
 
-The reference implementation ships with v1.0.0 at [`examples/extensions/multilingual-african-languages/`](../../examples/extensions/multilingual-african-languages/). It includes:
-
-- `extension.json` — manifest
-- `translations/yo.json`, `ha.json`, `ig.json` — full translations for all 12 core AAEP events
-- `aaep_ext_african_languages/` — Python package with helper functions
-- `pyproject.toml` — pip-installable as `aaep-ext-african-languages`
+The reference implementation ships with v1.0.0 at [`examples/extensions/multilingual-african-languages/`](../../examples/extensions/multilingual-african-languages/). It includes
+- `extension.json`: manifest
+- `translations/yo.json`, `ha.json`, `ig.json`: full translations for all 12 core AAEP events
+- `aaep_ext_african_languages/`: Python package with helper functions
+- `pyproject.toml`: pip-installable as `aaep-ext-african-languages`
 
 ---
 
@@ -170,7 +162,7 @@ Translation files are loaded from the package's bundled data or filesystem. Mali
 
 ## Privacy considerations
 
-This extension has no direct privacy implications. Translated summaries follow the same privacy rules as English summaries — producers control what they emit.
+This extension has no direct privacy implications. Translated summaries follow the same privacy rules as English summaries: producers control what they emit.
 
 In healthcare contexts (combining this extension with the medical-hipaa extension), translated PHI summaries are still PHI and require the same redaction.
 
@@ -184,10 +176,10 @@ In healthcare contexts (combining this extension with the medical-hipaa extensio
 
 ## References
 
-- [Specification Chapter 7](../../spec/07-extensions.md) — Extension mechanism
-- [Specification Chapter 9](../../spec/09-internationalization.md) — Internationalization
+- [Specification Chapter 7](../../spec/07-extensions.md): Extension mechanism
+- [Specification Chapter 11](../../spec/11-internationalization.md): internationalization
 - [Reference implementation README](../../examples/extensions/multilingual-african-languages/README.md)
-- [BCP 47](https://www.rfc-editor.org/bcp/bcp47) — Language tag conventions
+- [BCP 47](https://www.rfc-editor.org/bcp/bcp47): Language tag conventions
 
 ---
 

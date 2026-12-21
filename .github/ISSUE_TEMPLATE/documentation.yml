@@ -1,0 +1,116 @@
+name: 📚 Documentation
+description: Something in the guides, README files, or the website is wrong, missing, or unclear
+title: "[Docs]: "
+labels:
+  - documentation
+  - triage
+assignees: []
+
+body:
+  - type: checkboxes
+    id: not-a-security-report
+    attributes:
+      label: Before you start
+      options:
+        - label: >-
+            This is not a security vulnerability. Security issues go to
+            https://github.com/Ramseyxlil/aaep/security/advisories/new
+          required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        Documentation problems are real problems. An instruction that does not
+        work costs an implementer more time than a missing feature does,
+        because they spend it assuming the mistake is theirs.
+
+        Use this form for the guides, the README files, the website, and the
+        non-normative parts of the repository.
+
+        For ambiguity in the **normative specification text**, use the
+        specification clarification form instead: that gets tracked
+        differently because implementers rely on the exact wording.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - "Quickstart (guides/QUICKSTART.md)"
+        - "Implementer's Guide (guides/IMPLEMENTERS_GUIDE.md)"
+        - "Subscribers' Guide (guides/SUBSCRIBERS_GUIDE.md)"
+        - "Extensions Guide (guides/EXTENSIONS_GUIDE.md)"
+        - "FAQ (guides/FAQ.md)"
+        - "Integration patterns (guides/patterns/)"
+        - Root README
+        - A package or example README
+        - "Conformance suite documentation (conformance/)"
+        - "Governance documents (governance/)"
+        - "The website (aaep-protocol.org)"
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: problem-kind
+    attributes:
+      label: What kind of problem?
+      options:
+        - An instruction or code sample does not work
+        - Something is factually wrong or out of date
+        - Something is missing
+        - Something is confusing or ambiguous
+        - A broken link
+        - An accessibility problem with the documentation itself
+        - A typo or formatting problem
+    validations:
+      required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: File or URL
+      description: |
+        The file path, or the page address. A line number or heading helps.
+      placeholder: "e.g. guides/QUICKSTART.md, the 'Emit your first event' section"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong?
+      description: |
+        Quote the text you are reporting. If a code sample does not run, paste
+        what you ran and the error you got.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: |
+        What you were trying to do, and what you expected the documentation to
+        tell you. This is often the most useful field: it says what the
+        documentation should have answered.
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggested-wording
+    attributes:
+      label: Suggested wording
+      description: |
+        Optional, and genuinely welcome. A pull request fixing the wording is
+        welcome too, and does not need an issue first.
+
+  - type: checkboxes
+    id: acknowledgements
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: >-
+            I have checked that this is not already reported in the open
+            issues.
+          required: true

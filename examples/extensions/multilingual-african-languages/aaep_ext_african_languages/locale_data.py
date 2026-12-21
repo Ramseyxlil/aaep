@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-locale_data.py — Locale-aware data and helpers.
+locale_data.py: Locale-aware data and helpers.
 
 Provides per-language metadata that producers and subscribers need beyond
 raw translations: speech-rate hints, script identification, pluralization
@@ -105,7 +107,7 @@ def preserve_tone_marks(text: str, *, normalize_to: str = "NFC") -> str:
     characters where available, combining diacritics where not. NFD produces
     fully decomposed form, which some TTS engines prefer.
 
-    This function does NOT strip diacritics — it just normalizes their form.
+    This function does NOT strip diacritics: it just normalizes their form.
     Subscribers MUST NOT strip diacritics from Yoruba or Igbo text.
     """
     if normalize_to not in {"NFC", "NFD", "NFKC", "NFKD"}:

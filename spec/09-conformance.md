@@ -1,4 +1,4 @@
-# Chapter 9 — Conformance
+# Chapter 9: Conformance
 
 *Status: Normative*
 
@@ -10,8 +10,7 @@ Conformance in AAEP is graded rather than binary. A small Level 1 implementation
 
 ## 9.1 Conformance principles
 
-Conformance in AAEP rests on four principles:
-
+Conformance in AAEP rests on four principles
 1. **Conformance is verifiable.** Every conformance claim corresponds to a defined set of tests in the open-source conformance suite at [`conformance/`](../conformance/). An implementation that cannot pass the tests cannot claim conformance.
 
 2. **Conformance is graded.** Three levels exist (Level 1, Level 2, Level 3). Each higher level adds requirements to the prior level. An implementation conforming at Level N automatically conforms at all levels less than N.
@@ -30,12 +29,11 @@ Conformance in AAEP rests on four principles:
 
 The three levels correspond to three increasingly capable implementations. Level 1 makes agents audible. Level 2 makes them interactive. Level 3 makes them adaptable.
 
-## 9.3 Level 1 — Notification
+## 9.3 Level 1: Notification
 
 ### 9.3.1 Producer requirements
 
-A producer claiming Level 1 conformance MUST:
-
+A producer claiming Level 1 conformance MUST
 1. Emit `agent.session.started` at the start of every session it serves.
 2. Emit exactly one terminal lifecycle event (`agent.session.completed`, `agent.session.errored`, or `agent.session.cancelled`) at the end of every session.
 3. Emit `agent.state.changed` for substantive internal state transitions (at minimum: transitions to and from `"thinking"`, `"calling_tool"`, and `"writing_output"`).
@@ -46,16 +44,14 @@ A producer claiming Level 1 conformance MUST:
 8. Produce events that conform to the JSON Schemas in [`schemas/core/`](../schemas/core/).
 9. Include `summary_normal` on every event likely to be announced to users.
 
-A producer claiming Level 1 conformance MAY (and is encouraged to):
-
+A producer claiming Level 1 conformance MAY (and is encouraged to)
 - Include `summary_terse` and `summary_detailed` for verbosity flexibility.
 - Include `urgency`, `verbosity`, and `localization_hints` on relevant events.
 - Emit `agent.progress.updated` for long-running operations.
 
 ### 9.3.2 Subscriber requirements
 
-A subscriber claiming Level 1 conformance MUST:
-
+A subscriber claiming Level 1 conformance MUST
 1. Receive AAEP events over a conforming transport (per [Chapter 8](08-transports.md)).
 2. Validate envelope structure of incoming events.
 3. Announce or render `agent.session.started`, terminal lifecycle events, and `agent.tool.invoked` events to the user using the verbosity preference the user has configured.
@@ -64,16 +60,14 @@ A subscriber claiming Level 1 conformance MUST:
 6. Gracefully handle events containing `extensions` sub-objects the subscriber does not recognize.
 7. Honor `urgency: "critical"` events with appropriate prominence; never suppress them.
 
-A subscriber claiming Level 1 conformance MAY (and is encouraged to):
-
+A subscriber claiming Level 1 conformance MAY (and is encouraged to)
 - Announce `agent.state.changed` and `agent.progress.updated` events.
 - Provide user controls for verbosity, suppression of background events, and other preferences.
 - Render events to multiple output modalities (speech, braille, haptic).
 
 ### 9.3.3 What Level 1 does NOT require
 
-Explicitly NOT required at Level 1:
-
+Explicitly NOT required at Level 1
 - The subscription handshake. A Level 1 producer MAY emit events without ever receiving a `subscription.request`; a Level 1 subscriber MAY receive events without ever sending one. (Default behavior applies in both directions.)
 - Reply messages. Level 1 does not include the confirmation protocol.
 - Backpressure negotiation.
@@ -82,8 +76,7 @@ Explicitly NOT required at Level 1:
 
 ### 9.3.4 Conformance test summary for Level 1
 
-The Level 1 test suite (in [`conformance/src/aaep_conformance/levels/level_1.py`](../conformance/src/aaep_conformance/levels/level_1.py)) verifies:
-
+The Level 1 test suite (in [`conformance/aaep_conformance/level_1.py`](../conformance/aaep_conformance/level_1.py)) verifies
 - Envelope conformance on all received events.
 - Schema conformance for each event type.
 - Correct sequencing of session events (lifecycle bracketing, tool invocation/completion pairing).
@@ -91,12 +84,11 @@ The Level 1 test suite (in [`conformance/src/aaep_conformance/levels/level_1.py`
 - Graceful handling of unknown event types in subscriber.
 - Graceful handling of unknown extensions in subscriber.
 
-## 9.4 Level 2 — Interactive
+## 9.4 Level 2: Interactive
 
 ### 9.4.1 Producer requirements
 
-A producer claiming Level 2 conformance MUST:
-
+A producer claiming Level 2 conformance MUST
 1. Satisfy all Level 1 producer requirements.
 2. Emit `agent.awaiting.confirmation` before any irreversible action.
 3. Apply the blocking contract (Chapter 6 §6.1): do not perform the confirmed action until a valid reply arrives or timeout expires, and apply `default_decision` on timeout.
@@ -110,8 +102,7 @@ A producer claiming Level 2 conformance MUST:
 
 ### 9.4.2 Subscriber requirements
 
-A subscriber claiming Level 2 conformance MUST:
-
+A subscriber claiming Level 2 conformance MUST
 1. Satisfy all Level 1 subscriber requirements.
 2. Declare `supports_confirmation_reply: true` in any capability declarations it sends.
 3. Send `confirmation.reply` messages in response to `agent.awaiting.confirmation` events, when the user provides a decision.
@@ -128,8 +119,7 @@ Level 2 adds the interactive contract: confirmations, clarifications, and handof
 
 ### 9.4.4 Conformance test summary for Level 2
 
-The Level 2 test suite (in [`conformance/src/aaep_conformance/levels/level_2.py`](../conformance/src/aaep_conformance/levels/level_2.py)) verifies, in addition to Level 1 requirements:
-
+The Level 2 test suite (in [`conformance/aaep_conformance/level_2.py`](../conformance/aaep_conformance/level_2.py)) verifies, in addition to Level 1 requirements
 - Producer correctly emits `agent.awaiting.confirmation` before irreversible actions.
 - Producer honors `timeout_seconds` and applies the correct `default_decision`.
 - Producer rejects forged or replayed reply tokens.
@@ -139,12 +129,11 @@ The Level 2 test suite (in [`conformance/src/aaep_conformance/levels/level_2.py`
 - Subscriber correctly echoes `reply_token` values.
 - Both parties handle cancellation of pending confirmations.
 
-## 9.5 Level 3 — Negotiated
+## 9.5 Level 3: Negotiated
 
 ### 9.5.1 Producer requirements
 
-A producer claiming Level 3 conformance MUST:
-
+A producer claiming Level 3 conformance MUST
 1. Satisfy all Level 2 producer requirements.
 2. Accept `subscription.request` messages over its transport(s).
 3. Respond with `subscription.accepted` or `subscription.rejected`, never silently.
@@ -162,8 +151,7 @@ A producer claiming Level 3 conformance MUST:
 
 ### 9.5.2 Subscriber requirements
 
-A subscriber claiming Level 3 conformance MUST:
-
+A subscriber claiming Level 3 conformance MUST
 1. Satisfy all Level 2 subscriber requirements.
 2. Initiate every subscription with a `subscription.request` message that includes a `capabilities` object.
 3. Honor the producer's `honored_capabilities` (i.e., if the producer accepted a lower rate than requested, the subscriber must accept the lower rate).
@@ -182,8 +170,7 @@ Level 3 also enables higher assurance via signed manifests, which is essential f
 
 ### 9.5.4 Conformance test summary for Level 3
 
-The Level 3 test suite (in [`conformance/src/aaep_conformance/levels/level_3.py`](../conformance/src/aaep_conformance/levels/level_3.py)) verifies, in addition to Level 2 requirements:
-
+The Level 3 test suite (in [`conformance/aaep_conformance/level_3.py`](../conformance/aaep_conformance/level_3.py)) verifies, in addition to Level 2 requirements
 - Subscription handshake conformance (request, accepted, rejected formats).
 - `honored_capabilities` are subset of requested capabilities.
 - Backpressure correctness (events do not exceed negotiated rate).
@@ -197,8 +184,7 @@ The Level 3 test suite (in [`conformance/src/aaep_conformance/levels/level_3.py`
 
 Beyond the three core conformance levels, an implementation MAY also claim conformance to a published profile (Chapter 7 §7.10).
 
-To claim profile conformance, the implementation MUST:
-
+To claim profile conformance, the implementation MUST
 1. Pass all core conformance tests at the profile's required level.
 2. Pass all profile-specific conformance fixtures published by the profile.
 3. State the profile URI and version in its conformance claim.
@@ -207,8 +193,7 @@ Profile conformance is additive: an implementation conforming to a profile is au
 
 ## 9.7 Conformance verification procedure
 
-To verify conformance, an implementer MUST:
-
+To verify conformance, an implementer MUST
 1. **Install the conformance test suite.** Clone or install from [`conformance/`](../conformance/). The Python package is `aaep-conformance`.
 
 2. **Run the appropriate test suite against the implementation.**
@@ -239,25 +224,21 @@ The test suite is open source; results are reproducible by any party. An impleme
 
 ## 9.8 Conformance claims
 
-Implementations claiming AAEP conformance SHOULD use the following format in public materials:
-
+Implementations claiming AAEP conformance SHOULD use the following format in public materials
 > "Implementation \[name\] is AAEP \[level\] conformant, verified by AAEP Conformance Suite version \[suite-version\] on \[date\]."
 
-Examples:
-
-- "Windows Narrator 11.4 is AAEP Level 2 conformant, verified by AAEP Conformance Suite version 0.1.0 on 2026-08-15."
+Examples
+- "Windows Narrator 11.4 is AAEP Level 2 conformant, verified by AAEP Conformance Suite version 1.0.0 on 2026-08-15."
 - "Acme Customer Service Agent v2.3 is AAEP Level 3 conformant with the Medical AAEP Profile v1, verified by AAEP Conformance Suite version 1.0.0 on 2026-12-01."
 
-Implementations SHOULD NOT claim:
-
-- "AAEP compliant" (without level) — too vague; reviewers cannot evaluate.
-- "AAEP certified" — the AAEP project does not certify; it verifies. Verification can be self-administered.
-- A higher level than the implementation passes — straightforward misrepresentation.
+Implementations SHOULD NOT claim
+- "AAEP compliant" (without level): too vague; reviewers cannot evaluate.
+- "AAEP certified": the AAEP project does not certify; it verifies. Verification can be self-administered.
+- A higher level than the implementation passes: straightforward misrepresentation.
 
 ## 9.9 Self-certification vs third-party verification
 
-AAEP supports both self-certification and third-party verification:
-
+AAEP supports both self-certification and third-party verification
 - **Self-certification:** The implementer runs the conformance suite, addresses failures, and publishes the resulting report. This is the primary mode and is sufficient for honest claims.
 
 - **Third-party verification:** An independent entity (auditor, certification body, customer requiring verification) runs the conformance suite against the implementation. This is required by some regulators and procurement processes; the AAEP project itself does not act as a third-party verifier.
@@ -266,8 +247,7 @@ Both modes use the same test suite. The integrity of conformance claims rests on
 
 ## 9.10 Conformance disputes
 
-If a party disputes another's conformance claim, the resolution process is:
-
+If a party disputes another's conformance claim, the resolution process is
 1. **Reproduce the failure.** The disputing party SHOULD reproduce the conformance failure using the published suite version.
 
 2. **Open an issue.** The disputing party files an issue on the AAEP repository with the reproduction evidence.
@@ -282,8 +262,7 @@ If a party disputes another's conformance claim, the resolution process is:
 
 When the AAEP specification publishes a new version, implementations claiming conformance to the prior version remain valid claims; the conformance level is anchored to the test suite version listed in the claim. To claim conformance to a new specification version, the implementation re-runs the corresponding test suite and updates its claim.
 
-Implementations SHOULD note in their claim which spec versions they conform to. For example:
-
+Implementations SHOULD note in their claim which spec versions they conform to. For example
 > "Acme Agent v2.3 is AAEP Level 2 conformant against AAEP v1.0.0 and v1.1.0."
 
 This format communicates that the implementation passes both the v1.0.0 and v1.1.0 test suites at Level 2.

@@ -1,4 +1,4 @@
-# Chapter 8 — Transports
+# Chapter 8: Transports
 
 *Status: Normative for §8.1 through §8.4. Informative for §8.5 through §8.10.*
 
@@ -12,8 +12,7 @@ After the normative section, this chapter provides an informative survey of reco
 
 AAEP's wire format is JSON. AAEP's exchange model (events flowing from producer to subscriber, reply messages flowing from subscriber to producer) is independent of how those JSON messages are physically transmitted. A producer running in a Python process emitting JSON to stdout, a producer running in a cloud server pushing JSON over Server-Sent Events, and a producer running in a desktop application writing JSON to a Windows named pipe are all equally conforming as long as the messages they emit and accept conform to this specification and the transport they use satisfies the requirements in §8.2.
 
-This abstraction has three important consequences:
-
+This abstraction has three important consequences
 1. **Implementers choose the transport that fits their deployment.** A web application uses SSE or WebSocket. A native desktop application uses local IPC. A command-line tool spawned by a subscriber uses stdio. A high-throughput multi-tenant service uses gRPC. None of these choices change anything about the messages.
 
 2. **Producers and subscribers can switch transports.** A subscriber that fails to connect over WebSocket may retry over SSE without renegotiating its capabilities at the AAEP level. Transport selection is below AAEP.
@@ -34,8 +33,7 @@ This is typically satisfied automatically by any transport with adequate framing
 
 The transport MUST preserve the boundaries between AAEP messages. The receiver MUST be able to identify where one JSON message ends and the next begins, without parsing the JSON content itself.
 
-Approved framing strategies include:
-
+Approved framing strategies include
 - **HTTP request/response** with `Content-Type: application/json` (one message per request).
 - **Server-Sent Events `data:` lines** with `\n\n` termination (one message per event).
 - **WebSocket text or binary frames** (one message per frame).
@@ -59,8 +57,7 @@ The transport MAY deliver messages more than once (duplicate delivery). Subscrib
 
 ### 8.2.5 Connection lifecycle signals
 
-The transport MUST provide signals to both parties when the connection terminates, whether gracefully (the other party closed) or abruptly (network failure, process crash). Both producers and subscribers MUST handle disconnection by:
-
+The transport MUST provide signals to both parties when the connection terminates, whether gracefully (the other party closed) or abruptly (network failure, process crash). Both producers and subscribers MUST handle disconnection by
 - Stopping further message transmission.
 - Releasing resources associated with the connection.
 - For producers: applying `default_decision` to any pending confirmations whose subscriber-of-record was on the disconnected connection (per [Chapter 6 §6.4](06-confirmation-protocol.md) and Chapter 5 §5.8.2).
@@ -73,8 +70,7 @@ Transports that are intrinsically bidirectional (WebSocket, gRPC bidirectional s
 
 ### 8.2.7 Authentication hooks
 
-The transport MUST provide a mechanism by which one party can authenticate the other. Acceptable mechanisms include:
-
+The transport MUST provide a mechanism by which one party can authenticate the other. Acceptable mechanisms include
 - TLS with mutual certificate authentication.
 - Authorization headers (Bearer tokens, mutual TLS plus signed JWS).
 - Local-IPC trust based on operating-system process identity (Unix socket peer credentials, Windows named-pipe security descriptors).
@@ -84,8 +80,7 @@ Transports lacking authentication mechanisms (plain HTTP, anonymous TCP, anonymo
 
 ### 8.2.8 Confidentiality for non-local transports
 
-Transports that traverse a network MUST encrypt traffic in transit. Acceptable mechanisms:
-
+Transports that traverse a network MUST encrypt traffic in transit. Acceptable mechanisms
 - TLS 1.2 or higher (TLS 1.3 RECOMMENDED) for HTTPS, WSS, and gRPC.
 - Application-layer encryption equivalent to TLS for transports not natively supporting TLS.
 
@@ -130,7 +125,7 @@ The following transports are RECOMMENDED bindings. Each has trade-offs that suit
 - Higher per-message overhead than WebSocket due to HTTP framing.
 - Some legacy proxies buffer SSE poorly.
 
-**Reference binding details:** [Appendix B §B.1](appendix/B-transport-bindings.md#b1-server-sent-events).
+**Reference binding details:** [Appendix B §B.1](appendix/B-transport-bindings.md#b1-server-sent-events-sse).
 
 ### 8.5.2 WebSocket
 
@@ -249,8 +244,7 @@ The following table summarizes recommended transport selection for common deploy
 
 ## 8.7 Reconnection semantics
 
-When a transport connection fails, the subscriber MAY reconnect. The semantics of reconnection depend on the transport:
-
+When a transport connection fails, the subscriber MAY reconnect. The semantics of reconnection depend on the transport
 - **SSE** supports `Last-Event-ID` headers, and the producer SHOULD honor them to resume from the last event the subscriber received.
 - **WebSocket** has no native resumption; the subscriber must reissue `subscription.request` after reconnect. The producer SHOULD recognize a `subscriber_id` that was recently connected and skip restating the manifest if capabilities are unchanged.
 - **Local IPC** typically has no resumption; reconnect requires a fresh handshake.
@@ -260,8 +254,7 @@ In all cases, if a subscriber reconnects while the producer is mid-session, the 
 
 ## 8.8 Backpressure at the transport layer
 
-Backpressure (Chapter 5 §5.6) is primarily a producer-level concern: the producer holds events and coalesces based on the subscriber's declared rate. However, transports also have their own buffering and flow control:
-
+Backpressure (Chapter 5 §5.6) is primarily a producer-level concern: the producer holds events and coalesces based on the subscriber's declared rate. However, transports also have their own buffering and flow control
 - **TCP-based transports** (HTTP, WebSocket, TCP socket) provide kernel-level flow control via TCP window updates.
 - **Local IPC** has finite OS-level buffers; writes block when buffers are full.
 - **HTTP/SSE** is one-way; backpressure is limited to closing the SSE connection.
@@ -270,15 +263,14 @@ Producers SHOULD treat transport-layer write blocking as a signal to slow event 
 
 ## 8.9 Diagnostics and observability
 
-All transports SHOULD support diagnostic mechanisms compatible with standard tooling:
-
+All transports SHOULD support diagnostic mechanisms compatible with standard tooling
 - **HTTP transports** integrate with browser DevTools, curl, and standard reverse proxies.
 - **WebSocket** is inspectable in browser DevTools and via `wscat`-style tools.
 - **Local IPC** is inspectable via OS-specific tools (`netstat`, `lsof`, `Get-Process`, `Process Monitor`).
 - **gRPC** integrates with grpcurl and gRPC Web tools.
 - **stdio JSON-RPC** is trivially inspectable via piping or log capture.
 
-The AAEP project's `aaep-capture` tool (in [`tools/aaep-capture/`](../tools/aaep-capture/)) provides cross-transport capture and replay for debugging.
+The AAEP project's `aaep-capture` tool (in [`tools/aaep-tools/`](../tools/aaep-tools/)) provides cross-transport capture and replay for debugging.
 
 ## 8.10 Where to go next
 

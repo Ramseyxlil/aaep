@@ -1,5 +1,7 @@
+// Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+// SPDX-License-Identifier: MIT
 /**
- * StreamCoalescer — TypeScript port of the Python StreamCoalescer.
+ * StreamCoalescer: TypeScript port of the Python StreamCoalescer.
  *
  * Buffers streaming tokens and emits agent.output.streaming events at
  * coalesce boundaries (default: sentence boundaries). The boundary
@@ -138,7 +140,7 @@ export class StreamCoalescer {
             chunk,
             position: this.position,
             complete,
-            coalesceHint: complete ? "completion" : this.coalesceAt,
+            coalesceHint: complete ? "completion": this.coalesceAt,
             ...(this.language && { language: this.language }),
         });
 

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 Level 3 (Negotiated) test suite.
 
@@ -110,7 +112,7 @@ async def test_capability_negotiation_rate_limit(ctx) -> list[TestResult]:
             description="Producer accepts subscription with strict rate limit",
             passed=False,
             severity=Severity.INFO,
-            message="Producer did not accept (may have rejected — acceptable behavior)",
+            message="Producer did not accept (may have rejected: acceptable behavior)",
             spec_reference="Chapter 5 §5.6.1",
         ))
         return results

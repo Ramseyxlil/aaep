@@ -72,7 +72,7 @@
       "summary_terse": "Béèrè ìfọwọ́sí",
       "summary_normal": "Ṣé kí n ṣe {action}?",
       "summary_detailed": "Mò ń béèrè ìfọwọ́sí rẹ kí n tó ṣe {action}. Wọ́ọ̀, kí ni ìpadàbọ̀ rẹ̀: {consequence}",
-      "notes": "'Ṣé kí n ṣe X?' = 'should I do X?' — conventional Yoruba way to ask permission."
+      "notes": "'Ṣé kí n ṣe X?' = 'should I do X?': conventional Yoruba way to ask permission."
     },
     "aaep:agent.awaiting.clarification": {
       "summary_terse": "Ìbéèrè",

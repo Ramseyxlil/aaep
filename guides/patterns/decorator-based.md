@@ -8,15 +8,13 @@ This is the most precise pattern for tool-level emission. Each tool declares its
 
 ## When decorators are the right choice
 
-Pick decorators when:
-
+Pick decorators when
 - You have a clear catalog of tool functions
 - You want per-tool risk classification declared at the tool definition
 - You need to interpose confirmation flow BEFORE a tool runs
 - You can change the tool function (or wrap it at registration time)
 
-Pick something else when:
-
+Pick something else when
 - Your tools are dynamically defined or discovered at runtime (use manual loop or event emitter)
 - You can't modify or wrap tool functions (use callbacks + a separate confirmation gate)
 - You're emitting at session level only, not tool level (use middleware)
@@ -25,8 +23,7 @@ Pick something else when:
 
 ## Anatomy of an AAEP tool decorator
 
-A complete `@aaep_tool` decorator does five things:
-
+A complete `@aaep_tool` decorator does five things
 1. Emits `agent.tool.invoked` with risk metadata
 2. If irreversible/high-risk, emits `agent.awaiting.confirmation` and **blocks** for the reply
 3. If the user rejects, emits `agent.tool.completed` with `status="error"` and raises a permission error
@@ -251,8 +248,7 @@ Useful when business policy mandates confirmation even for technically low-risk 
 
 ## Anthropic SDK integration
 
-The Anthropic SDK supports function calling via the `tools` parameter. Combine decorators with manual agent loop:
-
+The Anthropic SDK supports function calling via the `tools` parameter. Combine decorators with manual agent loop
 ```python
 from anthropic import AsyncAnthropic
 
@@ -315,8 +311,7 @@ async def run_agent(user_message: str):
 
 ## OpenAI function calling integration
 
-The same pattern works with OpenAI's function calling:
-
+The same pattern works with OpenAI's function calling
 ```python
 from openai import AsyncOpenAI
 
@@ -372,8 +367,7 @@ async def run_agent(user_message: str):
 
 ## Testing
 
-Use the conformance suite to verify decorator-wrapped tools emit correct events:
-
+Use the conformance suite to verify decorator-wrapped tools emit correct events
 ```bash
 aaep-conformance producer \
     --endpoint <your-endpoint> \
@@ -381,8 +375,7 @@ aaep-conformance producer \
     --level 2
 ```
 
-The suite invokes your decorated tools with synthetic inputs and verifies:
-
+The suite invokes your decorated tools with synthetic inputs and verifies
 - `agent.tool.invoked` arrives before any tool result
 - `agent.awaiting.confirmation` is emitted for irreversible/high-risk tools
 - The producer correctly blocks until reply
@@ -393,7 +386,7 @@ The suite invokes your decorated tools with synthetic inputs and verifies:
 
 ## See also
 
-- [Implementer's Guide §2.3](../IMPLEMENTERS_GUIDE.md) — overview of the decorator pattern
-- [Implementer's Guide §3.4](../IMPLEMENTERS_GUIDE.md) — Anthropic SDK specifics
-- [`callback-based.md`](callback-based.md) — natural pairing partner for framework-level emission
-- [`../../examples/producers/python-anthropic-sdk/`](../../examples/producers/python-anthropic-sdk/) — complete worked example
+- [Implementer's Guide §2.3](../IMPLEMENTERS_GUIDE.md): overview of the decorator pattern
+- [Implementer's Guide §3.4](../IMPLEMENTERS_GUIDE.md): Anthropic SDK specifics
+- [`callback-based.md`](callback-based.md): natural pairing partner for framework-level emission
+- [`../../examples/producers/python-anthropic-sdk/`](../../examples/producers/python-anthropic-sdk/): complete worked example

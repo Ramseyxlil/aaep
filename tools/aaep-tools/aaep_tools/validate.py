@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-aaep-validate — validate AAEP events against the JSON Schemas.
+aaep-validate: validate AAEP events against the JSON Schemas.
 
 Usage:
     aaep-validate < event.json              # validate single event from stdin

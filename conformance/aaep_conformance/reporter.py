@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-Report generation — produces JSON and HTML conformance reports.
+Report generation: produces JSON and HTML conformance reports.
 
 A Report aggregates TestResults from a conformance run and can be
 serialized to JSON (for CI consumption) or HTML (for human review).

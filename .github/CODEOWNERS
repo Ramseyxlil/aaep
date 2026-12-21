@@ -1,44 +1,90 @@
 # AAEP CODEOWNERS
 #
-# This file defines who automatically gets review requests for changes in
-# specific parts of the repository. See:
+# Who automatically gets a review request for changes in each part of the
+# repository. See:
 # https://docs.github.com/en/repositories/managing-your-repositories-settings-and-features/customizing-your-repository/about-code-owners
 #
-# Bootstrap period: a single Maintainer reviews everything. As more
-# Maintainers join (per GOVERNANCE.md §2.6), this file will route reviews
-# to subject-matter owners.
+# AAEP has one maintainer today, so every rule below names the same person.
+# They are written out separately anyway, because the point of this file is to
+# record which areas exist and need an owner. When a second maintainer joins,
+# the areas are already carved out and only the names change.
 #
-# Format: <path pattern>  @owner1 @owner2 ...
+# CODEOWNERS is matched last-rule-wins, so the global default comes first and
+# the specific paths follow.
+#
+# Format: <path pattern>  @owner
 
-# Global default — every PR gets this reviewer if no more-specific rule matches
-*                                       @Ramseyxlil
+# Global default: every pull request gets this reviewer unless a later rule matches
+*                                                       @Ramseyxlil
 
-# Specification — highest review bar; affects every implementation
-/spec/                                  @Ramseyxlil
-/schemas/                               @Ramseyxlil
+# === Specification and schemas ===
+# The highest review bar: these change what every implementation must do
+/spec/                                                  @Ramseyxlil
+/schemas/                                               @Ramseyxlil
 
-# Conformance suite — changes here change what "conformant" means
-/conformance/                     @Ramseyxlil
+# === Conformance suite ===
+# Changes here change what "conformant" means
+/conformance/                                           @Ramseyxlil
 
-# Governance — changes affect community structure
-/governance/                            @Ramseyxlil
-/governance/proposals/                  @Ramseyxlil
+# === Governance ===
+/governance/                                            @Ramseyxlil
+/governance/proposals/                                  @Ramseyxlil
+/governance/SECURITY.md                                 @Ramseyxlil
+/governance/CODE_OF_CONDUCT.md                          @Ramseyxlil
 
-# Security policy — handled by the security team only
-/SECURITY.md                            @Ramseyxlil
-/governance/SECURITY.md                 @Ramseyxlil
+# === Guides and documentation ===
+/guides/                                                @Ramseyxlil
+/README.md                                              @Ramseyxlil
+/CHANGELOG.md                                           @Ramseyxlil
 
-# Reference implementations — owned by implementation maintainers
-/examples/producers/                    @Ramseyxlil
-/examples/subscribers/                  @Ramseyxlil
-/examples/bridges/                      @Ramseyxlil
-/examples/extensions/                   @Ramseyxlil
+# === Tooling ===
+/tools/                                                 @Ramseyxlil
+/tools/aaep-tools/                                      @Ramseyxlil
+/scripts/                                               @Ramseyxlil
 
-# Tooling
-/tools/                                 @Ramseyxlil
+# === Reference producers ===
+/examples/producers/                                    @Ramseyxlil
+/examples/producers/python-minimal/                     @Ramseyxlil
+/examples/producers/python-langchain/                   @Ramseyxlil
+/examples/producers/python-anthropic-sdk/               @Ramseyxlil
+/examples/producers/python-microsoft-agent-framework/   @Ramseyxlil
+/examples/producers/typescript-minimal/                 @Ramseyxlil
 
-# Website
-/website/                               @Ramseyxlil
+# === Reference subscribers ===
+/examples/subscribers/                                  @Ramseyxlil
+/examples/subscribers/cli-debug/                        @Ramseyxlil
+/examples/subscribers/nvda-addon-prototype/             @Ramseyxlil
+/examples/subscribers/narrator-bridge-prototype/        @Ramseyxlil
+/examples/subscribers/web-subscriber-react/             @Ramseyxlil
 
-# CI infrastructure
-/.github/                               @Ramseyxlil
+# === Bridges ===
+/examples/bridges/                                      @Ramseyxlil
+/examples/bridges/mcp-aaep-bridge/                      @Ramseyxlil
+/examples/bridges/opentelemetry-aaep-bridge/            @Ramseyxlil
+
+# === Extensions ===
+/examples/extensions/                                   @Ramseyxlil
+/examples/extensions/medical-hipaa/                     @Ramseyxlil
+/examples/extensions/multilingual-african-languages/    @Ramseyxlil
+
+# === Website ===
+/website/                                               @Ramseyxlil
+/website/src/.well-known/                               @Ramseyxlil
+
+# === Project metadata and licensing ===
+/CITATION.cff                                           @Ramseyxlil
+/codemeta.json                                          @Ramseyxlil
+/funding.json                                           @Ramseyxlil
+/LICENSE                                                @Ramseyxlil
+/LICENSE-MIT                                            @Ramseyxlil
+/LICENSE-CC-BY-4.0                                      @Ramseyxlil
+/NOTICE                                                 @Ramseyxlil
+
+# === CI and supply chain ===
+# Changes here can affect what gets published and with what permissions
+/.github/                                               @Ramseyxlil
+/.github/workflows/                                     @Ramseyxlil
+/.github/dependabot.yml                                 @Ramseyxlil
+/.github/CODEOWNERS                                     @Ramseyxlil
+/.gitleaks.toml                                         @Ramseyxlil
+/requirements/                                          @Ramseyxlil

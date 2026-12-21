@@ -1,0 +1,181 @@
+name: 🧩 New extension
+description: Register an AAEP extension in the extensions registry
+title: "[Extension]: "
+labels:
+  - extension
+  - registry
+  - triage
+assignees: []
+
+body:
+  - type: checkboxes
+    id: not-a-security-report
+    attributes:
+      label: Before you start
+      options:
+        - label: >-
+            This is not a security vulnerability. Security issues go to
+            https://github.com/Ramseyxlil/aaep/security/advisories/new
+          required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        Use this form to register an extension in
+        [governance/EXTENSIONS_REGISTRY.md](https://github.com/Ramseyxlil/aaep/blob/main/governance/EXTENSIONS_REGISTRY.md).
+
+        You do **not** need permission to write an AAEP extension. The
+        extension mechanism is open by design: pick a namespace, add your
+        fields, and ship. Registration exists so that namespaces do not
+        collide and so that implementers can find your extension, not as a
+        gate you have to pass.
+
+        Read
+        [guides/EXTENSIONS_GUIDE.md](https://github.com/Ramseyxlil/aaep/blob/main/guides/EXTENSIONS_GUIDE.md)
+        first, and look at the two extensions in
+        [examples/extensions/](https://github.com/Ramseyxlil/aaep/tree/main/examples/extensions)
+        for the shape of a working one.
+
+        **Canonical extensions**, which ship in this repository and are
+        maintained by the project, are a different matter: those require an
+        accepted ACP. Use the specification change proposal form for that.
+
+  - type: input
+    id: name
+    attributes:
+      label: Extension name
+      placeholder: "e.g. Medical and HIPAA context"
+    validations:
+      required: true
+
+  - type: input
+    id: namespace
+    attributes:
+      label: Namespace prefix
+      description: |
+        The prefix your fields and event types use. It must not collide with
+        an existing registry entry or with the reserved "aaep:" prefix.
+      placeholder: "e.g. medical:"
+    validations:
+      required: true
+
+  - type: input
+    id: context-url
+    attributes:
+      label: JSON-LD context URL
+      description: |
+        Where the extension's context document is served, if you publish one.
+        Write "none" if you do not.
+      placeholder: "e.g. https://example.org/aaep/medical/v1"
+    validations:
+      required: true
+
+  - type: input
+    id: repository
+    attributes:
+      label: Repository
+      description: Where the extension and its documentation live.
+      placeholder: "e.g. https://github.com/your-org/aaep-ext-example"
+    validations:
+      required: true
+
+  - type: input
+    id: maintainer
+    attributes:
+      label: Maintainer
+      description: |
+        Who maintains this, and how someone reaches them. A name and a public
+        contact. This goes in the registry so implementers can ask questions
+        and report problems.
+      placeholder: "e.g. Example Org, extensions@example.org"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: status
+    attributes:
+      label: Maturity
+      options:
+        - Experimental, interfaces may change
+        - Stable, in production use
+        - Deprecated, registering to reserve the namespace
+    validations:
+      required: true
+
+  - type: textarea
+    id: purpose
+    attributes:
+      label: What does it do?
+      description: |
+        One or two paragraphs. What domain does it cover, and what can an
+        agent or a subscriber express with it that core AAEP cannot?
+    validations:
+      required: true
+
+  - type: textarea
+    id: fields
+    attributes:
+      label: Fields and event types added
+      description: |
+        List each one with its type and whether it is required. If there is a
+        JSON Schema, link to it.
+      render: markdown
+    validations:
+      required: true
+
+  - type: textarea
+    id: accessibility
+    attributes:
+      label: Accessibility rationale
+      description: |
+        Required. How does this extension help assistive technology users?
+        An extension that adds fields no subscriber can use is a data format
+        change, not an accessibility improvement. Name the assistive
+        technology behaviour it enables.
+    validations:
+      required: true
+
+  - type: textarea
+    id: degradation
+    attributes:
+      label: Behaviour for subscribers that do not understand it
+      description: |
+        A subscriber that has never heard of your namespace must still be able
+        to use the events. Say what such a subscriber sees, and confirm that
+        nothing essential is only expressible in your namespace.
+      placeholder: |
+        All extension fields are additive. A subscriber ignoring the
+        "example:" namespace still receives summary_normal and the core
+        lifecycle fields, so it announces the event correctly but without the
+        domain detail.
+    validations:
+      required: true
+
+  - type: textarea
+    id: implementations
+    attributes:
+      label: Known implementations
+      description: |
+        Producers or subscribers that already use this. Write "none yet" if
+        there are none. Do not list organisations that have not agreed to be
+        listed.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: acknowledgements
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: >-
+            I have read guides/EXTENSIONS_GUIDE.md and this extension follows
+            the namespacing and graceful-degradation rules in Chapter 7.
+          required: true
+        - label: >-
+            I have checked governance/EXTENSIONS_REGISTRY.md and this
+            namespace does not collide with an existing entry.
+          required: true
+        - label: >-
+            Everyone listed above has agreed to be listed, and the contact
+            details are ones they are happy to publish.
+          required: true

@@ -24,22 +24,22 @@ keywords = [
     "example",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
-    "Framework :: AsyncIO",
-    "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Topic :: Software Development :: Libraries",
-    "Topic :: Scientific/Engineering :: Human Machine Interfaces",
+    "Development Status: 4 - Beta",
+    "Framework: AsyncIO",
+    "Intended Audience: Developers",
+    "License: OSI Approved: MIT License",
+    "Operating System: OS Independent",
+    "Programming Language: Python: 3",
+    "Programming Language: Python: 3: Only",
+    "Programming Language: Python: 3.10",
+    "Programming Language: Python: 3.11",
+    "Programming Language: Python: 3.12",
+    "Topic: Software Development: Libraries",
+    "Topic: Scientific/Engineering: Human Machine Interfaces",
 ]
 
 # Runtime dependencies. The Microsoft Agent Framework package is intentionally
-# NOT a required runtime dependency — we use graceful fallback so this example
+# NOT a required runtime dependency: we use graceful fallback so this example
 # can be installed and tested in environments without MAF (e.g., conformance CI).
 # To use real MAF integration, install with the [maf] extra:
 #     pip install aaep-maf-producer[maf]

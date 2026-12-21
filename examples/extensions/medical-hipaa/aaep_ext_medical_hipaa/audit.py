@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-audit.py — HIPAA-aligned audit metadata helpers.
+audit.py: HIPAA-aligned audit metadata helpers.
 
 Builds the `ext_medical_hipaa.audit_metadata` envelope field documented in
 the extension. Uses HL7 Purpose-of-Use codes for the `purpose_of_use` field
@@ -49,7 +51,7 @@ def hash_patient_identifier(
     The salt (if provided) is mixed into the hash. Using a per-deployment
     salt prevents cross-deployment correlation of the same patient.
 
-    NOTE: This does not anonymize the patient — the same ID always produces
+    NOTE: This does not anonymize the patient: the same ID always produces
     the same hash. The purpose is to obscure the raw identifier in logs
     while preserving deterministic correlation for audit queries.
     """
@@ -95,8 +97,7 @@ def audit_metadata_for(
     Returns:
         A dict with the audit metadata fields.
 
-    Example:
-
+    Example
         >>> meta = audit_metadata_for(
         ...     purpose_of_use=PurposeOfUse.TREATMENT,
         ...     user_role="physician",

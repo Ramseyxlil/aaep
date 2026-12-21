@@ -21,14 +21,13 @@
 
 This ACP formally establishes AAEP version 1.0.0 as the initial published version of the Agent Accessibility Event Protocol. It serves as the foundational record for the protocol launch, capturing the scope, included components, governance structure, and stability commitments that apply from the launch date forward.
 
-This is a self-referential ACP — the protocol it describes is the protocol that defines the ACP process. As such, it is automatically Final upon publication of v1.0.0.
+This is a self-referential ACP: the protocol it describes is the protocol that defines the ACP process. As such, it is automatically Final upon publication of v1.0.0.
 
 ---
 
 ## Motivation
 
-AAEP has been developed iteratively over the months leading to June 30, 2026. The launch needs a formal anchor:
-
+AAEP has been developed iteratively over the months leading to June 30, 2026. The launch needs a formal anchor
 - A single document recording what shipped at v1.0.0
 - A baseline against which future changes are measured
 - A statement of stability commitments that adopters can rely on
@@ -42,9 +41,8 @@ Without this anchor, future debates about "what was always in AAEP" versus "what
 
 ### Components shipped at v1.0.0
 
-The launch comprises:
-
-**Specification** (17 chapters + 4 appendices):
+The launch comprises
+**Specification** (17 chapters + 4 appendices)
 1. Introduction and goals
 2. Conformance and terminology
 3. Core architecture
@@ -88,8 +86,7 @@ The launch comprises:
 
 ### Stability commitments
 
-The following are guaranteed for the lifetime of the v1.x.y series:
-
+The following are guaranteed for the lifetime of the v1.x.y series
 1. **Schema stability:** existing required fields will not be removed or have their types changed in any v1.x.y release
 2. **Behavioral stability:** any normative MUST or SHALL requirement in v1.0.0 remains in effect through v1.x.y
 3. **Conformance stability:** an implementation passing Level N at v1.0.0 will continue to pass Level N at any v1.x.y release without changes
@@ -109,8 +106,7 @@ Forward compatibility (how v1.0.0 implementations will fare against future v1.x.
 
 ## Accessibility implications
 
-AAEP exists specifically to improve accessibility of AI agents. Every component shipped in v1.0.0 was designed with AT user needs as a primary consideration:
-
+AAEP exists specifically to improve accessibility of AI agents. Every component shipped in v1.0.0 was designed with AT user needs as a primary consideration
 - **Screen reader users** benefit from structured event semantics, language-aware summaries, and explicit confirmation flows
 - **AAC users** benefit from the structured options in clarification events and predictable safety-by-default behavior
 - **Low-vision users** benefit from the streamed output pattern that AT can re-format
@@ -119,7 +115,7 @@ AAEP exists specifically to improve accessibility of AI agents. Every component 
 
 No AT user group is disadvantaged by v1.0.0. The protocol is opt-in: agents that don't emit AAEP work the same as before; agents that do emit gain accessibility capability.
 
-The AT community has been consulted through the design phase via informal channels. Formal consultation will continue post-launch via the announcement channel and structured feedback through the conformance suite.
+Review of design decisions with disabled developers is planned and will be recorded in `spec/SPEC.md`, where participants will be credited by name with their consent. Feedback routes available now are GitHub Issues, GitHub Discussions, and conformance suite results.
 
 ---
 
@@ -135,10 +131,9 @@ The AT community has been consulted through the design phase via informal channe
 
 ## Rationale
 
-The June 30, 2026 launch date was chosen because:
-
+The June 30, 2026 launch date was chosen because
 - The reference implementations had reached the working-end-to-end milestone
-- The conformance suite had stabilized at three levels with comprehensive tests
+- The conformance suite had stabilized at three levels, with tests for each
 - The governance documents had matured through internal review
 - Delaying further would not have improved quality measurably and would have delayed real-world adopter feedback
 
@@ -158,7 +153,7 @@ This entire repository at the v1.0.0 tag is the reference implementation. See th
 
 The launch includes the SECURITY.md disclosure policy. Initial security review was conducted internally; external security audit is planned for Q3 2026 (per ROADMAP). No known vulnerabilities at launch.
 
-The "safety by default" contract — irreversible high-risk actions get `default_decision: "reject"` — is the central security property of the protocol. This contract is testable via Level 2 conformance tests.
+The "safety by default" contract, meaning that irreversible high-risk actions get `default_decision: "reject"`, is the central security property of the protocol. This contract is testable via Level 2 conformance tests.
 
 ---
 
@@ -187,8 +182,7 @@ This ACP is Final.
 
 ## Acknowledgments
 
-The protocol's development drew on the work of many communities:
-
+The protocol's development drew on the work of many communities
 - The disability rights community for decades of advocacy that shaped what accessibility means
 - The W3C WAI for the ARIA and WCAG foundations
 - NV Access, Freedom Scientific, Apple Accessibility, GNOME Orca team, and Microsoft Accessibility for their AT systems that make this protocol meaningful

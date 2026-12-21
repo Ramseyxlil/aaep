@@ -1,16 +1,17 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-listener.py — the SSE consumer, event formatter, and reply sender for the
+listener.py: the SSE consumer, event formatter, and reply sender for the
 CLI debug subscriber.
 
-Layered design so this file doubles as a starting point for real subscribers:
-
-  1. SSE consumption (listen)                — replace nothing; this layer
+Layered design so this file doubles as a starting point for real subscribers
+  1. SSE consumption (listen): replace nothing; this layer
                                                 stays the same in any subscriber
-  2. Event rendering (format_event)          — replace this with your AT's
+  2. Event rendering (format_event): replace this with your AT's
                                                 speech engine
-  3. User reply (prompt_for_reply)           — replace this with your AT's
+  3. User reply (prompt_for_reply): replace this with your AT's
                                                 user-input mechanism
-  4. Reply transport (send_reply)            — stays the same; AAEP replies
+  4. Reply transport (send_reply): stays the same; AAEP replies
                                                 always go via POST /messages
 
 The CLI in aaep_cli_debug.main wires these together.

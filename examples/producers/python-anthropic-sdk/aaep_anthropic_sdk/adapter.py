@@ -1,10 +1,11 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-AnthropicAAEPAdapter — translates Anthropic SDK calls into AAEP events.
+AnthropicAAEPAdapter: translates Anthropic SDK calls into AAEP events.
 
 The adapter wraps an `anthropic.AsyncAnthropic()` client and exposes a single
 async method, `run_session()`, that drives a complete agent loop while emitting
-AAEP events. It handles:
-
+AAEP events. It handles
 - Multi-turn conversations until stop_reason == 'end_turn'
 - Streaming text via content_block_delta events
 - Tool use via content_block_start with type='tool_use'
@@ -89,7 +90,14 @@ class AnthropicAAEPAdapter:
         agent_name: str = "AAEP Anthropic Adapter",
         max_tokens: int = 1024,
         max_iterations: int = 10,
+        allow_unclassified: bool = False,
     ):
+        """
+        allow_unclassified turns off the fail-closed default for tools that
+        appear in neither irreversible_tools nor high_risk_tools and match
+        nothing in the name heuristic. Leave it False unless you accept that
+        unclassified tool calls will run without a confirmation prompt.
+        """
         self.emitter = AAEPEmitter(
             send_event=send_event,
             agent_id=agent_id,
@@ -100,6 +108,7 @@ class AnthropicAAEPAdapter:
         self.model = model
         self.max_tokens = max_tokens
         self.max_iterations = max_iterations
+        self.allow_unclassified = allow_unclassified
 
         # Initialize Anthropic client; fall back to mock if unavailable
         key = api_key or os.environ.get("ANTHROPIC_API_KEY")
@@ -125,6 +134,7 @@ class AnthropicAAEPAdapter:
         tool_handlers: dict[str, Callable] | None = None,
         irreversible_tools: set[str] | None = None,
         high_risk_tools: set[str] | None = None,
+        low_risk_tools: set[str] | None = None,
         user_id: str | None = None,
     ) -> str:
         """
@@ -136,6 +146,10 @@ class AnthropicAAEPAdapter:
             tool_handlers: Map of tool name -> async/sync callable
             irreversible_tools: Tool names that MUST require confirmation
             high_risk_tools: Tool names classified as high-risk (default: HIGH_RISK_TOOLS set)
+            low_risk_tools: Tool names you have assessed as low risk and
+                reversible. Naming a tool here is how you state that it is
+                safe. Tools in none of these three sets are unclassified and
+                are gated behind the confirmation protocol.
             user_id: Optional user identifier for the requested_by field
 
         Returns:
@@ -145,6 +159,7 @@ class AnthropicAAEPAdapter:
         tool_handlers = tool_handlers or {}
         irreversible_tools = irreversible_tools or HIGH_RISK_TOOLS
         high_risk_tools = high_risk_tools or HIGH_RISK_TOOLS
+        low_risk_tools = low_risk_tools or set()
 
         session_id = self.emitter.start_session(
             summary_normal=f"Processing: {user_message[:80]}",
@@ -188,6 +203,7 @@ class AnthropicAAEPAdapter:
                         tool_handlers=tool_handlers,
                         irreversible_tools=irreversible_tools,
                         high_risk_tools=high_risk_tools,
+                        low_risk_tools=low_risk_tools,
                     )
                     tool_count += tool_count_iter
 
@@ -393,6 +409,7 @@ class AnthropicAAEPAdapter:
         tool_handlers: dict[str, Callable],
         irreversible_tools: set[str],
         high_risk_tools: set[str],
+        low_risk_tools: set[str],
     ) -> tuple[list[dict[str, Any]], int]:
         """Execute all tool_use blocks in the response. Returns tool_result blocks + count."""
         results = []
@@ -407,13 +424,21 @@ class AnthropicAAEPAdapter:
             tool_input = block.get("input", {})
             aaep_call_id = make_id("call")
 
-            risk_level = "high" if tool_name in high_risk_tools else "low"
-            irreversible = tool_name in irreversible_tools
-            if risk_level == "low":
-                inferred_risk, inferred_irrev = classify_risk(tool_name)
-                if inferred_risk == "high":
-                    risk_level = "high"
-                    irreversible = irreversible or inferred_irrev
+            # Resolve risk. A tool named in either configured set is
+            # classified by that set. Anything else is handed to
+            # classify_risk, which consults the name heuristic and then
+            # fails closed to high and irreversible, so a tool the caller
+            # never classified is gated below instead of executed as if it
+            # were safe.
+            if tool_name in high_risk_tools or tool_name in irreversible_tools:
+                risk_level = "high" if tool_name in high_risk_tools else "low"
+                irreversible = tool_name in irreversible_tools
+            elif tool_name in low_risk_tools:
+                risk_level, irreversible = "low", False
+            else:
+                risk_level, irreversible = classify_risk(
+                    tool_name, allow_unclassified=self.allow_unclassified
+                )
 
             # Emit tool.invoked BEFORE any side effect
             self.emitter.tool_invoked(

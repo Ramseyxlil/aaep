@@ -1,4 +1,4 @@
-# Appendix C — Glossary
+# Appendix C: Glossary
 
 *Status: Informative*
 

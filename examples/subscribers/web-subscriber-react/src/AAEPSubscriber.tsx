@@ -1,5 +1,7 @@
+// Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+// SPDX-License-Identifier: MIT
 /**
- * AAEPSubscriber — the main React component.
+ * AAEPSubscriber: the main React component.
  *
  * Renders two ARIA live regions (polite + assertive) for screen reader
  * announcements, plus optional UI for the visible event log and
@@ -93,7 +95,7 @@ export function AAEPSubscriber(props: AAEPSubscriberProps): React.ReactElement {
         setAssertiveText(
           optionsText
             ? `${event.question} Options: ${optionsText}.`
-            : event.question,
+           : event.question,
         );
         return;
       }
@@ -343,8 +345,8 @@ function ClarificationDialog({
             </li>
           ))}
         </ul>
-      ) : (
-        <p>(Awaiting clarification — free-form input not yet implemented in v0.1)</p>
+      ): (
+        <p>(Awaiting clarification: free-form input not yet implemented in v0.1)</p>
       )}
     </div>
   );
@@ -390,7 +392,7 @@ function EventLog({
 // Helpers
 
 function selectSummary(event: AAEPEvent, preferredLanguages: string[]): string {
-  const eventLang = typeof event.language === "string" ? event.language : "en";
+  const eventLang = typeof event.language === "string" ? event.language: "en";
   if (preferredLanguages.includes(eventLang) && event.summary_normal) {
     return event.summary_normal;
   }

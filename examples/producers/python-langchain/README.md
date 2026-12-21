@@ -8,7 +8,7 @@ If you have an existing LangChain agent and want to add AAEP support without rew
 
 ## What this example demonstrates
 
-- **Zero changes to existing LangChain agent code** — just register `LangChainAAEPHandler` as a callback
+- **Zero changes to existing LangChain agent code**: just register `LangChainAAEPHandler` as a callback
 - LangChain owns the agent loop; our handler translates its callbacks into AAEP events
 - All 12 core AAEP event types emitted from a real LangChain agent
 - Streaming support via `on_llm_new_token`
@@ -89,14 +89,12 @@ This runs a complete LangChain agent through a few example interactions and prin
 
 ## Running the conformance suite against it
 
-Start a server wrapping the LangChain example:
-
+Start a server wrapping the LangChain example
 ```bash
 python -m aaep_langchain.server --port 8081
 ```
 
-In another terminal:
-
+In another terminal
 ```bash
 aaep-conformance producer \
     --endpoint http://localhost:8081 \
@@ -104,7 +102,7 @@ aaep-conformance producer \
     --profile langchain-mode
 ```
 
-The `--profile langchain-mode` flag tells the conformance suite to use test scenarios optimized for callback-based integrations (some checks behave slightly differently — e.g., LangChain handlers receive nested chain events that this profile knows to flatten).
+The `--profile langchain-mode` flag tells the conformance suite to use test scenarios optimized for callback-based integrations (some checks behave slightly differently: e.g., LangChain handlers receive nested chain events that this profile knows to flatten).
 
 ---
 
@@ -136,12 +134,11 @@ This means LangChain agents work identically whether or not the handler is attac
 
 ### 2. Confirmation flow requires a small extension
 
-LangChain's callbacks don't natively support pausing the agent loop for user confirmation. To support Level 2 conformance, you'd need to either:
-
+LangChain's callbacks don't natively support pausing the agent loop for user confirmation. To support Level 2 conformance, you'd need to either
 (a) Use a LangChain tool that internally calls `ask_for_confirmation()`, OR  
 (b) Implement an interrupt mechanism via LangChain's `RunnableConfig` interruption support.
 
-This example demonstrates option (a) — the simpler path. See `example_agent.py`.
+This example demonstrates option (a): the simpler path. See `example_agent.py`.
 
 ### 3. The handler maintains per-run session state
 
@@ -149,13 +146,54 @@ LangChain runs are not the same as AAEP sessions. The handler maps each top-leve
 
 ### 4. Same emitter as python-minimal
 
-The handler imports `AAEPEmitter`, `StreamCoalescer`, and `make_id` from the python-minimal package. This proves the emitter design is reusable across integration patterns — there's nothing LangChain-specific in the AAEP machinery itself.
+The handler imports `AAEPEmitter`, `StreamCoalescer`, and `make_id` from the python-minimal package. This proves the emitter design is reusable across integration patterns: there's nothing LangChain-specific in the AAEP machinery itself.
 
 ---
 
 ## See also
 
-- [`../python-minimal/`](../python-minimal/) — the same machinery, manual loop pattern
-- [Implementer's Guide §3.1](../../../guides/IMPLEMENTERS_GUIDE.md) — LangChain integration specifics
-- [`guides/patterns/callback-based.md`](../../../guides/patterns/callback-based.md) — the callback pattern theory
-- [LangChain callback documentation](https://python.langchain.com/docs/modules/callbacks/) — upstream reference
+- [`../python-minimal/`](../python-minimal/): the same machinery, manual loop pattern
+- [Implementer's Guide §3.1](../../../guides/IMPLEMENTERS_GUIDE.md): LangChain integration specifics
+- [`guides/patterns/callback-based.md`](../../../guides/patterns/callback-based.md): the callback pattern theory
+- [LangChain callback documentation](https://python.langchain.com/docs/modules/callbacks/): upstream reference
+
+---
+
+## Install
+
+```bash
+pip install aaep-langchain-producer
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/producers/python-langchain
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: `on_chain_start` on a fresh handler emits `aaep:agent.session.started`.
+
+## Running the tests
+
+```bash
+# from examples/producers/python-langchain/
+pytest
+```
+
+20 tests.
+
+## Specification
+
+This implements
+- [Chapter 4](../../../spec/04-core-event-types.md): the events the callbacks emit
+- [Chapter 6](../../../spec/06-confirmation-protocol.md): the confirmation events for risky tools
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

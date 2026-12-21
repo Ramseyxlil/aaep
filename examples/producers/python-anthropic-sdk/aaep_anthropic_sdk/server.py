@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 HTTP/SSE server wrapping the AnthropicAAEPAdapter for conformance testing.
 

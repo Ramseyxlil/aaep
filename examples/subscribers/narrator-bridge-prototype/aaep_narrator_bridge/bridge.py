@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-bridge.py — Main subscriber loop and CLI for the Narrator bridge.
+bridge.py: Main subscriber loop and CLI for the Narrator bridge.
 
 Connects to AAEP producers, routes events through NarratorEventHandler, and
 exposes announcements via NarratorAnnouncer. CLI entry point installed as
@@ -233,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--auto-accept", action="store_true",
-        help="Auto-accept confirmations (DANGEROUS — for testing only)",
+        help="Auto-accept confirmations (DANGEROUS: for testing only)",
     )
     parser.add_argument(
         "--auto-reject", action="store_true",

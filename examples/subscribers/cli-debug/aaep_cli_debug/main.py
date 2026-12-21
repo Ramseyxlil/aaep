@@ -1,9 +1,10 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-main.py — CLI entry point for aaep-listen.
+main.py: CLI entry point for aaep-listen.
 
 Wires together listener.py's components into a complete subscriber that
-matches the contract documented in the README:
-
+matches the contract documented in the README
     aaep-listen --endpoint URL [OPTIONS]
 
 This is what gets installed as the `aaep-listen` console script via
@@ -214,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--auto-accept", action="store_true",
-        help="Auto-accept all confirmations (DANGEROUS — for debug only)",
+        help="Auto-accept all confirmations (DANGEROUS: for debug only)",
     )
     parser.add_argument(
         "--no-color", action="store_true",

@@ -32,8 +32,7 @@ schemas/
 
 ## Schema dialect
 
-All AAEP schemas declare conformance to **JSON Schema 2020-12**:
-
+All AAEP schemas declare conformance to **JSON Schema 2020-12**
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema"
@@ -44,8 +43,7 @@ This is the current stable dialect of JSON Schema and is supported by all major 
 
 ## Canonical URIs
 
-Once the project website is established, each schema will be reachable at a stable canonical URL of the form:
-
+Once the project website is established, each schema will be reachable at a stable canonical URL of the form
 ```
 https://aaep-protocol.org/schemas/v1/envelope.schema.json
 https://aaep-protocol.org/schemas/v1/core/agent.session.started.schema.json
@@ -59,8 +57,7 @@ The `$id` field in each schema points to its canonical URL. The `$ref` fields po
 
 ## Relationship to the prose specification
 
-The prose specification in [`../spec/`](../spec/) and these schemas express the same protocol from different angles:
-
+The prose specification in [`../spec/`](../spec/) and these schemas express the same protocol from different angles
 - The prose specification is the human-readable canonical definition. It describes **what the protocol means** and includes rationale, examples, and design context.
 - The schemas are the machine-readable canonical definition. They describe **the structural rules** that determine whether a JSON object is a valid AAEP message.
 
@@ -133,12 +130,11 @@ if (validate(event)) {
 aaep-validate --event-file my-event.json
 ```
 
-See [`../tools/aaep-validate/`](../tools/aaep-validate/) for details.
+See [`../tools/aaep-tools/`](../tools/aaep-tools/), which provides the `aaep-validate` command, for details.
 
 ### Generating typed code from the schemas
 
-Many programming languages have tools to generate types or classes from JSON Schema. Examples:
-
+Many programming languages have tools to generate types or classes from JSON Schema. Examples
 - **TypeScript:** `json-schema-to-typescript` produces TypeScript interfaces.
 - **Python:** `datamodel-code-generator` produces Pydantic models or dataclasses.
 - **Rust:** `schemafy` or `typify` produces Rust structs with serde.
@@ -149,8 +145,7 @@ The AAEP project does not distribute pre-generated bindings; implementers genera
 
 ## Schema versioning
 
-These schemas are versioned with the AAEP specification:
-
+These schemas are versioned with the AAEP specification
 - **Major version** is in the `$id` URL path (`/v1/`, `/v2/`).
 - **Minor version** corresponds to the spec version; minor versions are backward-compatible additions only.
 - **Patch version** fixes typos or clarifies ambiguous constraints; no behavior change.
@@ -159,8 +154,7 @@ Each schema's `$id` carries the major version. To track minor and patch versions
 
 ## Schema design conventions
 
-The schemas in this directory follow these conventions for clarity and validator efficiency:
-
+The schemas in this directory follow these conventions for clarity and validator efficiency
 1. **Strict `additionalProperties`.** Most schemas declare `"additionalProperties": false` to catch typos and unauthorized fields. Extensions go in the `extensions` sub-object, never directly at the envelope or payload level.
 
 2. **`required` arrays.** Every required field is explicitly listed in `required`.
@@ -177,8 +171,7 @@ The schemas in this directory follow these conventions for clarity and validator
 
 ## Schema validation in CI
 
-The AAEP repository's CI workflows ([`.github/workflows/schema-validation.yml`](../.github/workflows/schema-validation.yml)) validate:
-
+The AAEP repository's CI workflows ([`.github/workflows/schema-validation.yml`](../.github/workflows/schema-validation.yml)) validate
 - Every schema is itself valid JSON Schema 2020-12.
 - Every fixture in `../conformance/fixtures/valid/` validates against its claimed event type's schema.
 - Every fixture in `../conformance/fixtures/invalid/` fails to validate against its target schema (with the expected error).
@@ -187,10 +180,9 @@ These checks run on every pull request. PRs that break schema validation are blo
 
 ## Reporting schema issues
 
-If you find that a schema contradicts the prose specification, or that a schema is overly permissive or restrictive in a way the spec does not justify, please open an issue on the AAEP repository:
-
-- **Bug reports:** Use the bug template at [`../.github/ISSUE_TEMPLATE/bug.md`](../.github/ISSUE_TEMPLATE/bug.md).
-- **Spec clarifications:** Use the spec-clarification template at [`../.github/ISSUE_TEMPLATE/spec-clarification.md`](../.github/ISSUE_TEMPLATE/spec-clarification.md).
+If you find that a schema contradicts the prose specification, or that a schema is overly permissive or restrictive in a way the spec does not justify, please open an issue on the AAEP repository
+- **Bug reports:** Use the bug report form at [`../.github/ISSUE_TEMPLATE/bug_report.yml`](../.github/ISSUE_TEMPLATE/bug_report.yml).
+- **Spec clarifications:** Use the specification clarification form at [`../.github/ISSUE_TEMPLATE/spec_clarification.yml`](../.github/ISSUE_TEMPLATE/spec_clarification.yml).
 
 Reports identifying genuine schema bugs are handled as PATCH-level errata.
 
@@ -200,7 +192,7 @@ The schemas in this directory are licensed under [Creative Commons Attribution 4
 
 ## See also
 
-- [`../spec/SPEC.md`](../spec/SPEC.md) — the canonical prose specification.
-- [`../guides/IMPLEMENTERS_GUIDE.md`](../guides/IMPLEMENTERS_GUIDE.md) — framework-specific integration patterns.
-- [`../conformance/`](../conformance/) — the conformance test suite that uses these schemas.
-- [`../tools/aaep-validate/`](../tools/aaep-validate/) — command-line schema validator.
+- [`../spec/SPEC.md`](../spec/SPEC.md): the canonical prose specification.
+- [`../guides/IMPLEMENTERS_GUIDE.md`](../guides/IMPLEMENTERS_GUIDE.md): framework-specific integration patterns.
+- [`../conformance/`](../conformance/): the conformance test suite that uses these schemas.
+- [`../tools/aaep-tools/`](../tools/aaep-tools/): provides the `aaep-validate` command-line schema validator.

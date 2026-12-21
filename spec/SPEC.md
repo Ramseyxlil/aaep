@@ -1,8 +1,8 @@
 # Agent Accessibility Event Protocol (AAEP)
 
-**Version:** 0.1.0-draft
-**Status:** Draft Specification
-**Date:** 2026-05-24
+**Version:** 1.0.0
+**Status:** Published Specification
+**Date:** 2026-06-30
 **Editors:** Abdulrafiu Izuafa (`Abdulrafiu@izusoft.tech`)
 **Repository:** [github.com/Ramseyxlil/aaep](https://github.com/Ramseyxlil/aaep)
 **License:** [Creative Commons Attribution 4.0 International](../LICENSE-CC-BY-4.0)
@@ -11,23 +11,25 @@
 
 ## Status of this document
 
-This document is a **Draft Specification** of the Agent Accessibility Event Protocol (AAEP). It is published for community review and early implementation feedback. Substantive changes may occur in response to:
+This document is version **1.0.0** of the Agent Accessibility Event Protocol (AAEP), published on 30 June 2026. Producers and subscribers may claim AAEP v1 conformance at the levels defined in [Chapter 9](09-conformance.md), verified by the conformance test suite.
 
-- Formative review with disabled developers (planned)
-- Implementer feedback from reference integrations
-- Comments from W3C Web Accessibility Initiative reviewers
-- Submission and review at a W3C Community Group (planned)
+The v1.x series is backward compatible. Required behaviour defined here does not change within v1, and the conformance suite enforces that. Additions arrive as new optional fields, new event types, and new extensions, per [Chapter 12](12-versioning.md).
 
-Implementations against this draft should be considered experimental. Producers and subscribers may claim "AAEP 0.1-draft compliance" but should not yet claim "AAEP v1 compliance" until a stable 1.0 specification is published.
+Work that continues after 1.0.0:
 
-This specification will be considered stable when:
+- Review of design decisions with disabled developers is planned and will be recorded in this document.
+- Implementer feedback from reference integrations.
+- Review by W3C Web Accessibility Initiative reviewers.
+- Submission and review at a W3C Community Group is planned.
 
-1. At least two independent reference implementations of each conformance level exist and pass the conformance test suite.
-2. Formative review with at least eight disabled developers has been completed and findings incorporated.
-3. A W3C Community Group has formed around AAEP and reviewed at least one draft.
-4. At least one major agent framework (Microsoft Agent Framework, AutoGen, LangChain, or Semantic Kernel) has shipped or publicly committed to ship AAEP support.
+Milestones the project is working toward:
 
-The current roadmap toward stability is documented in [governance/ROADMAP.md](../governance/ROADMAP.md).
+1. Two independent reference implementations of each conformance level, from outside the project, passing the conformance test suite.
+2. Review with disabled developers completed and findings incorporated.
+3. A W3C Community Group formed around AAEP.
+4. A major agent framework shipping AAEP support.
+
+The roadmap is documented in [governance/ROADMAP.md](../governance/ROADMAP.md).
 
 ---
 
@@ -75,8 +77,7 @@ This specification is published as a set of chapter files. Readers may consume t
 
 ## Reading paths for different audiences
 
-The full specification is approximately 60 pages of prose. Most readers do not need to read all of it. The following reading paths are recommended:
-
+The full specification is approximately 60 pages of prose. Most readers do not need to read all of it. The following reading paths are recommended
 ### For framework authors and agent developers
 
 Read in order:
@@ -135,8 +136,7 @@ A statement that uses **MUST** describes an absolute requirement of the protocol
 
 ### Code blocks
 
-Code blocks render in monospace font and indicate one of:
-
+Code blocks render in monospace font and indicate one of
 - **JSON examples** of AAEP events or messages
 - **JSON Schema fragments**
 - **Pseudocode** describing producer or subscriber behavior
@@ -146,8 +146,7 @@ Real-language code appears only as illustrative example. The normative definitio
 
 ### Schema references
 
-When the specification refers to a JSON Schema, it cites the schema file relative to the repository root, for example:
-
+When the specification refers to a JSON Schema, it cites the schema file relative to the repository root, for example
 > The envelope MUST conform to [`schemas/envelope.schema.json`](../schemas/envelope.schema.json).
 
 The schema file is the canonical machine-readable definition. The prose definition in the specification is canonical for human interpretation. In the event of unresolvable conflict between prose and schema, the prose specification takes precedence; the schema MUST then be corrected in a subsequent patch release.
@@ -171,7 +170,7 @@ Cross-references within the specification use chapter and section numbers, not p
 
 AAEP is designed to interoperate with, not replace, the following specifications. Implementers building AAEP support should be familiar with the relevant ones for their domain.
 
-### Web Accessibility Initiative — Accessible Rich Internet Applications (WAI-ARIA)
+### Web Accessibility Initiative: Accessible Rich Internet Applications (WAI-ARIA)
 
 [WAI-ARIA] defines roles, states, and properties for accessible web content. ARIA addresses the static and DOM-level accessibility of web interfaces. AAEP addresses the dynamic, agent-state-level accessibility of AI systems that may render through web or native interfaces. Where an AAEP-compliant agent renders output to a web page, the rendered output SHOULD conform to ARIA; the AAEP events about that output complement, not replace, ARIA markup.
 
@@ -197,10 +196,10 @@ These are transport protocols. AAEP defines its own message format and exchange 
 
 ### Lead editor
 
-**Abdulrafiu Izuafa** — Founder, AAEP project
+**Abdulrafiu Izuafa**: Founder, AAEP project
 Email: `Abdulrafiu@izusoft.tech`
 GitHub: [@Ramseyxlil](https://github.com/Ramseyxlil)
-Website: [abdulrafiu.me](https://abdulrafiu.me)
+Website: [abdulrafiu.xyz](https://abdulrafiu.xyz)
 
 ### Contributors
 
@@ -208,8 +207,7 @@ A current list of contributors is maintained in the Git history and surfaced on 
 
 ### Co-authorship invitation
 
-This specification is in active development and welcomes co-authorship contributions, particularly from:
-
+This specification is in active development and welcomes co-authorship contributions, particularly from
 - Disabled developers and users of assistive technology, whose lived experience is the most important input to the protocol's design
 - Maintainers of assistive technology (Narrator, NVDA, JAWS, VoiceOver, TalkBack, voice control software)
 - Maintainers of agent frameworks (Microsoft Agent Framework, AutoGen, LangChain, Semantic Kernel, Anthropic SDK)
@@ -222,10 +220,9 @@ Substantial contributors are credited by name in the specification. See [governa
 
 ## Acknowledgments
 
-*(This section will list named co-authors, formative-study participants, reviewers, and other named contributors as the specification matures. At the time of the 0.1.0-draft release, formal acknowledgments are deferred to the 0.2.0 revision following formative review.)*
+*(Named co-authors, review participants, reviewers, and other named contributors will be listed here. Review of design decisions with disabled developers is planned and will be recorded in this document; participants will be credited here by name, with their consent.)*
 
-The author thanks the following prior works for intellectual foundation:
-
+The author thanks the following prior works for intellectual foundation
 - The W3C Web Accessibility Initiative for decades of work establishing that accessibility is achievable through open standards.
 - The authors of WAI-ARIA for the model of a small, extensible accessibility vocabulary.
 - Nan Chen, Jing Lu, Zilong Wang, Luna K. Qiu, Siming Chen, and Yuqing Yang for *From Struggle to Success* (Chen et al., CHI 2026), whose work motivated the need for the complementary infrastructure AAEP provides.

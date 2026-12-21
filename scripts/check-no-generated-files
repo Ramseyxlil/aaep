@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
+"""
+Check that no generated or binary artifact is tracked in git.
+
+A build output committed to the repository is a file nobody reviews and
+everybody trusts. A reader cannot tell whether a tracked `dist/` directory was
+produced by the source next to it or by something else entirely, and a
+reviewer will not read a minified bundle. Keeping them out means what ships is
+what the source says ships.
+
+This checks tracked files only. Untracked build output in a working tree is
+expected and is covered by .gitignore.
+
+Usage:
+    scripts/check-no-generated-files
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Patterns that should never appear in `git ls-files`, with the reason.
+FORBIDDEN = (
+    ("*.pyc", "compiled Python bytecode"),
+    ("*.pyo", "optimised Python bytecode"),
+    ("*.pyd", "compiled Python extension"),
+    ("*.so", "compiled shared object"),
+    ("*.dylib", "compiled shared library"),
+    ("*.dll", "compiled shared library"),
+    ("*.exe", "compiled executable"),
+    ("*.whl", "built Python wheel"),
+    ("*.tar.gz", "source distribution archive"),
+    ("*.egg", "built Python egg"),
+    ("*.min.js", "minified JavaScript"),
+    ("*.min.css", "minified CSS"),
+    ("*.js.map", "source map"),
+    ("*.css.map", "source map"),
+    ("*.tsbuildinfo", "TypeScript incremental build state"),
+    (".DS_Store", "macOS directory metadata"),
+    ("Thumbs.db", "Windows thumbnail cache"),
+    ("*.log", "log output"),
+    ("*.coverage", "coverage data"),
+)
+
+# Directory names that should never contain tracked files.
+FORBIDDEN_DIRS = (
+    ("__pycache__", "Python bytecode cache"),
+    (".pytest_cache", "pytest cache"),
+    (".mypy_cache", "mypy cache"),
+    (".ruff_cache", "ruff cache"),
+    ("node_modules", "installed Node packages"),
+    ("htmlcov", "generated coverage report"),
+    (".venv", "virtual environment"),
+    ("venv", "virtual environment"),
+)
+
+# Directory names that are build output. Matched as a path segment, so
+# "website/dist/index.html" is caught but "distribution.md" is not.
+BUILD_DIRS = (
+    ("dist", "build output"),
+    ("build", "build output"),
+)
+
+# .gitignore entries that must be present, so the next build does not
+# reintroduce what this check removes.
+REQUIRED_IGNORES = (
+    "__pycache__/",
+    "*.pyc",
+    "*.egg-info/",
+    ".pytest_cache/",
+    "node_modules/",
+    "dist/",
+    "build/",
+    "website/dist/",
+)
+
+
+def tracked_files() -> list[str]:
+    result = subprocess.run(
+        ["git", "ls-files"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return [line for line in result.stdout.splitlines() if line]
+
+
+def main() -> int:
+    files = tracked_files()
+    problems: list[str] = []
+
+    for path in files:
+        name = Path(path).name
+        segments = Path(path).parts
+
+        for pattern, reason in FORBIDDEN:
+            if Path(name).match(pattern):
+                problems.append(f"{path}  ({reason})")
+                break
+        else:
+            for directory, reason in FORBIDDEN_DIRS:
+                if directory in segments:
+                    problems.append(f"{path}  (inside {directory}/: {reason})")
+                    break
+            else:
+                for directory, reason in BUILD_DIRS:
+                    if directory in segments[:-1]:
+                        problems.append(f"{path}  (inside {directory}/: {reason})")
+                        break
+
+    # Anything git itself treats as binary is also worth knowing about.
+    binary = subprocess.run(
+        ["git", "grep", "-Il", "", "--", "."],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if binary.returncode in (0, 1):
+        textual = set(binary.stdout.splitlines())
+        for path in files:
+            if path not in textual and path not in {p.split("  ")[0] for p in problems}:
+                problems.append(f"{path}  (git treats this file as binary)")
+
+    if problems:
+        print("Generated or binary files are tracked in git:\n", file=sys.stderr)
+        for problem in sorted(set(problems)):
+            print(f"  {problem}", file=sys.stderr)
+        print(
+            "\nUntrack each one with:\n"
+            "  git rm --cached <path>\n"
+            "and add a matching entry to .gitignore.",
+            file=sys.stderr,
+        )
+        return 1
+
+    gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    entries = {line.strip() for line in gitignore}
+    missing = [entry for entry in REQUIRED_IGNORES if entry not in entries]
+    if missing:
+        print("These entries are missing from .gitignore:\n", file=sys.stderr)
+        for entry in missing:
+            print(f"  {entry}", file=sys.stderr)
+        print(
+            "\nWithout them the next build reintroduces files this check removes.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(f"  No generated or binary files are tracked ({len(files)} files checked).")
+    print(f"  All {len(REQUIRED_IGNORES)} required .gitignore entries are present.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

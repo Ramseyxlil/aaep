@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-announcer.py — UIA announcement window for Narrator.
+announcer.py: UIA announcement window for Narrator.
 
 Creates a hidden window with the proper Windows UI Automation properties
 that Narrator monitors. When announcement text is updated, Narrator picks
@@ -60,8 +62,8 @@ class NarratorAnnouncer:
 
     Three modes available depending on installed dependencies:
         - production: pywin32 + UIA (Windows only)
-        - fallback:   tkinter window with accessibility attrs (Windows only)
-        - mock:       log-only (any platform)
+        - fallback:  tkinter window with accessibility attrs (Windows only)
+        - mock:      log-only (any platform)
     """
 
     def __init__(

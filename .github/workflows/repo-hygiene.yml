@@ -1,0 +1,116 @@
+# Repository hygiene.
+#
+# Checks that are cheap, fast, and catch the class of mistake that only shows
+# up later: metadata files that have drifted apart, generated copies that were
+# edited instead of regenerated, and build output that found its way into git.
+#
+#   community-files   .github/ copies still match governance/
+#   metadata          CITATION.cff validates, and agrees with codemeta.json
+#   generated-files   no build output or binary is tracked
+
+name: Repository Hygiene
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  community-files:
+    name: Community health files are in sync
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+
+      - name: Check .github/ copies match governance/
+        run: ./scripts/sync-community-files --check
+
+      - name: Explain the failure
+        if: failure()
+        run: |
+          {
+            echo "## Community health files are out of sync"
+            echo ""
+            echo "GitHub only detects SECURITY.md, CODE_OF_CONDUCT.md,"
+            echo "CONTRIBUTING.md, SUPPORT.md and GOVERNANCE.md in the"
+            echo "repository root, \`.github/\` or \`docs/\`. This project keeps"
+            echo "them in \`governance/\` because the website build renders that"
+            echo "directory, so \`.github/\` holds generated copies."
+            echo ""
+            echo "Edit the file in \`governance/\`, then run:"
+            echo ""
+            echo '```'
+            echo "./scripts/sync-community-files"
+            echo '```'
+            echo ""
+            echo "and commit the result."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  metadata:
+    name: Citation and project metadata
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install cffconvert
+        run: pip install --require-hashes -r requirements/metadata.txt
+
+      - name: Validate CITATION.cff
+        run: cffconvert --validate -i CITATION.cff
+
+      - name: Render the citation, as a sanity check
+        run: |
+          echo "--- APALIKE ---"
+          cffconvert -i CITATION.cff -f apalike
+          echo "--- BibTeX ---"
+          cffconvert -i CITATION.cff -f bibtex
+
+      - name: Check codemeta.json agrees with CITATION.cff
+        run: ./scripts/check-metadata
+
+      - name: Check codemeta.json is valid JSON
+        run: python -c "import json; json.load(open('codemeta.json'))"
+
+  generated-files:
+    name: No generated files tracked in git
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+
+      - name: Check for tracked build output and binaries
+        run: ./scripts/check-no-generated-files

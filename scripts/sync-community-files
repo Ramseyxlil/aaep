@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
+"""
+Sync the community health files from governance/ into .github/.
+
+GitHub only detects community health files in three places: the repository
+root, .github/, and docs/. AAEP keeps them in governance/ because the website
+build renders that directory, and moving them would break the published site.
+So governance/ stays the source and .github/ holds generated copies.
+
+Relative links are rewritten as the file moves. governance/SUPPORT.md links to
+its sibling governance/TRADEMARK.md as "TRADEMARK.md", which from .github/ has
+to become "../governance/TRADEMARK.md". Links that already point out of
+governance/, such as "../guides/FAQ.md", are left alone: .github/ sits at the
+same depth, so they still resolve.
+
+Usage:
+    scripts/sync-community-files           write the copies
+    scripts/sync-community-files --check   exit 1 if the copies are stale
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SOURCE_DIR = REPO_ROOT / "governance"
+TARGET_DIR = REPO_ROOT / ".github"
+
+# The files GitHub looks for. Each is copied from governance/ to .github/.
+SYNCED_FILES = (
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "SUPPORT.md",
+    "GOVERNANCE.md",
+)
+
+HEADER = (
+    "<!-- Generated from governance/{name} by scripts/sync-community-files.\n"
+    "     Do not edit this copy: edit governance/{name} and re-run the script.\n"
+    "     GitHub only detects community health files in the repository root,\n"
+    "     .github/ or docs/, and the website build renders governance/, so\n"
+    "     governance/ is the source and this is a generated copy. -->\n\n"
+)
+
+# Markdown link targets that are relative, not anchors, not absolute URLs.
+LINK_PATTERN = re.compile(r"(\]\()(?!https?://|mailto:|#)([^)]+)(\))")
+
+
+def rewrite_links(text: str) -> str:
+    """Rewrite governance-relative links so they resolve from .github/."""
+
+    def replace(match: re.Match[str]) -> str:
+        open_paren, target, close_paren = match.groups()
+        path, _, fragment = target.partition("#")
+        suffix = f"#{fragment}" if fragment else ""
+
+        # governance/ files link to siblings both as "FILE.md" and "./FILE.md".
+        # Normalise so the sibling check below sees the same string either way.
+        if path.startswith("./"):
+            path = path[2:]
+
+        # Already points outside governance/ (../guides/..., ../spec/...).
+        # .github/ is at the same depth, so these still resolve.
+        if path.startswith("../") or path == "":
+            return match.group(0)
+
+        # A sibling that is also synced keeps its sibling link.
+        if path in SYNCED_FILES:
+            return f"{open_paren}{path}{suffix}{close_paren}"
+
+        # Anything else in governance/ has to be reached explicitly.
+        return f"{open_paren}../governance/{path}{suffix}{close_paren}"
+
+    return LINK_PATTERN.sub(replace, text)
+
+
+def render(name: str) -> str:
+    """Produce the exact contents the .github/ copy should have."""
+    source = SOURCE_DIR / name
+    if not source.is_file():
+        raise FileNotFoundError(f"Missing source file: {source.relative_to(REPO_ROOT)}")
+    return HEADER.format(name=name) + rewrite_links(
+        source.read_text(encoding="utf-8")
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="verify the copies match governance/ without writing anything",
+    )
+    args = parser.parse_args()
+
+    drifted: list[str] = []
+    written: list[str] = []
+
+    for name in SYNCED_FILES:
+        expected = render(name)
+        target = TARGET_DIR / name
+
+        if args.check:
+            if not target.is_file():
+                drifted.append(f"{name}: .github/{name} does not exist")
+            elif target.read_text(encoding="utf-8") != expected:
+                drifted.append(f"{name}: .github/{name} differs from governance/{name}")
+            continue
+
+        if target.is_file() and target.read_text(encoding="utf-8") == expected:
+            print(f"  unchanged  .github/{name}")
+            continue
+        TARGET_DIR.mkdir(parents=True, exist_ok=True)
+        target.write_text(expected, encoding="utf-8")
+        written.append(name)
+        print(f"  wrote      .github/{name}")
+
+    if args.check:
+        if drifted:
+            print("Community health files are out of sync:", file=sys.stderr)
+            for line in drifted:
+                print(f"  {line}", file=sys.stderr)
+            print(
+                "\nRun scripts/sync-community-files and commit the result.",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"  All {len(SYNCED_FILES)} community health files are in sync.")
+        return 0
+
+    if written:
+        print(f"\nUpdated {len(written)} file(s). Commit the result.")
+    else:
+        print("\nEverything was already up to date.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

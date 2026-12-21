@@ -1,4 +1,4 @@
-# Appendix B — Transport bindings
+# Appendix B: Transport bindings
 
 *Status: Informative*
 
@@ -12,17 +12,15 @@ The bindings here are non-normative: any transport satisfying the requirements i
 
 ### B.1.1 Producer endpoint conventions
 
-A producer offering SSE exposes two HTTP endpoints:
-
-- **Event stream endpoint:** `GET /aaep/v1/events` — the server-sent events stream.
-- **Reply endpoint:** `POST /aaep/v1/replies` — for `confirmation.reply`, `clarification.reply`, `subscription.renegotiate`, and `subscription.close` messages.
+A producer offering SSE exposes two HTTP endpoints
+- **Event stream endpoint:** `GET /aaep/v1/events`: the server-sent events stream.
+- **Reply endpoint:** `POST /aaep/v1/replies`: for `confirmation.reply`, `clarification.reply`, `subscription.renegotiate`, and `subscription.close` messages.
 
 Both endpoints SHOULD be served from the same origin (host:port). The path prefix `/aaep/v1` MAY be different per deployment but SHOULD be discoverable from the producer manifest.
 
 ### B.1.2 Establishing the subscription
 
-The subscriber initiates by POSTing a `subscription.request`:
-
+The subscriber initiates by POSTing a `subscription.request`
 ```http
 POST /aaep/v1/subscriptions HTTP/1.1
 Host: producer.example.com
@@ -43,8 +41,7 @@ Content-Type: application/json
 }
 ```
 
-The producer responds with either `subscription.accepted` or `subscription.rejected`:
-
+The producer responds with either `subscription.accepted` or `subscription.rejected`
 ```http
 HTTP/1.1 201 Created
 Content-Type: application/json
@@ -63,8 +60,7 @@ The subscriber then opens an SSE stream against the URL in the `Location` header
 
 ### B.1.3 SSE stream format
 
-The event stream uses standard SSE syntax. Each AAEP event is sent as a single SSE event:
-
+The event stream uses standard SSE syntax. Each AAEP event is sent as a single SSE event
 ```text
 event: aaep.event
 id: evt_8a3f5b22c91e4d7a
@@ -83,8 +79,7 @@ data: {"@context":"https://aaep-protocol.org/context/v1","type":"aaep:agent.stat
 
 ### B.1.4 Reply messages
 
-Replies are sent as HTTP POST to the reply endpoint:
-
+Replies are sent as HTTP POST to the reply endpoint
 ```http
 POST /aaep/v1/replies HTTP/1.1
 Host: producer.example.com
@@ -100,14 +95,12 @@ Content-Type: application/json
 }
 ```
 
-The producer responds with `204 No Content` on successful acceptance:
-
+The producer responds with `204 No Content` on successful acceptance
 ```http
 HTTP/1.1 204 No Content
 ```
 
-Or `400 Bad Request` for invalid replies (with body):
-
+Or `400 Bad Request` for invalid replies (with body)
 ```http
 HTTP/1.1 400 Bad Request
 Content-Type: application/json
@@ -120,8 +113,7 @@ Content-Type: application/json
 
 ### B.1.5 Reconnection with Last-Event-ID
 
-If the SSE stream disconnects, the subscriber MAY reconnect using the SSE-standard `Last-Event-ID` header:
-
+If the SSE stream disconnects, the subscriber MAY reconnect using the SSE-standard `Last-Event-ID` header
 ```http
 GET /aaep/v1/events?subscription_id=sub_8a4f2c9d HTTP/1.1
 Host: producer.example.com
@@ -134,21 +126,18 @@ The producer SHOULD resume the stream from the event after the specified `event_
 
 ### B.1.6 Required HTTP headers
 
-For SSE event stream:
-
+For SSE event stream
 - `Accept: text/event-stream`
 - `Cache-Control: no-cache`
 - `Authorization: <auth scheme>` (e.g., Bearer token)
 
-For reply POSTs:
-
+For reply POSTs
 - `Content-Type: application/json`
 - `Authorization: <auth scheme>`
 
 ### B.1.7 Browser compatibility
 
-Modern browsers' EventSource API supports the SSE pattern. Implementers building browser subscribers can use:
-
+Modern browsers' EventSource API supports the SSE pattern. Implementers building browser subscribers can use
 ```javascript
 const stream = new EventSource(
   `/aaep/v1/events?subscription_id=${subscriptionId}`,
@@ -167,12 +156,10 @@ EventSource handles reconnection automatically using `Last-Event-ID`.
 
 ### B.2.1 Endpoint conventions
 
-A WebSocket producer exposes a single endpoint:
-
+A WebSocket producer exposes a single endpoint
 - **WebSocket endpoint:** `wss://producer.example.com/aaep/v1/ws`
 
-The subprotocol identifier `aaep.v1` MUST be negotiated during the WebSocket handshake:
-
+The subprotocol identifier `aaep.v1` MUST be negotiated during the WebSocket handshake
 ```http
 GET /aaep/v1/ws HTTP/1.1
 Host: producer.example.com
@@ -184,8 +171,7 @@ Sec-WebSocket-Protocol: aaep.v1
 Authorization: Bearer eyJhbGciOi...
 ```
 
-The producer responds with `101 Switching Protocols`:
-
+The producer responds with `101 Switching Protocols`
 ```http
 HTTP/1.1 101 Switching Protocols
 Upgrade: websocket
@@ -196,8 +182,7 @@ Sec-WebSocket-Protocol: aaep.v1
 
 ### B.2.2 Frame format
 
-Each AAEP message (event or handshake message or reply) is sent as a single WebSocket text frame containing the JSON object:
-
+Each AAEP message (event or handshake message or reply) is sent as a single WebSocket text frame containing the JSON object
 ```text
 [Text frame] {"@context":"https://aaep-protocol.org/context/v1","type":"aaep:agent.session.started",...}
 [Text frame] {"@context":"https://aaep-protocol.org/context/v1","type":"aaep:agent.state.changed",...}
@@ -207,8 +192,7 @@ Each frame contains exactly one message. Binary frames SHOULD NOT be used for AA
 
 ### B.2.3 Handshake over WebSocket
 
-After the WebSocket connection is established, the subscriber sends the first AAEP message — typically `subscription.request`:
-
+After the WebSocket connection is established, the subscriber sends the first AAEP message: typically `subscription.request`
 ```json
 {
   "type": "subscription.request",
@@ -222,8 +206,7 @@ The producer responds with `subscription.accepted` or `subscription.rejected` in
 
 ### B.2.4 Reply messages
 
-Reply messages flow on the same WebSocket connection, as text frames in the subscriber-to-producer direction:
-
+Reply messages flow on the same WebSocket connection, as text frames in the subscriber-to-producer direction
 ```json
 {
   "type": "confirmation.reply",
@@ -242,8 +225,7 @@ WebSocket does not have native resumption. After disconnection, the subscriber M
 
 ### B.2.6 Close codes
 
-The WebSocket close frame carries a numeric code and optional reason string. AAEP-specific close codes are in the WebSocket private-use range:
-
+The WebSocket close frame carries a numeric code and optional reason string. AAEP-specific close codes are in the WebSocket private-use range
 | Code | Meaning |
 |---|---|
 | 4000 | Subscription closed cleanly (informational). |
@@ -259,24 +241,21 @@ Standard WebSocket close codes (1000, 1001, etc.) apply when the close is due to
 
 ### B.3.1 Pipe path convention
 
-A producer offering Windows named pipes opens a pipe at:
-
+A producer offering Windows named pipes opens a pipe at
 ```text
 \\.\pipe\aaep\<producer-id>
 ```
 
-The path components are case-insensitive but SHOULD use the casing the producer publishes in its manifest. For example, a producer with `agent_id: "retirement-planner"` opens:
-
+The path components are case-insensitive but SHOULD use the casing the producer publishes in its manifest. For example, a producer with `agent_id: "retirement-planner"` opens
 ```text
 \\.\pipe\aaep\retirement-planner
 ```
 
 ### B.3.2 Pipe creation parameters
 
-The producer creates the pipe with `CreateNamedPipe` using parameters that enable:
-
-- `PIPE_ACCESS_DUPLEX` — bidirectional access.
-- `PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT` — message-mode I/O.
+The producer creates the pipe with `CreateNamedPipe` using parameters that enable
+- `PIPE_ACCESS_DUPLEX`: bidirectional access.
+- `PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT`: message-mode I/O.
 - A security descriptor restricting access to the current user account (and optionally the SYSTEM account).
 - An output buffer of at least 1 MiB to accommodate large AAEP messages.
 
@@ -295,8 +274,7 @@ HANDLE hPipe = CreateNamedPipeA(
 
 ### B.3.3 Subscriber connection
 
-The subscriber connects with `CreateFile`:
-
+The subscriber connects with `CreateFile`
 ```c
 HANDLE hPipe = CreateFileA(
     "\\\\.\\pipe\\aaep\\retirement-planner",
@@ -313,8 +291,7 @@ HANDLE hPipe = CreateFileA(
 
 Each AAEP message is sent as a single Windows named-pipe message. Because the pipe is in message mode, message boundaries are preserved automatically. A single `WriteFile` / `ReadFile` call carries exactly one AAEP JSON document.
 
-For pipes opened in byte mode (less common), implementers MUST add explicit framing such as length-prefixed framing:
-
+For pipes opened in byte mode (less common), implementers MUST add explicit framing such as length-prefixed framing
 ```text
 [4-byte big-endian length] [JSON bytes]
 ```
@@ -331,8 +308,7 @@ Authentication is handled by the OS: the named pipe's security descriptor restri
 
 ### B.4.1 Socket path convention
 
-A producer offering Unix domain socket transport opens a socket at:
-
+A producer offering Unix domain socket transport opens a socket at
 - On Linux/BSD: `$XDG_RUNTIME_DIR/aaep/<producer-id>.sock` (typically `/run/user/<uid>/aaep/<producer-id>.sock`).
 - On macOS: `~/Library/Application Support/AAEP/<producer-id>.sock`.
 - Fallback: `/tmp/aaep-<uid>/<producer-id>.sock` if neither of the above is writable.
@@ -365,14 +341,12 @@ connect(sock, (struct sockaddr *)&addr, sizeof(addr));
 
 ### B.4.4 Message framing
 
-Unix domain sockets are byte streams; AAEP messages MUST be framed. The recommended framing is length-prefixed:
-
+Unix domain sockets are byte streams; AAEP messages MUST be framed. The recommended framing is length-prefixed
 ```text
 [4-byte big-endian length] [JSON bytes]
 ```
 
-An alternative is newline-delimited JSON (NDJSON):
-
+An alternative is newline-delimited JSON (NDJSON)
 ```text
 {"@context":"https://aaep-protocol.org/context/v1","type":"aaep:agent.session.started",...}\n
 {"@context":"https://aaep-protocol.org/context/v1","type":"aaep:agent.state.changed",...}\n
@@ -382,8 +356,7 @@ Implementers MUST pick one framing and use it consistently. The producer manifes
 
 ### B.4.5 Peer credentials
 
-For authentication, the producer uses platform-specific calls to retrieve the connecting process's credentials:
-
+For authentication, the producer uses platform-specific calls to retrieve the connecting process's credentials
 - Linux/BSD: `SO_PEERCRED` socket option, returning UID, GID, PID.
 - macOS: `LOCAL_PEERCRED` socket option.
 
@@ -393,8 +366,7 @@ The producer SHOULD verify that the connecting process belongs to the expected u
 
 ### B.5.1 Service definition
 
-The recommended gRPC service definition uses Protocol Buffers wrapping AAEP JSON:
-
+The recommended gRPC service definition uses Protocol Buffers wrapping AAEP JSON
 ```protobuf
 syntax = "proto3";
 
@@ -454,8 +426,7 @@ async def make_subscription_requests():
 
 ### B.5.3 Authentication
 
-gRPC supports mutual TLS via channel credentials. Implementers SHOULD configure:
-
+gRPC supports mutual TLS via channel credentials. Implementers SHOULD configure
 - TLS 1.2 or higher.
 - Mutual certificate authentication.
 - Optional JWT or OAuth tokens via the `Authorization` metadata key.
@@ -472,8 +443,7 @@ JSON-RPC 2.0 messages are framed by newline, one JSON object per line. Each line
 
 ### B.6.2 JSON-RPC envelope
 
-AAEP messages are wrapped in JSON-RPC 2.0 envelopes:
-
+AAEP messages are wrapped in JSON-RPC 2.0 envelopes
 **Notification (event from producer to subscriber):**
 
 ```json
@@ -550,8 +520,7 @@ AAEP messages are wrapped in JSON-RPC 2.0 envelopes:
 
 ### B.6.4 Process lifecycle
 
-The subscriber typically spawns the producer as a child process:
-
+The subscriber typically spawns the producer as a child process
 ```python
 import subprocess
 import json
@@ -601,7 +570,7 @@ Regardless of transport, a producer SHOULD publish its manifest at `/.well-known
 
 ### B.7.2 Transport fallback
 
-If a subscriber's preferred transport fails (e.g., WebSocket blocked by a proxy), the subscriber MAY fall back to an alternative listed in the manifest (e.g., SSE). The fallback is at the subscriber's discretion and does not require renegotiating AAEP capabilities — the subscription handshake re-occurs naturally on the new transport.
+If a subscriber's preferred transport fails (e.g., WebSocket blocked by a proxy), the subscriber MAY fall back to an alternative listed in the manifest (e.g., SSE). The fallback is at the subscriber's discretion and does not require renegotiating AAEP capabilities: the subscription handshake re-occurs naturally on the new transport.
 
 ### B.7.3 Multi-transport producers
 
@@ -609,8 +578,7 @@ A single producer MAY simultaneously serve subscriptions over multiple transport
 
 ## B.8 Reference implementations
 
-Reference implementations of each transport binding are in the AAEP repository:
-
+Reference implementations of each transport binding are in the AAEP repository
 - SSE: [`examples/producers/python-langchain/`](../../examples/producers/python-langchain/)
 - WebSocket: [`examples/subscribers/web-subscriber-react/`](../../examples/subscribers/web-subscriber-react/)
 - Windows named pipes: [`examples/subscribers/narrator-bridge-prototype/`](../../examples/subscribers/narrator-bridge-prototype/)

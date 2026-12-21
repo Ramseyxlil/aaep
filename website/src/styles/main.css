@@ -1,4 +1,4 @@
-/* AAEP — Agent Accessibility Event Protocol
+/* AAEP: Agent Accessibility Event Protocol
  * Minimalist black-and-white technical specification stylesheet.
  * Inspired by W3C, IETF, and the HTML Living Standard.
  */
@@ -106,10 +106,17 @@ body {
   font-size: 0.95rem;
 }
 
-.site-nav {
+.site-nav ul {
   display: flex;
   gap: 1.5rem;
   align-items: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.site-nav li {
+  margin: 0;
 }
 
 .site-nav a {
@@ -506,7 +513,7 @@ hr {
     align-items: flex-start;
   }
   
-  .site-nav {
+  .site-nav ul {
     gap: 1rem;
     flex-wrap: wrap;
   }
@@ -522,6 +529,14 @@ hr {
   h2 {
     font-size: 1.35rem;
   }
+}
+
+.site-footer-meta p {
+  margin: 0 0 0.5rem;
+}
+
+.site-footer-meta p:last-child {
+  margin-bottom: 0;
 }
 
 /* Focus states for keyboard navigation */

@@ -1,261 +1,228 @@
 # AAEP Security Policy
 
-This document explains how to report security vulnerabilities in the Agent Accessibility Event Protocol, its reference implementations, and its tooling. It also describes our handling process, supported versions, and recognition for security researchers.
-
-**Please do not file public issues for security vulnerabilities.** Use the private reporting channels described below.
+This document explains how to report security vulnerabilities in the Agent Accessibility Event Protocol, its reference implementations, and its tooling. It also describes the handling process, supported versions, and credit for reporters.
 
 ---
 
-## 1. What's in scope
+## 1. Do not report security issues in public
 
-This policy covers:
+Please do **not** report a suspected vulnerability in:
 
-- The AAEP specification (when an ambiguity creates security risk)
-- All official JSON Schemas under `schemas/`
-- Reference implementations in `examples/producers/` and `examples/subscribers/`
-- The conformance suite (`conformance/`)
-- The official CLI tools (`tools/aaep-tools/`)
-- The website source (`website/`) including any forms or interactive elements
-- Cryptographic recommendations in the spec (signed manifests, capability negotiation)
+- Public GitHub Issues
+- GitHub Discussions
+- Pull requests, commit messages, or code comments
+- Social media, blogs, chat rooms, or conference talks
 
-This policy does NOT cover:
+Use **GitHub Private Vulnerability Reporting** or **security@aaep-protocol.org** instead. Both channels are described in section 3.
 
-- Third-party implementations of AAEP not maintained by this project. Report those to their respective maintainers.
-- Vulnerabilities in upstream dependencies that don't affect AAEP code (report to the dependency maintainer; we may add a notice if relevant).
-- Theoretical attacks that require capabilities the threat model doesn't grant (see §6).
-
-If you're unsure whether something is in scope, report it. We'd rather triage out-of-scope reports than miss a real one.
+A public post gives attackers the same information it gives maintainers, and does it before a fix exists. If you have already posted something publicly, tell us through one of the private channels and we will work out what to do next.
 
 ---
 
-## 2. How to report
+## 2. Who handles reports
 
-### 2.1 Preferred channel: encrypted email
+AAEP currently has **one maintainer**: Abdulrafiu Izuafa. Reports go to that maintainer. There is no security team, no on-call rotation, and no bug bounty.
 
-Email **security@aaep-protocol.org**.
+The timelines in section 5 are the project's commitments, and they account for that. If more maintainers join, this section and those timelines will be revised.
 
-Encrypt your message with the AAEP security team's PGP key. The key is published at:
+---
 
-- https://aaep-protocol.org/security-team.asc
-- The `keys/` directory in this repository
-- Key servers (search for `security@aaep-protocol.org`)
+## 3. How to report
 
-The key fingerprint will be published in the first release notice and the website. During the bootstrap period, the key is held by the Protocol Architect (Abdulrafiu Izuafa).
+### 3.1 Main channel: GitHub Private Vulnerability Reporting
 
-### 2.2 GitHub private vulnerability reporting
+**Open a private report here: https://github.com/Ramseyxlil/aaep/security/advisories/new**
 
-You may use GitHub's [private vulnerability reporting feature](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability). Go to the repository's Security tab → "Report a vulnerability."
+This is the preferred route. The report stays private to the maintainer, it keeps the discussion, the patch, and the published advisory in one place, and it lets us request a CVE and credit you without copying details between systems. You need a GitHub account, and nothing else.
 
-This routes to the same team as the email channel.
+You can also reach the same form from the repository's **Security** tab by selecting "Report a vulnerability."
 
-### 2.3 What to include
+### 3.2 Second channel: email
 
-Your report should include enough information for us to reproduce and assess the issue:
+Email **security@aaep-protocol.org** if you cannot use GitHub, or if you would rather make first contact before writing anything up.
 
-- A clear description of the vulnerability
-- Steps to reproduce
-- Affected versions, components, and configurations
-- Proof of concept if you have one (we'll never publish it without your permission)
-- Your assessment of the severity
-- Whether you've disclosed this to anyone else
-- Your preferred name for hall of fame attribution (or "anonymous")
+This channel exists so that not having a GitHub account is never a reason a vulnerability goes unreported. Use it to open the conversation, to ask whether something is in scope, or to say that you have found something and need somewhere to send it.
 
-You do not need to:
+**Send the sensitive details through Private Vulnerability Reporting.** A reply to your email will invite you into a private advisory, and the reproduction steps, proof of concept, and affected versions belong there rather than in an inbox. The project does not publish a PGP key, so do not encrypt your email, and do not put a working exploit in one.
+
+### 3.3 What to include in a report
+
+Include enough for the issue to be reproduced and assessed:
+
+- A clear description of the vulnerability and what it lets an attacker do
+- Step by step instructions to reproduce it
+- The affected component and version, for example `aaep-conformance 1.0.0`, a specific schema file, or a specific spec chapter
+- The environment you saw it in: operating system, Python or Node version, transport in use
+- A proof of concept if you have one. It will not be published without your permission.
+- Your own view of the severity and of who is exposed
+- Whether you have disclosed this to anyone else, and whether any disclosure deadline already applies
+- How you want to be credited, or that you would rather stay anonymous
+
+You do **not** need to:
 
 - Be a security professional
-- Provide a fix (we'll figure that part out)
-- Have a CVE number (we'll request one if needed)
-- Have explored every implication (just report what you found)
+- Supply a patch
+- Hold a CVE identifier, we will request one if the issue warrants it
+- Have worked out every consequence, report what you actually found
+
+### 3.4 Reporting something that is not a security issue
+
+For ordinary bugs, open a public issue with the bug report form. If you are unsure which it is, report it privately. Routing an over-cautious report to the public tracker costs nothing, and the reverse cannot be undone.
 
 ---
 
-## 3. Our response
+## 4. What is in scope
 
-### 3.1 Timeline commitments
+In scope:
 
-| Stage | Timeframe |
+- The AAEP specification, where an ambiguity creates a security risk
+- The JSON Schemas under `schemas/`
+- The conformance suite under `conformance/`
+- The command line tools under `tools/aaep-tools/`
+- The reference producers, subscribers, bridges, and extensions under `examples/`
+- The website source under `website/`
+- The project's CI workflows and release process
+
+Out of scope:
+
+- Third party implementations of AAEP that this project does not maintain. Report those to their maintainers.
+- Vulnerabilities in upstream dependencies that do not affect AAEP code. Report those upstream. We will still update the dependency.
+- Attacks that require conditions the threat model does not grant, see section 7.
+
+If you are unsure whether something is in scope, report it.
+
+---
+
+## 5. Response timelines
+
+| Stage | Commitment |
 |---|---|
-| Acknowledgment of receipt | Within 2 business days |
-| Initial severity assessment | Within 5 business days |
-| Detailed response with action plan | Within 10 business days |
-| Patch released for critical/high severity | Within 30 days |
-| Patch released for medium severity | Within 90 days |
-| Patch released for low severity | Within 180 days |
+| Acknowledgement that the report was received | Within **3 working days** |
+| First assessment, including whether it is confirmed and an initial severity | Within **10 working days** |
+| Agreed remediation and disclosure plan | With or shortly after the first assessment |
+| Fix for critical and high severity issues | Within **30 days** of confirmation |
+| Fix for medium severity issues | Within **90 days** of confirmation |
+| Fix for low severity issues | Within **180 days** of confirmation |
 
-These are commitments, not approximations. If we miss a timeline, you'll be told why and given a revised estimate.
+Working days means Monday to Friday, excluding public holidays where the maintainer lives.
 
-### 3.2 Severity assessment
+The first two rows are commitments. The fix timelines are targets, and depend on the size of the fix. **If a target is going to slip, you will be told why and given a new date**, before the original date passes.
 
-We use the [CVSS 3.1 Base Score](https://www.first.org/cvss/) as a starting point but adjust based on context. AAEP-specific severity considerations:
+### 5.1 Severity
 
-- **Critical:** Vulnerabilities that could compromise the safety contract (e.g., bypassing irreversible+high+default_reject enforcement), expose secrets at rest, or allow agents to misrepresent themselves to AT.
-- **High:** Vulnerabilities that allow privilege escalation, unauthorized event injection, or man-in-the-middle attacks against the transport layer.
-- **Medium:** Vulnerabilities that allow information disclosure (other than secrets), denial of service against a single producer/subscriber, or schema-validation bypass.
-- **Low:** Vulnerabilities with minimal practical impact, requiring unrealistic prerequisites, or affecting only optional features.
+[CVSS 3.1](https://www.first.org/cvss/) is the starting point, adjusted for AAEP context:
 
-### 3.3 What we'll do
+- **Critical:** defeats the safety contract, for example bypassing enforcement of an irreversible, high risk action that should default to reject; exposes secrets; or lets an agent misrepresent its identity to assistive technology.
+- **High:** privilege escalation, unauthorized event injection, or an attack on the transport that lets a third party read or alter events in transit.
+- **Medium:** information disclosure other than secrets, denial of service against a single producer or subscriber, or a schema validation bypass.
+- **Low:** limited practical impact, unrealistic prerequisites, or an optional feature only.
 
-Once a report is confirmed, we will:
+### 5.2 What happens after a report is confirmed
 
-1. Assign an internal tracking ID.
-2. Work with you on a coordinated disclosure timeline (see §4).
-3. Develop and test a patch.
-4. Request a CVE if the vulnerability warrants one.
-5. Prepare a security advisory.
-6. Release patched versions of affected components.
-7. Publish the advisory on the announcement channel and in GitHub Security Advisories.
-8. Credit you in the advisory (with your preferred name or anonymously, per your choice).
-
----
-
-## 4. Coordinated disclosure
-
-We follow a coordinated disclosure model. The default timeline is **90 days** from initial report to public disclosure. This may be:
-
-- **Shortened** if a patch is ready earlier and there's no benefit to delay.
-- **Extended by mutual agreement** if more time is genuinely needed (e.g., to give downstream implementers time to update).
-- **Shortened unilaterally** if the vulnerability is being actively exploited in the wild.
-
-Public disclosure means:
-
-- A security advisory published on the website and GitHub Security Advisories
-- Notification to known production users via the security mailing list
-- Inclusion in `CHANGELOG.md` of the patched release
-- Attribution to the reporter (unless they prefer anonymity)
-
-You may not disclose publicly before the coordinated date except in two cases:
-
-1. **Active exploitation:** if the vulnerability is being exploited in the wild and users need immediate notification, we may agree on accelerated disclosure.
-2. **Unresponsive maintainer:** if we miss our timeline commitments without explanation for an extended period, you may disclose. We don't anticipate this happening, but we acknowledge your right to protect users.
+1. The report is tracked in a private GitHub Security Advisory.
+2. A disclosure date is agreed with you, see section 6.
+3. A fix is written and tested.
+4. A CVE is requested if the issue warrants one.
+5. Patched versions of the affected components are released.
+6. The advisory is published through GitHub Security Advisories.
+7. The fix is recorded in `CHANGELOG.md`.
+8. You are credited, if you want to be, see section 6.2.
 
 ---
 
-## 5. Supported versions
+## 6. Coordinated disclosure
 
-Security patches are released for:
+The default is **90 days** from the date a report is received to public disclosure. Within that window the issue stays private.
 
-| Version branch | Status | Receives security patches? |
-|---|---|---|
-| 1.x.y (current major) | Active | Yes |
-| 0.x.y (pre-1.0 betas) | Deprecated | No (please upgrade) |
+The date can move:
 
-When AAEP 2.0.0 ships, the support matrix will update:
+- **Earlier**, when a fix is ready and released and there is nothing to gain from waiting.
+- **Later**, by mutual agreement, for example to give known downstream implementers time to update.
+- **Earlier without agreement**, if the vulnerability is being exploited and users need to know now.
 
-- 2.x.y will become the active branch.
-- 1.x.y will remain supported for security patches per the LTS policy in `GOVERNANCE.md` §5.3 (5 years of full support + 2 years of security-only patches after).
+Public disclosure means the advisory is published through [GitHub Security Advisories](https://github.com/Ramseyxlil/aaep/security/advisories) and the fix is recorded in `CHANGELOG.md`. There is no separate mailing list or announcement channel to subscribe to.
 
-You can verify the current supported versions at https://aaep-protocol.org/security/supported-versions.
+**To be notified when an advisory is published**, watch the repository: select **Watch**, then **Custom**, then tick **Security alerts**. That is the supported way to hear about AAEP advisories as they go out.
+
+You are asked not to disclose before the agreed date, with two exceptions. You may disclose if the vulnerability is being actively exploited and users need immediate warning, and you may disclose if the project misses its section 5 commitments without explanation for an extended period.
+
+### 6.1 Safe harbor
+
+For research that follows this policy, the project commits to:
+
+1. Not pursue legal action against you.
+2. Work with you to understand and fix the issue.
+3. Not require a non-disclosure agreement as a condition of accepting your report.
+
+In return, you are asked to:
+
+1. Avoid privacy violations, data destruction, and service disruption.
+2. Only interact with systems and accounts you own or have permission to test.
+3. Stop at the point where you have demonstrated the issue, rather than exploiting it further.
+4. Give the project reasonable time to respond before disclosing.
+5. Comply with the law in your jurisdiction.
+
+If the law where you are makes any of this ambiguous, get in touch before testing.
+
+### 6.2 Credit
+
+Reporters are credited by default in two places: the published **GitHub Security Advisory** and the **`CHANGELOG.md`** entry for the release that carries the fix.
+
+Credit uses whatever name or handle you ask for, with a link if you want one. Say in your report that you would rather be anonymous, or credited as "an independent researcher", and that is what both places will say. You can change your mind at any point before publication. Credit is never contingent on the severity of the issue or on you supplying a patch.
+
+Credit is recognition only. The project does not run a bug bounty and does not pay for reports.
 
 ---
 
-## 6. Threat model
+## 7. Threat model
 
-AAEP's reference threat model assumes:
+The reference threat model treats the following as **trusted**:
 
-**Trusted:**
-- The user (the human running an AT)
-- The user's AT software itself
-- The AT's local environment (OS, IPC mechanisms)
+- The human operating the assistive technology
+- The assistive technology software itself
+- The local environment the assistive technology runs in, meaning the operating system and its IPC mechanisms
 
-**Untrusted:**
-- The network between producer and subscriber (unless explicitly secured)
+And the following as **untrusted**:
+
+- The network between producer and subscriber, unless it has been explicitly secured
 - Other software on the user's machine that could intercept events
-- Third-party producers and bridges
+- Third party producers and bridges
 
-**Out of scope:**
-- An attacker with full root/admin on the user's machine (game over regardless)
-- Side-channel attacks on TLS implementations (defer to TLS spec)
-- Compromised AT software (we trust the AT we're talking to)
+The following are **outside** the model:
 
-Vulnerabilities that only manifest under out-of-scope conditions are noted but typically not classified as security issues for AAEP itself.
+- An attacker with root or administrator access on the user's machine
+- Side channel attacks on TLS implementations, which are deferred to the TLS specifications
+- Compromised assistive technology, which the protocol has to trust in order to function
 
----
-
-## 7. Hall of fame
-
-We recognize security researchers who report vulnerabilities responsibly. Hall of fame is maintained at:
-
-- https://aaep-protocol.org/security/hall-of-fame
-- `security/HALL_OF_FAME.md` in the repository
-
-To be added, your report must:
-
-- Be the first to describe a specific issue
-- Result in a security advisory (i.e., a real fix shipped)
-- Comply with this policy
-
-You may decline attribution and remain anonymous. The hall of fame is non-monetary recognition. We do not run a bug bounty program at this time.
+Issues that only occur under the conditions above are recorded but are not usually classified as AAEP vulnerabilities. Report them anyway if you think the boundary is drawn in the wrong place, since the model itself can be wrong.
 
 ---
 
-## 8. Safe harbor
+## 8. Supported versions
 
-We commit to:
+| Version line | Receives security fixes |
+|---|---|
+| 1.x | Yes |
+| 0.x | No, please upgrade |
 
-1. Not pursue legal action against security researchers who comply with this policy.
-2. Work with researchers to understand and resolve issues quickly.
-3. Recognize researchers publicly with their consent.
-4. Not require researchers to sign non-disclosure agreements as a condition of acceptance.
+Fixes land on the latest release of the 1.x line. Older 1.x patch releases are not backported to; upgrading to the current 1.x release is the supported path to a fix.
 
-Researchers, in turn, commit to:
-
-1. Make a good faith effort to avoid privacy violations, destruction of data, or interruption of services.
-2. Provide reasonable time for us to address issues before public disclosure.
-3. Not exploit issues beyond what's necessary to demonstrate them.
-4. Comply with the laws of their jurisdiction.
-
-If you're a security researcher operating in a jurisdiction where our policy creates legal ambiguity, contact us before testing. We'd rather help you research safely than have you avoid AAEP entirely.
+There are no long term support branches, because there is not yet a second major version that would need one.
 
 ---
 
-## 9. PGP key information
+## 9. Changes to this policy
 
-The AAEP security team's PGP key:
-
-```
-Key type:     RSA 4096
-User ID:      AAEP Security <security@aaep-protocol.org>
-Fingerprint:  TO BE PUBLISHED at v1.0.0 release
-```
-
-The fingerprint will be:
-
-1. Announced in the v1.0.0 release notice
-2. Published at https://aaep-protocol.org/security-team.asc
-3. Signed by the Protocol Architect's personal key (also published)
-4. Available from public key servers
-
-Verify the key's fingerprint via multiple channels before sending sensitive reports.
+The maintainer changes this policy by opening a pull request against `governance/SECURITY.md`, so every revision is reviewable in the repository's history before and after it lands. Changes are noted in `CHANGELOG.md`.
 
 ---
 
-## 10. Reporting non-security bugs
+## 10. Related files
 
-If you have a bug that isn't a security issue, please file a public GitHub issue. We triage public issues actively and you'll typically get a response within a week.
+- Machine readable contact information: [`/.well-known/security.txt`](https://aaep-protocol.org/.well-known/security.txt), per [RFC 9116](https://www.rfc-editor.org/rfc/rfc9116)
+- Project governance and the ACP process: [`GOVERNANCE.md`](GOVERNANCE.md)
+- How to contribute: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Community standards: [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
+- Security considerations in the specification: [`spec/10-security.md`](../spec/10-security.md)
 
-If you're not sure whether something is a security issue, err on the side of reporting it privately. We'll route it to the right place from there.
-
----
-
-## 11. Updates to this policy
-
-This document may be amended by an ACP at the constitutional decision tier (`GOVERNANCE.md` §3.4). Changes that materially weaken our security commitments require:
-
-1. 60-day public review (extended from the standard 30 days for constitutional changes)
-2. Two-thirds supermajority of the Steering Committee
-3. Explicit notification on the announcement channel
-
-Material updates appear in `CHANGELOG.md`.
-
----
-
-## 12. Acknowledgments
-
-This security policy draws on:
-
-- [security.txt](https://securitytxt.org/) — disclosure channel conventions
-- [GitHub Security Advisories guidance](https://docs.github.com/en/code-security/security-advisories)
-- [OpenSSF Best Practices](https://bestpractices.coreinfrastructure.org/) — security maturity model
-- The [disclose.io](https://disclose.io/) safe harbor model
-
-We thank these projects for advancing the state of coordinated disclosure in open source.
+This policy draws on the conventions established by [security.txt](https://securitytxt.org/), [GitHub Security Advisories](https://docs.github.com/en/code-security/security-advisories), the [OpenSSF Best Practices](https://www.bestpractices.dev/) criteria, and the [disclose.io](https://disclose.io/) safe harbor model.

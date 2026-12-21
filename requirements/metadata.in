@@ -1,0 +1,2 @@
+# Tools that validate CITATION.cff and codemeta.json. CI only.
+cffconvert

@@ -8,12 +8,11 @@ This registry is maintained by the Steering Committee. Changes to the registry r
 
 ## What gets listed here
 
-An extension qualifies for the registry when it:
-
+An extension qualifies for the registry when it
 1. Has an extension manifest (`extension.json`) conforming to the AAEP extension manifest schema
 2. Has been reviewed through the ACP process or shipped with v1.0.0
 3. Has a maintained reference implementation OR is documented in the specification appendix
-4. Has a Steering Committee–assigned namespace prefix
+4. Has a namespace prefix assigned by the Steering Committee
 5. Commits to backward-compatible evolution within its major version
 
 Extensions that fail any of these criteria may still exist and be useful, but are not listed here. The registry is not a complete catalog of AAEP-compatible extensions; it's the curated set the project supports.
@@ -26,7 +25,7 @@ Extensions that fail any of these criteria may still exist and be useful, but ar
 
 These extensions ship in the main repository alongside the specification and are subject to the same governance and stability commitments.
 
-#### `aaep-ext-african-languages` — Multilingual African Languages
+#### `aaep-ext-african-languages`: Multilingual African Languages
 
 | Field | Value |
 |---|---|
@@ -39,9 +38,9 @@ These extensions ship in the main repository alongside the specification and are
 | Capability signal | `aaep-ext-african-languages-1.0` |
 | Maintainer | Abdulrafiu Izuafa (`Abdulrafiu@izusoft.tech`) |
 
-First-class translation support for Yoruba, Hausa, and Igbo. Demonstrates the **content extension pattern** — adds translations and locale-aware metadata without changing core protocol semantics.
+First-class translation support for Yoruba, Hausa, and Igbo. Demonstrates the **content extension pattern**: adds translations and locale-aware metadata without changing core protocol semantics.
 
-#### `aaep-ext-medical-hipaa` — Medical HIPAA-Aware Extension
+#### `aaep-ext-medical-hipaa`: Medical HIPAA-Aware Extension
 
 | Field | Value |
 |---|---|
@@ -54,7 +53,7 @@ First-class translation support for Yoruba, Hausa, and Igbo. Demonstrates the **
 | Capability signal | `aaep-ext-medical-hipaa-1.0` |
 | Maintainer | Abdulrafiu Izuafa (`Abdulrafiu@izusoft.tech`) |
 
-PHI redaction rules, BAA capability negotiation, medical-domain risk classification, and HL7-aligned audit metadata for healthcare deployments. Demonstrates the **profile extension pattern** — adds privacy and security constraints with new envelope fields and event subtypes.
+PHI redaction rules, BAA capability negotiation, medical-domain risk classification, and HL7-aligned audit metadata for healthcare deployments. Demonstrates the **profile extension pattern**: adds privacy and security constraints with new envelope fields and event subtypes.
 
 ### Reserved namespaces for upcoming extensions
 
@@ -74,8 +73,7 @@ Reservations expire after 18 months if no implementation work has begun. Reserva
 
 ## Namespace conventions
 
-Extension namespaces follow these rules:
-
+Extension namespaces follow these rules
 1. **Format:** `ext_<domain>_<focus>` where `<domain>` is the broad area (medical, education, language) and `<focus>` is the specific subdomain
 2. **Lowercase only:** `ext_medical_hipaa`, not `ext_Medical_HIPAA`
 3. **Underscores between words:** `ext_african_languages`, not `ext-african-languages`
@@ -84,14 +82,13 @@ Extension namespaces follow these rules:
 The namespace appears as the prefix on all extension-specific fields:
 - `ext_medical_hipaa.audit_metadata` (envelope field)
 - `ext_medical_hipaa.baa_in_force` (capability field)
-- `aaep:agent.medical.alert` (event type — uses domain shorthand for readability)
+- `aaep:agent.medical.alert` (event type: uses domain shorthand for readability)
 
 ---
 
 ## Registration process
 
-To register a new extension:
-
+To register a new extension
 1. **Develop the extension** with a working reference implementation. Half-finished concepts don't qualify.
 2. **Write an ACP** that includes:
    - Problem statement (what gap does this extension fill?)
@@ -111,8 +108,7 @@ Process duration is typically 6-12 weeks from ACP submission to registry inclusi
 
 ## Deprecation and removal
 
-Registered extensions follow the same deprecation policy as the core protocol ([`GOVERNANCE.md`](./GOVERNANCE.md) §5.2):
-
+Registered extensions follow the same deprecation policy as the core protocol ([`GOVERNANCE.md`](./GOVERNANCE.md) §5.2)
 - **Optional extensions** must be deprecated for at least one major version before removal
 - **Deprecation announcement** must appear in the changelog and the extension's manifest (`deprecated: true` field)
 - **Rationale** must be documented in the deprecation ACP
@@ -124,8 +120,7 @@ When an extension is removed from the registry, its namespace remains reserved f
 
 ## Conformance classes
 
-Each registered extension declares one of four conformance classes:
-
+Each registered extension declares one of four conformance classes
 | Class | Meaning |
 |---|---|
 | **Informational** | Optional; producers and subscribers MAY implement; absent extensions don't affect AAEP conformance |
@@ -133,14 +128,13 @@ Each registered extension declares one of four conformance classes:
 | **Required for profile** | Required for a specific deployment profile (e.g., healthcare); core AAEP conformance unaffected |
 | **Normative** | Affects core protocol semantics; rare, requires constitutional ACP approval |
 
-Both currently-registered extensions are **Informational** — they add capabilities without requiring adoption. The medical extension may be promoted to **Required for profile** for HIPAA deployments in a future ACP.
+Both currently-registered extensions are **Informational**: they add capabilities without requiring adoption. The medical extension may be promoted to **Required for profile** for HIPAA deployments in a future ACP.
 
 ---
 
 ## Third-party extensions
 
-Implementations are welcome to create AAEP extensions not in this registry. Such extensions:
-
+Implementations are welcome to create AAEP extensions not in this registry. Such extensions
 - Should use a unique namespace prefix (typically the organization's reverse-DNS name, e.g., `org_example_widget`)
 - Are not eligible for canonical extension status
 - Don't receive Steering Committee review
@@ -155,16 +149,15 @@ If a third-party extension reaches sufficient adoption (multiple independent imp
 
 This document is maintained by the Steering Committee. Routine updates (registering new extensions, updating versions, expiring reservations) require simple PR approval by Maintainers. Structural changes (modifying the conformance classes, changing the registration process) require an ACP at the constitutional decision tier ([`GOVERNANCE.md`](./GOVERNANCE.md) §3.4).
 
-Material changes are announced in the CHANGELOG and on the announcement channel.
+Material changes are recorded in the CHANGELOG. There is no separate announcement channel; watch the repository's releases to be notified.
 
 ---
 
 ## Acknowledgments
 
-The registry structure draws on:
-
-- [IANA Considerations](https://www.iana.org/assignments/iana-considerations/iana-considerations.xhtml) — for namespace allocation conventions
-- [W3C Extension Specifications policy](https://www.w3.org/TR/process/#extension-specs) — for the canonical-vs-third-party distinction
-- The [CSS Working Group's vendor prefix policy](https://www.w3.org/2003/01/css-shipping-prefixes.html) — for namespace stability commitments
+The registry structure draws on
+- [IANA protocol registries](https://www.iana.org/protocols): namespace allocation conventions
+- [W3C Extension Specifications policy](https://www.w3.org/TR/process/#extension-specs): for the canonical-vs-third-party distinction
+- The [CSS Working Group's vendor prefix policy](https://www.w3.org/2003/01/css-shipping-prefixes.html): for namespace stability commitments
 
 Acknowledgments to these communities for working through registry governance problems that AAEP can learn from rather than rediscover.

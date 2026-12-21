@@ -1,4 +1,4 @@
-# Chapter 4 — Core event types
+# Chapter 4: Core event types
 
 *Status: Normative*
 
@@ -8,8 +8,7 @@ This chapter defines the **twelve core event types** of AAEP. Each type is speci
 
 This is the longest and most frequently-referenced chapter of the specification. Implementers SHOULD treat this chapter as the canonical reference when integrating AAEP into a producer or subscriber.
 
-The twelve core types are grouped into four families:
-
+The twelve core types are grouped into four families
 | Family | Event types | Purpose |
 |---|---|---|
 | **Lifecycle** | `agent.session.started`, `agent.session.completed`, `agent.session.errored`, `agent.session.cancelled` | Bound the beginning and end of an agent session. |
@@ -286,8 +285,7 @@ Reasoning state events describe the producer's internal state and progress throu
 
 **Standard state values (informative):**
 
-The following state strings are recommended for interoperability:
-
+The following state strings are recommended for interoperability
 | State | Description |
 |---|---|
 | `"idle"` | Producer is not actively working. |
@@ -345,8 +343,7 @@ Producers MAY use other state strings as long as they are consistently meaningfu
 |---|---|---|
 | `progress` | object | Progress information; see below. |
 
-The `progress` object MUST contain at least one of:
-
+The `progress` object MUST contain at least one of
 | Field | Type | Description |
 |---|---|---|
 | `percent` | number (0-100) | Completion percentage. |
@@ -793,8 +790,7 @@ Producers SHOULD use `tool_call_id` for unambiguous pairing, especially when mul
 
 ### 4.5.3 Confirmation pairing
 
-A producer that emits `agent.awaiting.confirmation` MUST NOT proceed with the associated action until either:
-
+A producer that emits `agent.awaiting.confirmation` MUST NOT proceed with the associated action until either
 - A valid confirmation reply matching the `reply_token` arrives indicating `"accept"`, OR
 - The `timeout_seconds` elapses and the `default_decision` is `"accept"`.
 

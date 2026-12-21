@@ -1,0 +1,169 @@
+# Supply chain checks.
+#
+# Four independent jobs, each answering a different question:
+#
+#   pip-audit     Do the installed Python dependencies have known advisories?
+#   npm-audit     Same question for the Node packages.
+#   secret-scan   Has a credential ever been committed, anywhere in history?
+#   dependency-review  Does this pull request add a vulnerable dependency?
+#
+# The audits run weekly as well as on push, because an advisory published
+# today applies to a dependency that was pinned months ago. Nothing here
+# changes a version: upgrades are a deliberate, reviewed act, so these jobs
+# report and fail rather than opening pull requests. Dependabot handles the
+# proposing, in .github/dependabot.yml.
+
+name: Supply Chain
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Mondays at 09:00 UTC
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  pip-audit:
+    name: pip-audit (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - conformance
+          - tools/aaep-tools
+          - examples/producers/python-minimal
+          - examples/producers/python-langchain
+          - examples/producers/python-anthropic-sdk
+          - examples/producers/python-microsoft-agent-framework
+          - examples/subscribers/cli-debug
+          - examples/subscribers/narrator-bridge-prototype
+          - examples/bridges/mcp-aaep-bridge
+          - examples/bridges/opentelemetry-aaep-bridge
+          - examples/extensions/medical-hipaa
+          - examples/extensions/multilingual-african-languages
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install pip-audit
+        run: pip install --require-hashes -r requirements/audit.txt
+
+      - name: Audit ${{ matrix.package }}
+        env:
+          PACKAGE_DIR: ${{ matrix.package }}
+        run: |
+          echo "Auditing ${PACKAGE_DIR}"
+          # Resolve the package's real dependency tree into a throwaway
+          # environment, then audit what actually got installed. Auditing the
+          # pyproject ranges alone would miss transitive dependencies, which
+          # is where most advisories land.
+          python -m venv /tmp/audit-venv
+          /tmp/audit-venv/bin/pip install --quiet "./${PACKAGE_DIR}"
+          SITE_PACKAGES=$(/tmp/audit-venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+          # --strict fails on an advisory with no fix available too. A known
+          # vulnerability with no fix is still something to know about.
+          pip-audit --strict --progress-spinner off --desc on --path "${SITE_PACKAGES}"
+
+  npm-audit:
+    name: npm audit (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: examples/producers/typescript-minimal
+            install: npm ci
+          - package: examples/subscribers/web-subscriber-react
+            # See the note on the install step below.
+            install: npm install
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Node 20
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.package }}
+        # npm ci installs exactly what package-lock.json pins; npm install may
+        # resolve something newer. web-subscriber-react's lockfile is currently
+        # out of sync with its package.json (transitive @emnapi/* drift), so
+        # npm ci fails there. Regenerating that lockfile means updating
+        # dependencies, which is deliberately out of scope here, so the
+        # install command is per package until it is fixed.
+        run: ${{ matrix.install }}
+
+      - name: Audit ${{ matrix.package }}
+        working-directory: ${{ matrix.package }}
+        # Fails on moderate and above. Low severity findings are reported in
+        # the log but do not fail the run.
+        run: |
+          npm audit --audit-level=moderate
+          echo "--- full report, including low severity ---"
+          npm audit --audit-level=low || true
+
+  secret-scan:
+    name: Secret scan (full history)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # gitleaks scans history, so it needs all of it. A secret removed in
+          # a later commit is still a leaked secret.
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+          GITLEAKS_ENABLE_SUMMARY: "true"
+
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: on-failure
+          # Both licences this project uses, plus the permissive licences its
+          # dependencies are expected to carry.
+          allow-licenses: >-
+            MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, CC-BY-4.0,
+            CC0-1.0, Python-2.0, PSF-2.0, MPL-2.0, Unlicense, 0BSD

@@ -27,15 +27,13 @@ If you're just trying to use AAEP, this guide is not what you need. See the [Imp
 
 ## 1. When you should write an extension
 
-Write an extension when:
-
+Write an extension when
 - Your domain has events the core doesn't model (e.g., medical extensions emit `patient.consulted` and `prescription.suggested`)
 - Your platform has subscriber capabilities not in the core (e.g., haptic feedback intensity, refreshable-braille cell count)
 - Your industry has compliance requirements that need to be visible in events (e.g., HIPAA audit trail IDs)
 - Your community speaks languages the core doesn't address explicitly (e.g., Yoruba tonal marks, Hausa diacritics)
 
-Don't write an extension when:
-
+Don't write an extension when
 - The core already supports your use case (always check first)
 - You only need to add free-form metadata (use the existing `extensions` envelope field)
 - Your need is product-specific rather than industry-wide (use product-internal logging instead)
@@ -57,8 +55,7 @@ Don't write an extension when:
 
 ### 2.2 What extensions CANNOT do
 
-The core specification's safety rules are inviolable. Specifically, extensions MUST NOT:
-
+The core specification's safety rules are inviolable. Specifically, extensions MUST NOT
 - Override the rule that irreversible+high-risk actions MUST have `default_decision: reject`
 - Allow `agent.awaiting.confirmation` to have urgency other than `critical`
 - Permit producers to skip emitting `agent.tool.invoked` before side effects
@@ -72,8 +69,7 @@ These rules exist because users' safety depends on them. An "extension" that sof
 
 ## 3. The namespace mechanism
 
-Every extension claims a URI namespace. The namespace appears in three places:
-
+Every extension claims a URI namespace. The namespace appears in three places
 ### 3.1 In `@context`
 
 ```json
@@ -89,8 +85,7 @@ The AAEP core context MUST be first. Your extension's context follows.
 
 ### 3.2 In compact event types
 
-Once the namespace is declared in `@context`, you can use the prefix in event types:
-
+Once the namespace is declared in `@context`, you can use the prefix in event types
 ```json
 {
   "type": "medai:patient.consulted"
@@ -101,8 +96,7 @@ The producer and subscriber both know that `medai:` resolves to `https://example
 
 ### 3.3 In the `extensions` object
 
-Per-event extension data lives in the envelope's `extensions` object, keyed by prefix:
-
+Per-event extension data lives in the envelope's `extensions` object, keyed by prefix
 ```json
 {
   "extensions": {
@@ -117,8 +111,7 @@ Per-event extension data lives in the envelope's `extensions` object, keyed by p
 
 ### 3.4 Picking your namespace URI
 
-Use a URI you control. Reverse-DNS is the convention:
-
+Use a URI you control. Reverse-DNS is the convention
 - `https://yourorganization.com/aaep-extensions/your-extension-name/v1`
 - `https://github.com/your-org/your-extension/spec/v1`
 - `https://aaep-protocol.org/extensions/your-extension/v1` (if your extension is added to the official registry)
@@ -129,8 +122,7 @@ Your namespace URI does not need to resolve to anything during early development
 
 ## 4. Designing your extension
 
-Before writing the specification, answer these questions:
-
+Before writing the specification, answer these questions
 1. **Who is your audience?** Producers, subscribers, or both? An extension that defines new event types is for producers; one that defines new capabilities is for subscribers.
 
 2. **What's the minimum viable extension?** Resist scope creep. A focused extension with 2-3 new event types and 1-2 new fields is easier to adopt than one with 20.
@@ -145,8 +137,7 @@ Before writing the specification, answer these questions:
 
 ## 5. Writing the extension specification
 
-Your extension specification should follow the same structure as the core spec at a smaller scale:
-
+Your extension specification should follow the same structure as the core spec at a smaller scale
 ```
 your-extension/
 ├── README.md
@@ -168,13 +159,12 @@ your-extension/
 └── LICENSE (CC-BY-4.0 is recommended for spec material)
 ```
 
-Required sections in `spec/`:
-
-- **Introduction** — what your extension addresses, who it's for, how it relates to the core
-- **Event types** — every event type your extension defines, with required and optional fields
-- **Capabilities** — any new subscription capabilities
-- **Conformance** — what it means to conform to your extension
-- **Versioning** — your extension's SemVer scheme
+Required sections in `spec/`
+- **Introduction**: what your extension addresses, who it's for, how it relates to the core
+- **Event types**: every event type your extension defines, with required and optional fields
+- **Capabilities**: any new subscription capabilities
+- **Conformance**: what it means to conform to your extension
+- **Versioning**: your extension's SemVer scheme
 
 You may add optional sections (transport bindings, security considerations, profile documents).
 
@@ -224,8 +214,7 @@ The pattern is:
 
 Registration is optional. AAEP has no central authority that approves extensions.
 
-To make your extension discoverable, submit a pull request to [governance/EXTENSIONS_REGISTRY.md](../governance/EXTENSIONS_REGISTRY.md) adding an entry:
-
+To make your extension discoverable, submit a pull request to [governance/EXTENSIONS_REGISTRY.md](../governance/EXTENSIONS_REGISTRY.md) adding an entry
 ```markdown
 ### Your Extension Name
 
@@ -237,14 +226,12 @@ To make your extension discoverable, submit a pull request to [governance/EXTENS
 - **Scope:** Brief one-line description
 ```
 
-Registration provides:
-
+Registration provides
 - Visibility (other implementers can find your extension)
 - Coordination (no two extensions accidentally claim the same prefix)
 - Quality signal (registered extensions are reviewed for basic standards compliance)
 
-Registration does NOT provide:
-
+Registration does NOT provide
 - Endorsement (AAEP doesn't endorse specific extensions)
 - Stability guarantees (your extension's stability is your responsibility)
 - Compliance review (only structural checks; correctness is your responsibility)
@@ -253,13 +240,12 @@ Registration does NOT provide:
 
 ## 8. Publishing your extension
 
-A complete extension publication consists of:
-
-1. **Your repository** — public Git repository containing the spec, schemas, examples, and license
-2. **Your context document** — JSON-LD context file resolvable at your namespace URI
-3. **Your schemas** — JSON Schema files resolvable at their `$id` URLs
-4. **Your README** — explaining how to use the extension
-5. **(Optional) Your conformance suite** — test cases verifying implementations of your extension
+A complete extension publication consists of
+1. **Your repository**: public Git repository containing the spec, schemas, examples, and license
+2. **Your context document**: JSON-LD context file resolvable at your namespace URI
+3. **Your schemas**: JSON Schema files resolvable at their `$id` URLs
+4. **Your README**: explaining how to use the extension
+5. **(Optional) Your conformance suite**: test cases verifying implementations of your extension
 
 The AAEP core team can provide GitHub Pages hosting at `aaep-protocol.org/extensions/<your-name>/` for extensions that are added to the official registry.
 
@@ -274,7 +260,7 @@ Extensions follow Semantic Versioning 2.0.0, just like the core specification.
 - **Breaking changes** are MAJOR releases (and the namespace URI's path version increments, e.g., `/v1/` → `/v2/`)
 - **Errata corrections** are PATCH releases
 
-Your extension's version is independent of the AAEP core version. Your extension v1.4.0 can target AAEP v1.0.0, v1.1.0, or v1.2.0 — declare which in your spec.
+Your extension's version is independent of the AAEP core version. Your extension v1.4.0 can target AAEP v1.0.0, v1.1.0, or v1.2.0: declare which in your spec.
 
 ---
 
@@ -293,8 +279,7 @@ Adds first-class support for African languages with structured tonal mark handli
 
 ### 10.3 New capability fields
 
-Under `capabilities.azlearn`:
-
+Under `capabilities.azlearn`
 ```json
 {
   "capabilities": {
@@ -312,8 +297,7 @@ These tell the producer how to render African-language content.
 
 ### 10.4 New envelope extension fields
 
-Under `extensions.azlearn`:
-
+Under `extensions.azlearn`
 ```json
 {
   "extensions": {
@@ -328,22 +312,20 @@ Under `extensions.azlearn`:
 
 ### 10.5 New event types
 
-The extension adds three event types specific to African-language scenarios:
-
-- `azlearn:translation.confidence_changed` — when the agent transitions between languages and confidence in translation changes
-- `azlearn:cultural_context.invoked` — when the agent applies culturally-specific reasoning (e.g., Yoruba name-day calculations)
-- `azlearn:tone_correction.suggested` — for educational use cases where the agent suggests tonal corrections to learner output
+The extension adds three event types specific to African-language scenarios
+- `azlearn:translation.confidence_changed`: when the agent transitions between languages and confidence in translation changes
+- `azlearn:cultural_context.invoked`: when the agent applies culturally-specific reasoning (e.g., Yoruba name-day calculations)
+- `azlearn:tone_correction.suggested`: for educational use cases where the agent suggests tonal corrections to learner output
 
 ### 10.6 Conformance levels
 
-The extension defines two levels:
-
+The extension defines two levels
 - **Level 1:** Producer renders content in the requested African language with correct orthography (tones, diacritics).
 - **Level 2:** Producer additionally handles capability negotiation for tonal marks, transliteration method, and calendar systems.
 
 ### 10.7 Why this extension matters
 
-Africa has 1.4 billion people speaking ~2,000 languages. Most existing accessibility infrastructure assumes English (or at most, the top 10 European languages). An open extension that treats Yoruba, Hausa, Igbo, and Swahili as first-class — not afterthought — is critical for making AAEP genuinely useful outside the Global North.
+Africa has 1.4 billion people speaking ~2,000 languages. Most existing accessibility infrastructure assumes English (or at most, the top 10 European languages). An open extension that treats Yoruba, Hausa, Igbo, and Swahili as first-class, rather than as an afterthought, is critical for making AAEP genuinely useful outside the Global North.
 
 This extension is maintained by the AzureLearn AI community in Lagos.
 
@@ -353,8 +335,7 @@ This extension is maintained by the AzureLearn AI community in Lagos.
 
 ### 11.1 Domain-specific compliance metadata
 
-Many regulated industries need audit trails visible in events. The pattern:
-
+Many regulated industries need audit trails visible in events. The pattern
 ```json
 {
   "extensions": {
@@ -372,8 +353,7 @@ This is metadata only; it doesn't change AAEP's behavior. But it gives complianc
 
 ### 11.2 Risk-stratified action descriptions
 
-Some domains need finer-grained risk classification than the core's `[low, medium, high]`. The pattern:
-
+Some domains need finer-grained risk classification than the core's `[low, medium, high]`. The pattern
 ```json
 {
   "risk_level": "high",
@@ -394,8 +374,7 @@ Your domain may need a transport AAEP doesn't normatively specify. Document a tr
 
 ### 11.4 New conformance profiles
 
-A profile combines a conformance level with extension requirements. For example:
-
+A profile combines a conformance level with extension requirements. For example
 > **Healthcare AAEP Profile, Level 2:** Implements core AAEP Level 2, plus the HIPAA extension, plus the FDA-classification extension. Required for all clinical decision support systems.
 
 Profiles make it easier for users and procurement officers to specify what they need.
@@ -404,8 +383,7 @@ Profiles make it easier for users and procurement officers to specify what they 
 
 ## 12. Getting feedback
 
-Before publishing your extension as stable, get feedback from:
-
+Before publishing your extension as stable, get feedback from
 - The AAEP community on the project discussion forum
 - Domain experts in your target area
 - Representative users from your domain

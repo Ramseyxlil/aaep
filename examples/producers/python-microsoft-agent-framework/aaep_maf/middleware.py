@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-MAFAAEPMiddleware — emits AAEP events from a Microsoft Agent Framework run.
+MAFAAEPMiddleware: emits AAEP events from a Microsoft Agent Framework run.
 
 MAF uses a middleware chain pattern (similar to ASP.NET Core's middleware
 pipeline). Our middleware slots into that chain and intercepts each step:
@@ -32,7 +34,7 @@ try:
 except ImportError:
     HAS_MAF = False
 
-    class AgentMiddleware:  # type: ignore[no-redef]
+    class AgentMiddleware: # type: ignore[no-redef]
         """Fallback base class when MAF is not installed."""
 
         async def on_agent_start(self, context: Any, next_fn: Callable) -> Any:
@@ -127,7 +129,18 @@ class MAFAAEPMiddleware(AgentMiddleware):
         agent_name: str = "AAEP MAF Agent",
         high_risk_tools: set[str] | None = None,
         irreversible_tools: set[str] | None = None,
+        low_risk_tools: set[str] | None = None,
+        allow_unclassified: bool = False,
     ):
+        """
+        low_risk_tools names the tools you have assessed as low risk and
+        reversible. Naming a tool there is how you state that it is safe.
+
+        allow_unclassified turns off the fail-closed default for tools that
+        appear in none of the three sets and match nothing in the name
+        heuristic. Leave it False unless you accept that unclassified tool
+        calls will run without a confirmation prompt.
+        """
         super().__init__()
         self.emitter = AAEPEmitter(
             send_event=send_event,
@@ -139,6 +152,8 @@ class MAFAAEPMiddleware(AgentMiddleware):
         self.model = model
         self.high_risk_tools = high_risk_tools or HIGH_RISK_TOOLS
         self.irreversible_tools = irreversible_tools or HIGH_RISK_TOOLS
+        self.low_risk_tools = low_risk_tools or set()
+        self.allow_unclassified = allow_unclassified
 
         # Per-agent-run state, keyed by an opaque context identity
         self._coalescers: dict[int, StreamCoalescer] = {}
@@ -188,7 +203,7 @@ class MAFAAEPMiddleware(AgentMiddleware):
         """Called when MAF is about to execute a tool/function call."""
         agent_context = self._get_agent_context(context)
         if agent_context is None or agent_context.aaep_session_id is None:
-            # No active AAEP session — pass through without emission
+            # No active AAEP session: pass through without emission
             return await next_fn(context)
 
         session_id = agent_context.aaep_session_id
@@ -367,9 +382,19 @@ class MAFAAEPMiddleware(AgentMiddleware):
         self._session_states[session_id] = to_state
 
     def _classify_tool(self, tool_name: str) -> tuple[str, bool]:
+        """
+        Return (risk_level, irreversible) for a tool.
+
+        A tool in neither configured set and matching nothing in the name
+        heuristic is unclassified, and classify_risk returns high and
+        irreversible for it so on_tool_start gates the call behind the
+        confirmation protocol.
+        """
         if tool_name in self.high_risk_tools:
             return "high", tool_name in self.irreversible_tools
-        return classify_risk(tool_name)
+        if tool_name in self.low_risk_tools:
+            return "low", False
+        return classify_risk(tool_name, allow_unclassified=self.allow_unclassified)
 
     def _cleanup_coalescer(self, context: AgentContext) -> None:
         key = id(context)
@@ -403,6 +428,8 @@ def make_middleware(
     model: str = "gpt-4o",
     agent_name: str = "AAEP MAF Agent",
     high_risk_tools: set[str] | None = None,
+    low_risk_tools: set[str] | None = None,
+    allow_unclassified: bool = False,
 ) -> MAFAAEPMiddleware:
     """Create an MAFAAEPMiddleware with sensible defaults."""
     return MAFAAEPMiddleware(
@@ -410,6 +437,8 @@ def make_middleware(
         model=model,
         agent_name=agent_name,
         high_risk_tools=high_risk_tools,
+        low_risk_tools=low_risk_tools,
+        allow_unclassified=allow_unclassified,
     )
 
 

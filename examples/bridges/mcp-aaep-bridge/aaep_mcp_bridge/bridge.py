@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-bridge.py — MCPToAAEPBridge implementation.
+bridge.py: MCPToAAEPBridge implementation.
 
 The core translator. Wraps an MCP client and an AAEP emitter; intercepts
 every MCP tool call, classifies risk, optionally gates execution behind an

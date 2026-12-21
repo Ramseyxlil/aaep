@@ -2,7 +2,7 @@
 
 AAEP integration with **Microsoft Agent Framework** (MAF), Microsoft's official agent framework that succeeded Semantic Kernel as the recommended path for building production agents on Azure and beyond.
 
-If you're building agents with Microsoft's stack and want AAEP support — especially with Narrator integration in view — this is the example to copy.
+If you're building agents with Microsoft's stack and want AAEP support, especially with Narrator integration in view, this is the example to copy.
 
 ---
 
@@ -16,7 +16,7 @@ If you're building agents with Microsoft's stack and want AAEP support — espec
 - All 12 core AAEP event types emitted from MAF-driven agents
 - Compatible with Azure OpenAI, Azure AI Foundry, and OpenAI-compatible models
 
-This example **reuses the `AAEPEmitter` from python-minimal** — same machinery, MAF-specific adapter. Everything follows the same safety contract.
+This example **reuses the `AAEPEmitter` from python-minimal**: same machinery, MAF-specific adapter. Everything follows the same safety contract.
 
 ---
 
@@ -41,8 +41,7 @@ cd examples/producers/python-microsoft-agent-framework
 pip install -e .
 ```
 
-You'll need Microsoft Agent Framework installed (the `microsoft-agents` package or compatible). For Azure model access:
-
+You'll need Microsoft Agent Framework installed (the `microsoft-agents` package or compatible). For Azure model access
 ```bash
 export AZURE_OPENAI_ENDPOINT="https://your-resource.openai.azure.com"
 export AZURE_OPENAI_API_KEY="..."
@@ -76,7 +75,7 @@ middleware = MAFAAEPMiddleware(send_event=my_transport)
 # Step 3: attach the middleware to your agent
 agent.add_middleware(middleware)
 
-# Step 4: run sessions normally — AAEP events emit automatically
+# Step 4: run sessions normally: AAEP events emit automatically
 result = await agent.invoke("What's my Azure budget status?")
 ```
 
@@ -132,7 +131,7 @@ python-microsoft-agent-framework/
 
 MAF uses a middleware pattern (similar to ASP.NET Core or Express.js) where steps in the agent loop pass through a chain of middleware. Our `MAFAAEPMiddleware` slots into this chain, observing each step and emitting the appropriate AAEP event.
 
-This is different from python-langchain's callback handler — MAF didn't choose the callback pattern, so we follow MAF's pattern instead. Both produce identical AAEP events; the integration shape differs.
+This is different from python-langchain's callback handler: MAF didn't choose the callback pattern, so we follow MAF's pattern instead. Both produce identical AAEP events; the integration shape differs.
 
 ### 2. Safety gates for tools fire BEFORE execution
 
@@ -146,7 +145,7 @@ MAF doesn't natively block on user input mid-execution. We achieve it via `async
 
 ### 3. Azure AI Foundry compatible
 
-The example respects MAF's content-filter and grounding annotations. When MAF reports a content filter blocked output, our middleware emits a `session.errored` with `error_category: "policy"` and proper remediation hints — preserving the safety signal for AT.
+The example respects MAF's content-filter and grounding annotations. When MAF reports a content filter blocked output, our middleware emits a `session.errored` with `error_category: "policy"` and proper remediation hints: preserving the safety signal for AT.
 
 ### 4. Same emitter as python-minimal
 
@@ -156,11 +155,10 @@ Imports `AAEPEmitter` from the python-minimal package. Bug fixes propagate. Safe
 
 ## Microsoft Narrator forward compatibility
 
-This example is positioned for eventual Narrator integration. Key alignments:
-
-- **UIA-friendly summaries** — `summary_normal` fields are written for screen reader announcement, not for visual display
-- **Speech rate compliance** — events respect the subscriber's negotiated `pace_wpm` and `cognitive_load` capabilities
-- **NaviSync-ready** — the streaming output format works with Narrator's natural-pause heuristics
+This example is positioned for eventual Narrator integration. Key alignments
+- **UIA-friendly summaries**: `summary_normal` fields are written for screen reader announcement, not for visual display
+- **Speech rate compliance**: events respect the subscriber's negotiated `pace_wpm` and `cognitive_load` capabilities
+- **NaviSync-ready**: the streaming output format works with Narrator's natural-pause heuristics
 
 When AAEP eventually integrates with Narrator (whether via direct adoption or a community bridge), this example will be the canonical Python reference.
 
@@ -168,7 +166,48 @@ When AAEP eventually integrates with Narrator (whether via direct adoption or a 
 
 ## See also
 
-- [`../python-minimal/`](../python-minimal/) — manual loop pattern with the same emitter
-- [`../python-anthropic-sdk/`](../python-anthropic-sdk/) — Anthropic SDK direct integration
-- [Implementer's Guide §3.5](../../../guides/IMPLEMENTERS_GUIDE.md) — Microsoft Agent Framework specifics
-- [Microsoft Agent Framework documentation](https://learn.microsoft.com/en-us/azure/ai-foundry/) — upstream reference
+- [`../python-minimal/`](../python-minimal/): manual loop pattern with the same emitter
+- [`../python-anthropic-sdk/`](../python-anthropic-sdk/): Anthropic SDK direct integration
+- [Implementer's Guide §3.5](../../../guides/IMPLEMENTERS_GUIDE.md): Microsoft Agent Framework specifics
+- [Microsoft Agent Framework documentation](https://learn.microsoft.com/en-us/azure/ai-foundry/): upstream reference
+
+---
+
+## Install
+
+```bash
+pip install aaep-maf-producer
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/producers/python-microsoft-agent-framework
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: constructing the middleware preconfigures 11 high-risk tool names.
+
+## Running the tests
+
+```bash
+# from examples/producers/python-microsoft-agent-framework/
+pytest
+```
+
+21 tests.
+
+## Specification
+
+This implements
+- [Chapter 4](../../../spec/04-core-event-types.md): the events the middleware emits
+- [Chapter 6](../../../spec/06-confirmation-protocol.md): the confirmation gate on tool calls
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

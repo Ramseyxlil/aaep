@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+// SPDX-License-Identifier: MIT
 /**
  * Tests for AAEPEmitter and StreamCoalescer.
  *
@@ -7,7 +9,13 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { AAEPEmitter, makeId, classifyRisk, safeArgsSummary } from "../src/emitter.js";
+import {
+    AAEPEmitter,
+    classifyRisk,
+    isClassified,
+    makeId,
+    safeArgsSummary,
+} from "../src/emitter.js";
 import { StreamCoalescer } from "../src/coalescer.js";
 import type { AAEPEvent } from "../src/types.js";
 
@@ -63,9 +71,25 @@ describe("classifyRisk", () => {
         expect(classifyRisk("delete_record").irreversible).toBe(true);
     });
 
-    it("defaults to low-risk for unknown tools", () => {
-        expect(classifyRisk("fetch_data").riskLevel).toBe("low");
-        expect(classifyRisk("search_records").irreversible).toBe(false);
+    it("fails closed for unclassified tools", () => {
+        // A tool the heuristic does not recognise must come back as high risk
+        // and irreversible so the caller's confirmation gate fires. Returning
+        // low and reversible here is the bug this asserts against.
+        expect(classifyRisk("fetch_data").riskLevel).toBe("high");
+        expect(classifyRisk("fetch_data").irreversible).toBe(true);
+        expect(classifyRisk("search_records").riskLevel).toBe("high");
+        expect(classifyRisk("search_records").irreversible).toBe(true);
+    });
+
+    it("restores the permissive default only when asked", () => {
+        const opts = { allowUnclassified: true };
+        expect(classifyRisk("fetch_data", opts).riskLevel).toBe("low");
+        expect(classifyRisk("fetch_data", opts).irreversible).toBe(false);
+    });
+
+    it("reports whether the heuristic covers a tool", () => {
+        expect(isClassified("send_email")).toBe(true);
+        expect(isClassified("fetch_data")).toBe(false);
     });
 });
 

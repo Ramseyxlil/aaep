@@ -8,8 +8,7 @@ If you operate AAEP producers in production and want unified observability with 
 
 ## Why this bridge exists
 
-AAEP and OpenTelemetry address different but adjacent concerns:
-
+AAEP and OpenTelemetry address different but adjacent concerns
 | Standard | Optimized for | Audience |
 |---|---|---|
 | **AAEP** | Real-time agent ↔ AT communication with safety semantics | Assistive technology, accessibility consumers |
@@ -42,8 +41,7 @@ The bridge is a subscriber that connects to any AAEP producer's `/events` SSE en
 
 ### Privacy-preserving translation
 
-OTEL backends are often shared infrastructure. We do not forward potentially-sensitive content:
-
+OTEL backends are often shared infrastructure. We do not forward potentially-sensitive content
 - **Text content** is replaced with counts (e.g., `"output.chunk_size_bytes"` not the chunk text itself)
 - **Tool arguments** use the already-redacted `args_summary` field (passwords/tokens redacted by the producer)
 - **User messages** are forwarded only as length/hash, not the literal text
@@ -53,8 +51,7 @@ The result: an OTEL backend sees the shape and timing of agent activity, includi
 
 ### Critical event signaling
 
-Critical-urgency AAEP events (`session.errored`, `awaiting.confirmation`, `awaiting.clarification`, `handoff.requested`) get extra OTEL treatment:
-
+Critical-urgency AAEP events (`session.errored`, `awaiting.confirmation`, `awaiting.clarification`, `handoff.requested`) get extra OTEL treatment
 - Marked with `severity_text="CRITICAL"` and `severity_number=21`
 - Emitted as `Span.add_event()` so they appear inline in traces
 - Tagged with `aaep.urgency=critical` for filter queries
@@ -80,24 +77,21 @@ Requires Python 3.10 or newer.
 
 ### 1. Start any AAEP producer
 
-In one terminal:
-
+In one terminal
 ```bash
 python -m aaep_minimal_producer.server --port 8080
 ```
 
 ### 2. Configure OTEL export target
 
-Set environment variables for your OTEL collector. For an OTLP-compatible endpoint:
-
+Set environment variables for your OTEL collector. For an OTLP-compatible endpoint
 ```bash
 export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
 export OTEL_SERVICE_NAME="aaep-bridge"
 export OTEL_RESOURCE_ATTRIBUTES="aaep.bridge.version=1.0.0"
 ```
 
-For local development you can use the console exporter (no collector needed):
-
+For local development you can use the console exporter (no collector needed)
 ```bash
 export OTEL_TRACES_EXPORTER=console
 ```
@@ -112,8 +106,7 @@ The bridge connects to the AAEP producer, consumes events, and exports them to O
 
 ### 4. Drive an AAEP session
 
-In a third terminal, trigger a session:
-
+In a third terminal, trigger a session
 ```bash
 curl -X POST http://localhost:8080/sessions \
     -H "Content-Type: application/json" \
@@ -167,8 +160,7 @@ The trace lets SREs verify:
 
 ## Compliance and audit use cases
 
-For organizations subject to compliance audits (HIPAA, SOX, GDPR, etc.), this bridge provides:
-
+For organizations subject to compliance audits (HIPAA, SOX, GDPR, etc.), this bridge provides
 - **Audit trail of all AAEP-emitting agent activity** in your existing OTEL store
 - **Critical event flagging** for security/compliance review
 - **Privacy-preserving traces** that don't include the content but document the shape and decisions
@@ -218,7 +210,47 @@ opentelemetry-aaep-bridge/
 
 ## See also
 
-- [`../mcp-aaep-bridge/`](../mcp-aaep-bridge/) — sister bridge for MCP
-- [OpenTelemetry specification](https://opentelemetry.io/docs/specs/) — upstream OTEL standard
-- [Specification appendix D](../../../spec/appendix/D-references.md) — AAEP cross-references
-- [Implementer's Guide §5](../../../guides/IMPLEMENTERS_GUIDE.md) — bridge integration patterns
+- [`../mcp-aaep-bridge/`](../mcp-aaep-bridge/): sister bridge for MCP
+- [OpenTelemetry specification](https://opentelemetry.io/docs/specs/): upstream OTEL standard
+- [Specification appendix D](../../../spec/appendix/D-references.md): AAEP cross-references
+- [Implementer's Guide §5](../../../guides/IMPLEMENTERS_GUIDE.md): bridge integration patterns
+
+---
+
+## Install
+
+```bash
+pip install aaep-otel-bridge
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/examples/bridges/opentelemetry-aaep-bridge
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: the package imports and builds its translator.
+
+## Running the tests
+
+This package has no test suite yet.
+
+The repository-wide suites that do cover it are the conformance
+suite in [`../../../conformance/`](../../../conformance/) and the checks in
+`.github/workflows/`.
+
+## Specification
+
+This implements
+- [Chapter 3](../../../spec/03-event-envelope.md): the envelope fields mapped onto span attributes
+- [Chapter 4](../../../spec/04-core-event-types.md): the events translated into spans
+
+## License
+
+MIT. See [`../../../LICENSE-MIT`](../../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../../LICENSE`](../../../LICENSE) for the combined notice.

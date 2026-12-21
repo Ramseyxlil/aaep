@@ -12,15 +12,14 @@ AAEP (Agent Accessibility Event Protocol) is an open, vendor-neutral standard th
 
 ### Who is AAEP for?
 
-Three audiences:
-
+Three audiences
 1. **Agent and framework developers** who want their AI products to be usable by people with disabilities.
 2. **Assistive technology vendors** (Narrator, NVDA, JAWS, VoiceOver, TalkBack, voice control, switch input, braille) who want a standard way to consume AI agent state.
 3. **End users with disabilities** who benefit when AAEP-conforming agents and AT interoperate without integration work.
 
 ### Why does AAEP exist?
 
-AI agents are everywhere — in IDEs, browsers, customer support, productivity software. None of them work consistently with assistive technology because there is no standard way for an agent to say "I'm about to do something irreversible — please ask the user to confirm." Each AT vendor would have to write custom integration for each agent vendor. The combinatorial explosion is unmanageable. AAEP solves this with one protocol everyone can implement.
+AI agents are everywhere: in IDEs, browsers, customer support, productivity software. None of them work consistently with assistive technology because there is no standard way for an agent to say "I am about to do something irreversible, please ask the user to confirm." Each AT vendor would have to write custom integration for each agent vendor. The combinatorial explosion is unmanageable. AAEP solves this with one protocol everyone can implement.
 
 ### Is AAEP free to use?
 
@@ -43,7 +42,7 @@ A production agent typically uses both: MCP to invoke tools, AAEP to announce wh
 
 ARIA addresses the accessibility of *rendered UI* (semantic roles, states, properties on visible elements). AAEP addresses the accessibility of *agent state* (what the agent is thinking, doing, and about to do).
 
-A web page can be ARIA-conformant. An AI agent's reasoning loop cannot be — ARIA has no concept of "the model is about to call a tool." AAEP fills that gap.
+A web page can be ARIA-conformant. An AI agent's reasoning loop cannot be: ARIA has no concept of "the model is about to call a tool." AAEP fills that gap.
 
 ### How does AAEP relate to UIA, AT-SPI, and other platform accessibility APIs?
 
@@ -73,8 +72,7 @@ Yes. AAEP doesn't care what model is producing tokens. You wrap your agent loop 
 
 ### How much work is it to add AAEP to my existing agent?
 
-Depends on your framework:
-
+Depends on your framework
 - **If your framework has callbacks/middleware** (LangChain, Microsoft Agent Framework, Semantic Kernel): 200-400 lines of glue code, plus configuration.
 - **If you control your agent loop directly**: 100-300 lines to wrap the loop with AAEP emissions.
 - **If you're building from scratch**: integrate at the start; 50-150 lines woven into your agent structure.
@@ -125,8 +123,7 @@ Open an issue. Either your implementation has a bug, or the test has a bug, or t
 
 ### How do I handle PHI / HIPAA?
 
-AAEP has no built-in PHI handling, but the protocol is designed to make HIPAA compliance practical:
-
+AAEP has no built-in PHI handling, but the protocol is designed to make HIPAA compliance practical
 - The `summary_*` fields are user-facing strings; never put raw PHI here unless the user has explicitly consented to AT access to that data.
 - The `extensions` envelope object can carry audit-trail IDs (see the medical extension example).
 - Conformance Level 3's signed manifest mechanism provides cryptographic chain-of-custody for compliance audits.
@@ -139,8 +136,7 @@ AAEP treats multilingual content as first-class. Every event can carry `localiza
 
 ### What about privacy?
 
-Three layers:
-
+Three layers
 1. **At the protocol level:** Producers MUST NOT include secrets in `args_summary` or `summary_*` fields. The spec says so normatively.
 2. **At the transport level:** Use TLS for cross-host transports. Local transports (stdio, Unix sockets) inherit OS-level isolation.
 3. **At the subscriber level:** Subscribers SHOULD log envelopes only (type, IDs, timestamps), not full payloads.
@@ -153,7 +149,7 @@ AAEP defines a threat model with 8 categories (impersonation, replay, MITM, etc.
 
 ### How does backpressure work?
 
-The subscriber declares `max_events_per_second` in the handshake. The producer implements a token bucket. When the bucket is empty, non-critical events are coalesced or dropped. **Critical events bypass the bucket** — they always get through. See [Implementer's Guide §6](IMPLEMENTERS_GUIDE.md) for the implementation.
+The subscriber declares `max_events_per_second` in the handshake. The producer implements a token bucket. When the bucket is empty, non-critical events are coalesced or dropped. **Critical events bypass the bucket**: they always get through. See [Implementer's Guide §6](IMPLEMENTERS_GUIDE.md) for the implementation.
 
 ### How does coalescing work for streaming output?
 
@@ -185,11 +181,13 @@ Yes. Extensions can have any license you choose. However, an extension under a p
 
 ### Is AAEP a real standard?
 
-It's an open specification with public governance, conformance tests, and reference implementations. It's not yet a W3C Recommendation (that path takes 3-5 years for any protocol). It IS already a deployable protocol with real implementations.
+It is an open specification with a public governance process, a conformance test suite, and reference implementations you can run. It is not a W3C Recommendation, and no standards body has adopted it; that path takes years for any protocol.
+
+It is not yet widely deployed. [governance/ADOPTERS.md](../governance/ADOPTERS.md) lists no external production users yet. The implementations in [examples/](https://github.com/Ramseyxlil/aaep/tree/main/examples) are the project's own, written to show the protocol works and to be copied from.
 
 ### Who maintains AAEP?
 
-The project was founded by Abdulrafiu Izuafa and is maintained by a community of contributors. Governance is documented in [governance/GOVERNANCE.md](../governance/GOVERNANCE.md). Contributors come from agent framework vendors, AT vendors, accessibility researchers, and end-user communities.
+Abdulrafiu Izuafa founded the project and is currently its only maintainer. Governance is documented in [governance/GOVERNANCE.md](../governance/GOVERNANCE.md), whose first section sets out which governance bodies exist today and which are planned. Contributions are open to anyone; see [governance/CONTRIBUTING.md](../governance/CONTRIBUTING.md).
 
 ### What's the path to W3C?
 
@@ -218,8 +216,7 @@ The protocol still works for everyone who does adopt it. Adoption is incremental
 
 ### What happens if AAEP fails to gain traction?
 
-The work that produced it isn't lost. A well-designed protocol that didn't reach mass adoption still:
-
+The work that produced it isn't lost. A well-designed protocol that didn't reach mass adoption still
 - Documented a problem and a feasible solution
 - Provided reference implementations and code patterns others can borrow
 - Pushed adjacent protocols (MCP, OpenTelemetry, ARIA) to address agent accessibility
@@ -229,8 +226,7 @@ Open standards work this way: many protocols fail to reach Recommendation status
 
 ### Why should I trust a young protocol?
 
-You shouldn't trust it on faith. You should:
-
+You shouldn't trust it on faith. You should
 1. Read the spec and confirm the design is sound.
 2. Run the conformance suite against your test implementation.
 3. Talk to other adopters about their experience.
@@ -240,11 +236,11 @@ A protocol earns trust by being honest about its limitations, transparent about 
 
 ### Why "Accessibility" in the name?
 
-Because the protocol's reason for existing is to make AI agents work with assistive technology for users with disabilities. That's the core problem. Some events in AAEP are useful beyond accessibility (the same blocking-confirmation flow is good for sighted users too), but the protocol's design priorities — what it normatively requires, what it enforces, what it refuses to compromise on — are set by accessibility needs.
+Because the protocol's reason for existing is to make AI agents work with assistive technology for users with disabilities. That's the core problem. Some events in AAEP are useful beyond accessibility (the same blocking-confirmation flow is good for sighted users too), but the protocol's design priorities, meaning what it normatively requires, what it enforces and what it refuses to compromise on, are set by accessibility needs.
 
 ### Could AAEP's design also help users without disabilities?
 
-Yes, and it does. The confirmation flow protects every user from accidental irreversible actions. The streaming-with-coalescing pattern improves output quality for any consumer. The capability handshake makes integration cleaner for any subscriber. Accessibility-driven design tends to benefit everyone — that's been the story of curb cuts, captions, and ARIA. AAEP follows the same pattern.
+Yes, and it does. The confirmation flow protects every user from accidental irreversible actions. The streaming-with-coalescing pattern improves output quality for any consumer. The capability handshake makes integration cleaner for any subscriber. Accessibility-driven design tends to benefit everyone: that's been the story of curb cuts, captions, and ARIA. AAEP follows the same pattern.
 
 ---
 

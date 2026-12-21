@@ -1,4 +1,4 @@
-# Chapter 12 — Versioning and evolution
+# Chapter 12: Versioning and evolution
 
 *Status: Normative*
 
@@ -10,21 +10,19 @@ A protocol that changes unpredictably is worse than no protocol. Implementers ne
 
 ## 12.1 Versioning scheme
 
-The AAEP specification follows [Semantic Versioning 2.0.0]. Version numbers have the form `MAJOR.MINOR.PATCH`:
-
+The AAEP specification follows [Semantic Versioning 2.0.0]. Version numbers have the form `MAJOR.MINOR.PATCH`
 [Semantic Versioning 2.0.0]: https://semver.org/spec/v2.0.0.html
 
-- **MAJOR** — increments on breaking changes to the protocol. Implementations conforming to a prior MAJOR version may not conform to the new MAJOR version without modification.
-- **MINOR** — increments on backward-compatible additions. New event types, new optional fields, new conformance levels, new transport bindings, new extension mechanisms. Implementations conforming to a prior MINOR version of the same MAJOR remain conforming.
-- **PATCH** — increments on clarifications, errata, typo fixes, and editorial improvements that do not change protocol semantics. No implementation behavior is required to change.
+- **MAJOR**: increments on breaking changes to the protocol. Implementations conforming to a prior MAJOR version may not conform to the new MAJOR version without modification.
+- **MINOR**: increments on backward-compatible additions. New event types, new optional fields, new conformance levels, new transport bindings, new extension mechanisms. Implementations conforming to a prior MINOR version of the same MAJOR remain conforming.
+- **PATCH**: increments on clarifications, errata, typo fixes, and editorial improvements that do not change protocol semantics. No implementation behavior is required to change.
 
 ### 12.1.1 Pre-release versions
 
-Versions before the first stable release are marked `-draft`, `-alpha`, `-beta`, or `-rc.N`. For example:
-
-- `0.1.0-draft` — initial draft of the specification.
-- `0.2.0-alpha` — early prototype of a new MINOR version.
-- `1.0.0-rc.1` — first release candidate of the stable 1.0.
+Versions before the first stable release are marked `-draft`, `-alpha`, `-beta`, or `-rc.N`. For example
+- `0.1.0-draft`: the pre-1.0 draft of this specification, superseded by 1.0.0.
+- `0.2.0-alpha`: early prototype of a new MINOR version.
+- `1.0.0-rc.1`: first release candidate of the stable 1.0.
 
 Implementations against pre-release versions SHOULD NOT claim general conformance; they may claim conformance against the specific pre-release version cited.
 
@@ -34,8 +32,7 @@ The first stable release of AAEP is `1.0.0`. From `1.0.0` onward, the stability 
 
 ## 12.2 What counts as a breaking change
 
-A change is **breaking** if it can cause an implementation conforming to the previous version to fail conformance against the new version, without modification. The following are breaking changes:
-
+A change is **breaking** if it can cause an implementation conforming to the previous version to fail conformance against the new version, without modification. The following are breaking changes
 1. **Removing or renaming a core event type.** An implementation that emits `aaep:agent.tool.invoked` cannot continue emitting it if the type is removed.
 2. **Changing the semantics of a core event type.** Even without renaming, a meaning change is breaking.
 3. **Removing or renaming a required envelope field.** All events would become invalid.
@@ -47,8 +44,7 @@ A change is **breaking** if it can cause an implementation conforming to the pre
 9. **Removing or breaking a transport binding's normative requirements.** Transports that conformed previously become non-conforming.
 10. **Removing or significantly changing the confirmation protocol's blocking contract.** Safety-critical implementers depend on these guarantees.
 
-The following are NOT breaking changes:
-
+The following are NOT breaking changes
 1. Adding a new event type (subscribers gracefully handle unknown types per Chapter 4).
 2. Adding new optional fields to existing event types.
 3. Adding new conformance levels (above existing ones).
@@ -62,8 +58,7 @@ The following are NOT breaking changes:
 
 ### 12.2.1 Borderline cases
 
-Some changes appear additive but have breaking effects on certain implementations. Examples:
-
+Some changes appear additive but have breaking effects on certain implementations. Examples
 - **Adding a new value to an enumeration.** If `error_category` accepts a new value `"requires_admin"` and an old subscriber crashes on unknown enum values, the change is effectively breaking for that subscriber. AAEP requires subscribers to gracefully handle unknown enum values (Chapter 4 §4.1.3). Implementations that crash on unknown values were already non-conforming.
 
 - **Changing the recommended default for an OPTIONAL field.** If `urgency` defaults change from `"normal"` to `"background"` for a particular event type, existing implementations may behave differently. AAEP treats this as MINOR-version change since the field remains optional and behavior remains within spec; implementers should test their assumptions.
@@ -78,8 +73,7 @@ The following stability commitments apply from `1.0.0` onward.
 
 ### 12.3.1 Forever-stable
 
-The following SHALL NOT change in any future version (MAJOR or otherwise):
-
+The following SHALL NOT change in any future version (MAJOR or otherwise)
 1. The JSON-LD context URI `https://aaep-protocol.org/context/v1` continues to mean the same as it does in `1.0.0`. A new major version uses a new URI (`/v2`).
 2. The semantic meaning of the twelve core event types defined in [Chapter 4](04-core-event-types.md). A future major version may add new event types or deprecate old ones, but the meaning of existing types is preserved.
 3. The blocking contract for confirmations (Chapter 6 §6.1). Implementations depending on the contract continue to be safe.
@@ -88,8 +82,7 @@ The following SHALL NOT change in any future version (MAJOR or otherwise):
 
 ### 12.3.2 MAJOR-stable
 
-Within a given MAJOR version, the following commitments hold:
-
+Within a given MAJOR version, the following commitments hold
 1. Implementations conforming to the version at release continue to conform throughout the MAJOR version.
 2. No backward-incompatible changes to the protocol's wire format, exchange model, or conformance requirements.
 3. New MINOR versions may add features; existing features retain their semantics.
@@ -97,8 +90,7 @@ Within a given MAJOR version, the following commitments hold:
 
 ### 12.3.3 MINOR-stable
 
-Within a given MINOR version, the following commitments hold:
-
+Within a given MINOR version, the following commitments hold
 1. No protocol-level changes at all. PATCH releases within a MINOR version only fix typos, clarify ambiguity, and update examples.
 
 ## 12.4 Deprecation policy
@@ -115,16 +107,14 @@ When a feature is deprecated, the protocol announces that the feature is intende
 
 ### 12.4.2 Communicating deprecations to implementers
 
-Deprecated features are marked in the specification with explicit text:
-
+Deprecated features are marked in the specification with explicit text
 > **DEPRECATED in version 1.4.0.** This field will be removed in version 2.0.0. Implementations SHOULD use `<replacement field>` instead.
 
 The CHANGELOG and release notes summarize deprecations. Implementations SHOULD consult deprecation notes at each version upgrade.
 
 ### 12.4.3 Emergency deprecation
 
-If a feature is found to be a security risk, the maintainers MAY deprecate it on an accelerated schedule. Security-driven deprecations:
-
+If a feature is found to be a security risk, the maintainers MAY deprecate it on an accelerated schedule. Security-driven deprecations
 1. Are announced via the AAEP security advisory channel (see [governance/SECURITY.md](../governance/SECURITY.md)).
 2. Carry an explicit risk explanation and recommended mitigation.
 3. May have a shortened deprecation period (as short as 30 days) where the risk warrants.
@@ -135,8 +125,7 @@ Implementations SHOULD signal which AAEP version they conform to, so peers can a
 
 ### 12.5.1 Envelope field
 
-The optional envelope field `aaep_version` (Chapter 3 §3.4.4) carries the spec version the producer claims to follow:
-
+The optional envelope field `aaep_version` (Chapter 3 §3.4.4) carries the spec version the producer claims to follow
 ```json
 {
   "aaep_version": "1.2.0"
@@ -145,8 +134,7 @@ The optional envelope field `aaep_version` (Chapter 3 §3.4.4) carries the spec 
 
 ### 12.5.2 Handshake fields
 
-The subscription handshake (`subscription.request` and `subscription.accepted`) carries `aaep_version` (Chapter 5 §5.2.1 and §5.4.1) for explicit negotiation:
-
+The subscription handshake (`subscription.request` and `subscription.accepted`) carries `aaep_version` (Chapter 5 §5.2.1 and §5.4.1) for explicit negotiation
 ```json
 {
   "type": "subscription.request",
@@ -154,15 +142,13 @@ The subscription handshake (`subscription.request` and `subscription.accepted`) 
 }
 ```
 
-If the producer cannot support the subscriber's requested version, it MAY:
-
+If the producer cannot support the subscriber's requested version, it MAY
 - Respond with `subscription.rejected` and `reason_code: "version_unsupported"`.
 - Respond with `subscription.accepted` declaring a different version it does support, leaving the subscriber to renegotiate or accept the alternative.
 
 ### 12.5.3 Manifest
 
-The producer manifest (Chapter 5 §5.10) declares `aaep_versions_supported`, the list of MAJOR.MINOR versions the producer offers:
-
+The producer manifest (Chapter 5 §5.10) declares `aaep_versions_supported`, the list of MAJOR.MINOR versions the producer offers
 ```json
 {
   "aaep_versions_supported": ["1.0.0", "1.1.0", "1.2.0"]
@@ -177,8 +163,7 @@ Multiple versions of AAEP can coexist in the ecosystem indefinitely. A producer 
 
 ### 12.6.1 Forward compatibility
 
-Subscribers built for version `1.0.0` can gracefully consume events from producers using version `1.1.0` or `1.2.0`:
-
+Subscribers built for version `1.0.0` can gracefully consume events from producers using version `1.1.0` or `1.2.0`
 - New optional fields are ignored.
 - New event types are handled per the "unknown type" rule (Chapter 4 §3.2.2).
 - New extensions are ignored per the "unknown extension" rule (Chapter 3 §3.4.3).
@@ -191,8 +176,7 @@ Producers should NOT depend on subscribers being on the same version. Producers 
 
 ### 12.6.3 Cross-MAJOR coexistence
 
-When two MAJOR versions coexist (e.g., 1.x and 2.x), producers MAY support both via:
-
+When two MAJOR versions coexist (e.g., 1.x and 2.x), producers MAY support both via
 - Separate manifest entries for each MAJOR version.
 - Separate transport endpoints per MAJOR version.
 - Per-subscription version negotiation, with the producer emitting events in the negotiated MAJOR version's format for each subscription.
@@ -231,8 +215,7 @@ Changes to the AAEP specification follow the AAEP Change Proposal (ACP) process 
 
 ### 12.7.3 Vetoes
 
-Maintainers may veto changes that violate core principles:
-
+Maintainers may veto changes that violate core principles
 - A change that breaks the rigid-core/extensible-periphery model.
 - A change that materially harms safety properties (the blocking contract, default decisions).
 - A change that introduces vendor capture.
@@ -246,18 +229,17 @@ Errata are corrections to published versions of the specification. They are PATC
 
 Errata are recorded in CHANGELOG.md with `[ERRATA]` markers. Implementers consulting an erratum should note the original text and the corrected text.
 
-A list of all errata for each release is maintained at the project website ([aaep-protocol.org](https://aaep-protocol.org/errata/) once published).
+Errata for each release are recorded in [`CHANGELOG.md`](https://github.com/Ramseyxlil/aaep/blob/main/CHANGELOG.md) under the release they correct. There is no separate errata page.
 
 ## 12.9 Long-term support and end-of-life
 
 ### 12.9.1 LTS designation
 
-Selected MAJOR versions are designated as Long-Term Support (LTS), meaning they receive errata and security advisories for at least three years after release. LTS designation is decided by the AAEP maintainers based on adoption and stability metrics.
+No MAJOR version has been designated Long-Term Support, and there is no LTS programme yet. The support window that does apply is in [`GOVERNANCE.md`](../governance/GOVERNANCE.md) §5.3, which states it as the project's intent rather than a guarantee.
 
 ### 12.9.2 End-of-life
 
-When a MAJOR version reaches end-of-life:
-
+When a MAJOR version reaches end-of-life
 1. No further changes are made to the spec for that version.
 2. The conformance test suite for that version is preserved indefinitely as a reference, but is not updated.
 3. Security advisories continue to be issued for that version for at least 12 months after end-of-life, where the AAEP maintainers can reasonably analyze them.
@@ -267,8 +249,7 @@ End-of-life is announced at least 12 months in advance. The first version reachi
 
 ### 12.9.3 Migration support
 
-When a major version is approaching end-of-life, the AAEP project SHOULD provide:
-
+When a major version is approaching end-of-life, the AAEP project SHOULD provide
 - A migration guide from the prior version to the current version.
 - Tooling to assist with migration (e.g., schema converters).
 - Reference implementations of migration patterns.
@@ -277,8 +258,7 @@ The goal is to make migration as low-friction as possible so the ecosystem can a
 
 ## 12.10 Implementation responsibilities
 
-Implementers of AAEP have responsibilities for version handling:
-
+Implementers of AAEP have responsibilities for version handling
 1. **Document version.** Document which AAEP version(s) the implementation conforms to.
 2. **Test against the suite.** Run the conformance test suite at the corresponding version and publish the report.
 3. **Track deprecations.** Watch for deprecation notices and plan migration during the deprecation period.
@@ -287,11 +267,10 @@ Implementers of AAEP have responsibilities for version handling:
 
 ## 12.11 Where to go next
 
-This chapter completes the main body of the specification. Readers should now consult the appendices:
-
-- [Appendix A (Event state machine)](appendix/A-event-state-machine.md) — non-normative reference for legal event orderings.
-- [Appendix B (Transport bindings)](appendix/B-transport-bindings.md) — concrete examples for each transport.
-- [Appendix C (Glossary)](appendix/C-glossary.md) — alphabetical index of terms.
-- [Appendix D (References)](appendix/D-references.md) — normative and informative references.
+This chapter completes the main body of the specification. Readers should now consult the appendices
+- [Appendix A (Event state machine)](appendix/A-event-state-machine.md): non-normative reference for legal event orderings.
+- [Appendix B (Transport bindings)](appendix/B-transport-bindings.md): concrete examples for each transport.
+- [Appendix C (Glossary)](appendix/C-glossary.md): alphabetical index of terms.
+- [Appendix D (References)](appendix/D-references.md): normative and informative references.
 
 Implementers ready to build an AAEP integration should next read the [Implementer's Guide](../guides/IMPLEMENTERS_GUIDE.md). Implementers preparing to publish an extension should consult the [Extensions Guide](../guides/EXTENSIONS_GUIDE.md).

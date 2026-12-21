@@ -6,8 +6,7 @@ Official command-line tools for the [Agent Accessibility Event Protocol](https:/
 pip install aaep-tools
 ```
 
-After installation:
-
+After installation
 ```
 aaep-validate --help
 aaep-capture --help
@@ -74,7 +73,7 @@ aaep-capture --endpoint http://localhost:8080 --output debug.jsonl \
     --filter-session sess_abc123
 ```
 
-The output file is always closed cleanly on Ctrl-C — no partial JSON lines.
+The output file is always closed cleanly on Ctrl-C: no partial JSON lines.
 
 ### Replay
 
@@ -93,15 +92,14 @@ aaep-replay --file session.jsonl --port 9000 --loop --no-delay
 ```
 
 The server provides standard AAEP endpoints:
-- `GET /events` — SSE stream of replayed events
-- `GET /healthz` — health check with current state
+- `GET /events`: SSE stream of replayed events
+- `GET /healthz`: health check with current state
 
 ---
 
 ## Programmatic API
 
-If you need to invoke the functionality from Python code rather than the CLI:
-
+If you need to invoke the functionality from Python code rather than the CLI
 ```python
 from aaep_tools.validate import validate_event, validate_stream
 from aaep_tools.capture import capture_stream
@@ -161,8 +159,7 @@ Then inspect offline, validate, and share with your team.
 
 ## Design philosophy
 
-These tools are intentionally minimal:
-
+These tools are intentionally minimal
 - **One thing each, well.** Following the Unix tradition. Validate doesn't capture, capture doesn't validate, replay doesn't filter.
 - **Composable.** Chain them together with pipes. Use them in scripts. Run them in CI.
 - **Offline-friendly.** Schemas are bundled with the package. Works behind firewalls and air gaps.
@@ -194,3 +191,43 @@ The bundled JSON Schemas track the AAEP specification version. Currently AAEP 1.
 ## License
 
 MIT. See LICENSE in the repository.
+
+---
+
+## Install
+
+```bash
+pip install aaep-tools
+```
+
+To work on it from a clone instead
+```bash
+git clone https://github.com/Ramseyxlil/aaep.git
+cd aaep/tools/aaep-tools
+pip install -e ".[dev]"
+```
+
+## Verified behaviour
+
+Checked against this revision: imports and exposes `validate`, `capture`, `replay`.
+
+## Running the tests
+
+This package has no test suite yet.
+
+The repository-wide suites that do cover it are the conformance
+suite in [`../../conformance/`](../../conformance/) and the checks in
+`.github/workflows/`.
+
+## Specification
+
+This implements
+- [Chapter 3](../../spec/03-event-envelope.md): the envelope `aaep-validate` checks
+- [Chapter 8](../../spec/08-transports.md): the transports `aaep-capture` reads
+
+## License
+
+MIT. See [`../../LICENSE-MIT`](../../LICENSE-MIT).
+
+The specification text this implements is CC-BY-4.0; see
+[`../../LICENSE`](../../LICENSE) for the combined notice.

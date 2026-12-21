@@ -8,15 +8,13 @@ This pattern provides the cleanest separation between agent code and AAEP code. 
 
 ## When the event-emitter pattern is the right choice
 
-Pick event-emitter when:
-
+Pick event-emitter when
 - Your framework has a native event/pub-sub system (Node.js EventEmitter, AutoGen messages, observable streams)
 - You want zero changes to agent code
 - You may need to add/remove AAEP support without redeploying the agent
 - You're bridging from a framework you don't control (e.g., a vendored library)
 
-Pick something else when:
-
+Pick something else when
 - Your framework has no event surface (use middleware or manual loop)
 - You need to interpose logic synchronously between agent steps (use decorator)
 - The translation logic would be more complex than the agent code itself (rethink)
@@ -25,8 +23,7 @@ Pick something else when:
 
 ## The bridge concept
 
-A bridge is a long-running component that:
-
+A bridge is a long-running component that
 1. Subscribes to the framework's native event stream
 2. Maintains per-session state (mapping framework session IDs to AAEP session IDs)
 3. Translates each framework event into 0, 1, or many AAEP events
@@ -233,8 +230,7 @@ AAEPEventBridge.TRANSLATORS = {
 }
 ```
 
-Usage:
-
+Usage
 ```python
 emitter = AAEPEmitter()
 framework_event_queue: asyncio.Queue = asyncio.Queue()
@@ -288,8 +284,7 @@ class AAEPEventBridge {
 
 ## AutoGen v0.4+ integration
 
-AutoGen v0.4+ uses message-passing natively. Subscribe to the agent's message bus:
-
+AutoGen v0.4+ uses message-passing natively. Subscribe to the agent's message bus
 ```python
 from autogen_core.base import MessageContext
 from autogen_core.components import RoutedAgent, message_handler
@@ -326,8 +321,7 @@ class AAEPObservingAgent(RoutedAgent):
 
 ## Bridging from a message bus (Kafka, RabbitMQ)
 
-If your framework emits to a message bus rather than an in-process queue:
-
+If your framework emits to a message bus rather than an in-process queue
 ```python
 from aiokafka import AIOKafkaConsumer
 
@@ -376,7 +370,7 @@ The conformance suite synthesizes framework events, pushes them to your bridge, 
 
 ## See also
 
-- [Implementer's Guide §2.4](../IMPLEMENTERS_GUIDE.md) — overview of the event-emitter pattern
-- [Implementer's Guide §3.3](../IMPLEMENTERS_GUIDE.md) — AutoGen specifics
-- [Implementer's Guide §3.6](../IMPLEMENTERS_GUIDE.md) — OpenAI Assistants API specifics
-- [`../../examples/bridges/`](../../examples/bridges/) — complete bridge implementations including MCP and OpenTelemetry
+- [Implementer's Guide §2.4](../IMPLEMENTERS_GUIDE.md): overview of the event-emitter pattern
+- [Implementer's Guide §3.3](../IMPLEMENTERS_GUIDE.md): AutoGen specifics
+- [Implementer's Guide §3.6](../IMPLEMENTERS_GUIDE.md): OpenAI Assistants API specifics
+- [`../../examples/bridges/`](../../examples/bridges/): complete bridge implementations including MCP and OpenTelemetry

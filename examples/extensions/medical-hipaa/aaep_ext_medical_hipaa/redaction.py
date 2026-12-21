@@ -1,12 +1,13 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-redaction.py — PHI pattern detection and replacement.
+redaction.py: PHI pattern detection and replacement.
 
 Implements the redaction rules documented in the extension README. Three
-strictness levels:
-
-    strict   — replace any detected PHI pattern with a placeholder
-    relaxed  — replace only definite identifiers (SSN, MRN); leave other patterns
-    none     — pass through (use only in BAA-cleared, locally-trusted contexts)
+strictness levels
+    strict: replace any detected PHI pattern with a placeholder
+    relaxed: replace only definite identifiers (SSN, MRN); leave other patterns
+    none: pass through (use only in BAA-cleared, locally-trusted contexts)
 
 The patterns are heuristic, not exhaustive. Production deployments SHOULD
 use a HIPAA-certified de-identification pipeline (e.g., Microsoft Presidio,
@@ -118,7 +119,7 @@ PHI_PATTERNS: list[tuple[str, Pattern[str], str, set[RedactionLevel]]] = [
         {RedactionLevel.STRICT},
     ),
 
-    # ICD-10 codes (e.g., E11.9, I10) — diagnostic codes
+    # ICD-10 codes (e.g., E11.9, I10): diagnostic codes
     (
         "icd10",
         re.compile(r"\b([A-Z]\d{2}(?:\.\d{1,3})?)\b"),
@@ -138,8 +139,7 @@ def redact_phi(
 
     Returns the redacted text. The original string is not modified.
 
-    Examples:
-
+    Examples
         >>> redact_phi("Patient MRN12345678 prescribed 500 mg amoxicillin")
         'Patient [MRN] prescribed [DOSE] amoxicillin'
 

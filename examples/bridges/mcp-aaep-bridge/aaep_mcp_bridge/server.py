@@ -1,5 +1,7 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
-server.py — HTTP server combining /mcp (JSON-RPC) and AAEP transport endpoints.
+server.py: HTTP server combining /mcp (JSON-RPC) and AAEP transport endpoints.
 
 Endpoints:
     POST /mcp         - JSON-RPC requests routed through the bridge
@@ -239,7 +241,7 @@ async def _handle_end_session(
 
 
 async def handle_reply_message(request: web.Request) -> web.Response:
-    """POST /messages — confirmation/clarification replies."""
+    """POST /messages: confirmation/clarification replies."""
     try:
         message = await request.json()
     except Exception:

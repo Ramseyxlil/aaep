@@ -1,18 +1,39 @@
 # Dependabot configuration for AAEP.
 #
-# Scheduled monthly checks with grouped PRs to keep noise low.
-# Security advisories are not throttled and arrive immediately regardless
-# of this schedule.
+# Weekly checks, with updates grouped per ecosystem so a week's worth of bumps
+# arrives as one reviewable pull request rather than twenty.
+#
+# Security advisories are not throttled by the schedule below. Dependabot
+# opens those as soon as an advisory lands, regardless of the interval, which
+# is the behaviour you want: the weekly cadence is about routine upkeep, not
+# about how fast a vulnerability gets a fix.
+#
+# Every path here was checked against the repository. There are 12
+# pyproject.toml files, 2 package.json files outside node_modules, and one
+# workflow directory. examples/subscribers/nvda-addon-prototype has no
+# pyproject.toml: it is packaged as an NVDA add-on through manifest.ini and
+# build_addon.py, so there is nothing for Dependabot to track there.
+#
+# requirements/*.txt is pinned with hashes on purpose and is updated by
+# re-running pip-compile, not by Dependabot, which cannot regenerate hashes.
 
 version: 2
 
 updates:
 
+  # === GitHub Actions ===
+  #
+  # Every action is pinned by commit SHA with the version in a comment.
+  # Dependabot understands that form and updates both the SHA and the comment.
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: monthly
-    open-pull-requests-limit: 3
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
     groups:
       all-actions:
         patterns: ["*"]
@@ -22,72 +43,66 @@ updates:
       - dependencies
       - ci
 
+  # === Python packages ===
+  #
+  # All 12 pyproject.toml files. Dependency ranges stay ranges: these are
+  # libraries, and pinning a library's dependencies forces that pin on
+  # everyone who installs it.
+
   - package-ecosystem: pip
-    directory: "/conformance"
+    directories:
+      - "/conformance"
+      - "/tools/aaep-tools"
+      - "/examples/producers/python-minimal"
+      - "/examples/producers/python-langchain"
+      - "/examples/producers/python-anthropic-sdk"
+      - "/examples/producers/python-microsoft-agent-framework"
+      - "/examples/subscribers/cli-debug"
+      - "/examples/subscribers/narrator-bridge-prototype"
+      - "/examples/bridges/mcp-aaep-bridge"
+      - "/examples/bridges/opentelemetry-aaep-bridge"
+      - "/examples/extensions/medical-hipaa"
+      - "/examples/extensions/multilingual-african-languages"
     schedule:
-      interval: monthly
-    open-pull-requests-limit: 2
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
     groups:
-      python-deps:
+      python-production:
+        dependency-type: production
+        patterns: ["*"]
+      python-development:
+        dependency-type: development
         patterns: ["*"]
     commit-message:
-      prefix: "deps(conformance)"
+      prefix: "deps"
     labels:
       - dependencies
       - python
 
-  - package-ecosystem: pip
-    directory: "/tools/aaep-tools"
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 2
-    groups:
-      python-deps:
-        patterns: ["*"]
-    commit-message:
-      prefix: "deps(tools)"
-    labels:
-      - dependencies
-      - python
-
-  - package-ecosystem: pip
-    directory: "/examples/producers/python-minimal"
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 2
-    groups:
-      python-deps:
-        patterns: ["*"]
-    commit-message:
-      prefix: "deps(python-minimal)"
-    labels:
-      - dependencies
-      - python
+  # === Node packages ===
 
   - package-ecosystem: npm
-    directory: "/examples/producers/typescript-minimal"
+    directories:
+      - "/examples/producers/typescript-minimal"
+      - "/examples/subscribers/web-subscriber-react"
     schedule:
-      interval: monthly
-    open-pull-requests-limit: 2
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
     groups:
-      npm-deps:
+      npm-production:
+        dependency-type: production
+        patterns: ["*"]
+      npm-development:
+        dependency-type: development
         patterns: ["*"]
     commit-message:
-      prefix: "deps(typescript-minimal)"
-    labels:
-      - dependencies
-      - typescript
-
-  - package-ecosystem: npm
-    directory: "/examples/subscribers/web-subscriber-react"
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 2
-    groups:
-      npm-deps:
-        patterns: ["*"]
-    commit-message:
-      prefix: "deps(web-subscriber)"
+      prefix: "deps"
     labels:
       - dependencies
       - typescript

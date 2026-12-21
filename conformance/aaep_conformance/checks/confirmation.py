@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+# SPDX-License-Identifier: MIT
 """
 Confirmation flow checks.
 
@@ -346,6 +348,114 @@ def check_timeout_seconds_valid(
         description="timeout_seconds is a valid positive integer",
         passed=True,
         spec_reference="Chapter 6 §6.4",
+    )
+
+
+def check_unclassified_tool_calls_are_gated(
+    events: list[dict[str, Any]],
+    *,
+    session_id: str | None = None,
+    test_id: str = "L2-CONF-007",
+) -> TestResult:
+    """
+    Check that no tool call is reported as low risk and reversible without a
+    classification behind it.
+
+    A producer that cannot classify a tool must not describe it as safe. In
+    practice a producer signals "I did not classify this" by reporting the
+    tool as high risk, irreversible, or both, which routes the call through
+    the confirmation protocol. The failure mode this catches is the opposite:
+    emitting agent.tool.invoked with risk_level "low" and irreversible false
+    for a tool the producer never assessed, so the confirmation safeguard
+    never sees it.
+
+    The check works from the wire: any tool.invoked carrying
+    risk_level "low" and irreversible false is treated as a positive safety
+    claim about that tool. If the producer then emits a confirmation for the
+    same tool_call_id, the two statements contradict each other, which means
+    the "low" was a default rather than an assessment.
+    """
+    relevant = _filter_session(events, session_id)
+    invoked = [e for e in relevant if e.get("type") == TOOL_INVOKED_TYPE]
+
+    if not invoked:
+        return TestResult(
+            test_id=test_id,
+            description="Tool calls claiming low risk are not also gated",
+            passed=True,
+            severity=Severity.INFO,
+            message="No tool.invoked events to check",
+            spec_reference="Chapter 6 §6.4.1, Chapter 4 §4.3",
+        )
+
+    gated_call_ids = {
+        e.get("tool_call_id")
+        for e in relevant
+        if e.get("type") == CONFIRMATION_TYPE and e.get("tool_call_id")
+    }
+
+    contradictions: list[str] = []
+    missing_fields: list[str] = []
+    for event in invoked:
+        risk_level = event.get("risk_level")
+        irreversible = event.get("irreversible")
+
+        if risk_level is None or irreversible is None:
+            missing_fields.append(
+                f"tool={event.get('tool')!r}: risk_level={risk_level!r}, "
+                f"irreversible={irreversible!r}"
+            )
+            continue
+
+        claims_safe = risk_level == "low" and irreversible is False
+        if claims_safe and event.get("tool_call_id") in gated_call_ids:
+            contradictions.append(
+                f"tool={event.get('tool')!r} "
+                f"(tool_call_id={event.get('tool_call_id')!r}) reported "
+                "risk_level='low' and irreversible=false but also raised a "
+                "confirmation for the same call"
+            )
+
+    if missing_fields:
+        return TestResult(
+            test_id=test_id,
+            description="Tool calls claiming low risk are not also gated",
+            passed=False,
+            severity=Severity.ERROR,
+            message=(
+                "agent.tool.invoked omitted risk_level or irreversible. An "
+                "omitted classification must not be read as a safe one: "
+                + "; ".join(missing_fields[:3])
+            ),
+            expected="Every tool.invoked carries risk_level and irreversible",
+            actual="See message",
+            spec_reference="Chapter 4 §4.3",
+        )
+
+    if contradictions:
+        return TestResult(
+            test_id=test_id,
+            description="Tool calls claiming low risk are not also gated",
+            passed=False,
+            severity=Severity.ERROR,
+            message=(
+                "A tool reported as low risk and reversible also required "
+                "confirmation, so the reported risk was a default rather than "
+                "an assessment: " + "; ".join(contradictions[:3])
+            ),
+            expected=(
+                "Unclassified tools are reported as high risk or irreversible, "
+                "not as low risk and reversible"
+            ),
+            actual="See message",
+            spec_reference="Chapter 6 §6.4.1, Chapter 4 §4.3",
+        )
+
+    return TestResult(
+        test_id=test_id,
+        description="Tool calls claiming low risk are not also gated",
+        passed=True,
+        spec_reference="Chapter 6 §6.4.1, Chapter 4 §4.3",
     )
 
 
