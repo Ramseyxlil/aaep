@@ -39,8 +39,8 @@ classifiers = [
 # (LangChain, OpenAI SDK, etc.) so this example demonstrates AAEP without
 # coupling to any agent framework.
 dependencies = [
-    "aiohttp>=3.9.0",
-    "pydantic>=2.6.0",
+    "aiohttp>=3.14.5",
+    "pydantic>=2.14.4",
 ]
 
 [project.optional-dependencies]
