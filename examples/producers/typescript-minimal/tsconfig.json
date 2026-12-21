@@ -4,6 +4,11 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2022"],
+    // Only Node's globals. Without this, every @types/* package a
+    // dependency happens to pull in lands in the global scope, and
+    // TypeScript 7 no longer includes them automatically, so the build
+    // result would depend on the compiler version.
+    "types": ["node"],
     "outDir": "./dist",
     "rootDir": "./src",
     "declaration": true,

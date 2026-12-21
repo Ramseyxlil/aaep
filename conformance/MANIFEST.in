@@ -1,0 +1,5 @@
+# The schemas are copied into the package at build time by _aaep_build.py.
+# Without this line the sdist would omit them, and a wheel built from that
+# sdist would ship a tool that cannot find a single schema.
+recursive-include aaep_conformance/schemas *.json
+include _aaep_build.py
