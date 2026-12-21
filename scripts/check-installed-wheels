@@ -1,0 +1,388 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Abdulrafiu Izuafa
+#
+# Build the aaep-tools and aaep-conformance wheels, install each one into a
+# clean virtual environment outside the repository, and exercise it there.
+#
+# The point of leaving the repository is that both packages fall back to the
+# repository's schemas/ directory when they cannot find a bundled copy. Run
+# from inside a checkout, a wheel that ships no schemas at all still appears
+# to work. Installing somewhere with no checkout above it is the only way to
+# see what a user who runs "pip install aaep-tools" actually gets.
+#
+# Usage: scripts/check-installed-wheels [--keep]
+#
+#   --keep   leave the work directory in place for inspection
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KEEP=0
+[[ "${1:-}" == "--keep" ]] && KEEP=1
+
+# Somewhere with no repository checkout anywhere above it.
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/aaep-wheel-check-XXXXXX")"
+cleanup() {
+    if [[ "$KEEP" == "1" ]]; then
+        echo "Work directory left at $WORK"
+    else
+        rm -rf "$WORK"
+    fi
+}
+trap cleanup EXIT
+
+PYTHON="${PYTHON:-python3}"
+FAILURES=0
+
+step() { printf '\n== %s\n' "$1"; }
+fail() { printf 'FAIL: %s\n' "$1" >&2; FAILURES=$((FAILURES + 1)); }
+pass() { printf 'ok: %s\n' "$1"; }
+
+# --- Build both distributions ----------------------------------------------
+
+step "Building wheels and sdists"
+"$PYTHON" -m pip install --quiet --upgrade build
+mkdir -p "$WORK/dist"
+"$PYTHON" -m build --outdir "$WORK/dist" "$REPO_ROOT/tools/aaep-tools"
+"$PYTHON" -m build --outdir "$WORK/dist" "$REPO_ROOT/conformance"
+
+TOOLS_WHEEL="$(ls "$WORK"/dist/aaep_tools-*.whl)"
+CONF_WHEEL="$(ls "$WORK"/dist/aaep_conformance-*.whl)"
+
+# --- The wheels must actually carry the schemas -----------------------------
+
+step "Checking the wheel contents"
+for wheel in "$TOOLS_WHEEL" "$CONF_WHEEL"; do
+    name="$(basename "$wheel")"
+    count="$("$PYTHON" -c "
+import sys, zipfile
+names = zipfile.ZipFile(sys.argv[1]).namelist()
+print(sum(1 for n in names if '/schemas/' in n and n.endswith('.json')))
+" "$wheel")"
+    if [[ "$count" -lt 18 ]]; then
+        fail "$name ships $count schemas, expected at least 18"
+        "$PYTHON" -c "
+import sys, zipfile
+for n in sorted(zipfile.ZipFile(sys.argv[1]).namelist()):
+    print(' ', n)
+" "$wheel"
+    else
+        pass "$name ships $count schemas"
+    fi
+
+    if ! "$PYTHON" -c "
+import sys, zipfile
+names = zipfile.ZipFile(sys.argv[1]).namelist()
+sys.exit(0 if any(n.endswith('/schemas/envelope.schema.json') for n in names) else 1)
+" "$wheel"; then
+        fail "$name does not contain schemas/envelope.schema.json"
+    else
+        pass "$name contains the envelope schema"
+    fi
+done
+
+# The sdist has to carry them too, or a wheel built from the sdist on PyPI
+# would be empty even though the one built here is fine.
+step "Checking the sdist contents"
+for sdist in "$WORK"/dist/*.tar.gz; do
+    name="$(basename "$sdist")"
+    count="$("$PYTHON" -c "
+import sys, tarfile
+with tarfile.open(sys.argv[1]) as tf:
+    print(sum(1 for n in tf.getnames() if '/schemas/' in n and n.endswith('.json')))
+" "$sdist")"
+    if [[ "$count" -lt 18 ]]; then
+        fail "$name ships $count schemas, expected at least 18"
+    else
+        pass "$name ships $count schemas"
+    fi
+done
+
+# --- Install outside the repository and run the tools -----------------------
+
+step "Installing into a clean environment at $WORK/venv"
+"$PYTHON" -m venv "$WORK/venv"
+VENV_PY="$WORK/venv/bin/python"
+"$VENV_PY" -m pip install --quiet --upgrade pip
+"$VENV_PY" -m pip install --quiet "$TOOLS_WHEEL" "$CONF_WHEEL"
+
+# Prove there is no checkout above the install, so nothing can fall back to it.
+step "Confirming no repository checkout is reachable from $WORK"
+found_repo=0
+dir="$WORK"
+while [[ "$dir" != "/" ]]; do
+    if [[ -f "$dir/schemas/envelope.schema.json" ]]; then
+        found_repo=1
+        break
+    fi
+    dir="$(dirname "$dir")"
+done
+if [[ "$found_repo" == "1" ]]; then
+    fail "a schemas/ directory was found above $WORK, so this test proves nothing"
+else
+    pass "no schemas/ directory above the install"
+fi
+
+# A sample event to validate. Written outside the repo for the same reason.
+cat > "$WORK/event.json" <<'JSON'
+{
+  "@context": "https://aaep-protocol.org/context/v1",
+  "aaep_version": "1.0.0",
+  "type": "aaep:agent.session.started",
+  "event_id": "evt_8a3f5b22c91e4d7a",
+  "session_id": "sess_2c91a7b4d23f1e88",
+  "sequence_number": 0,
+  "timestamp": "2026-06-30T14:22:11.342Z",
+  "producer": {
+    "agent_id": "wheel-install-check",
+    "agent_version": "1.0.0",
+    "agent_name": "Wheel install check"
+  },
+  "urgency": "normal",
+  "verbosity": "normal",
+  "summary_normal": "Wheel install check is processing your request.",
+  "requested_by": "user:install-check"
+}
+JSON
+
+step "Running aaep-validate from the installed wheel"
+cd "$WORK"
+if "$WORK/venv/bin/aaep-validate" "$WORK/event.json"; then
+    pass "aaep-validate accepted a valid event"
+else
+    fail "aaep-validate rejected a valid event"
+fi
+
+# It has to reject as well as accept, or a tool that always exits 0 would pass.
+# The same event with one field broken. Only the event_id differs, so a pass
+# here means the schema was really consulted, not that the file was rejected
+# for being malformed in some other way.
+cat > "$WORK/bad-event.json" <<'JSON'
+{
+  "@context": "https://aaep-protocol.org/context/v1",
+  "aaep_version": "1.0.0",
+  "type": "aaep:agent.session.started",
+  "event_id": "not-an-event-id",
+  "session_id": "sess_2c91a7b4d23f1e88",
+  "sequence_number": 0,
+  "timestamp": "2026-06-30T14:22:11.342Z",
+  "producer": {
+    "agent_id": "wheel-install-check",
+    "agent_version": "1.0.0",
+    "agent_name": "Wheel install check"
+  },
+  "urgency": "normal",
+  "verbosity": "normal",
+  "summary_normal": "Wheel install check is processing your request.",
+  "requested_by": "user:install-check"
+}
+JSON
+
+step "Checking aaep-validate still rejects an invalid event"
+if "$WORK/venv/bin/aaep-validate" "$WORK/bad-event.json" >/dev/null 2>&1; then
+    fail "aaep-validate accepted an event with a malformed event_id"
+else
+    pass "aaep-validate rejected a malformed event"
+fi
+
+step "Loading every bundled schema through the installed package"
+if "$VENV_PY" - <<'PY'
+import sys
+
+from aaep_tools.validate import _SCHEMA_MAP, _find_schema_dir, _get_validator
+
+schema_dir = _find_schema_dir()
+print(f"schemas resolved to {schema_dir}")
+if "site-packages" not in str(schema_dir):
+    print(f"ERROR: expected the schemas inside the installed package, got {schema_dir}")
+    sys.exit(1)
+
+missing = [t for t, f in _SCHEMA_MAP.items() if not (schema_dir / f).is_file()]
+if missing:
+    print(f"ERROR: {len(missing)} mapped schemas are missing from the wheel:")
+    for t in missing:
+        print(f"  {t} -> {_SCHEMA_MAP[t]}")
+    sys.exit(1)
+
+for event_type in _SCHEMA_MAP:
+    _get_validator(event_type)
+print(f"all {len(_SCHEMA_MAP)} mapped schemas load from the installed package")
+PY
+then
+    pass "every mapped schema loads from the installed package"
+else
+    fail "a mapped schema could not be loaded from the installed package"
+fi
+
+step "Running the conformance suite from the installed wheel"
+if "$WORK/venv/bin/aaep-conformance" --help >/dev/null 2>&1; then
+    pass "aaep-conformance runs"
+else
+    fail "aaep-conformance does not run"
+fi
+
+if "$VENV_PY" - <<'PY'
+import sys
+from pathlib import Path
+
+from aaep_conformance.checks import envelope
+
+schema_path = Path(envelope.__file__).parent.parent / "schemas" / "envelope.schema.json"
+if not schema_path.is_file():
+    print(f"ERROR: the installed package has no schemas at {schema_path}")
+    sys.exit(1)
+print(f"schemas resolved to {schema_path.parent}")
+
+# Validate every bundled fixture through the installed package, which reaches
+# the schemas the same way a user's run would.
+fixtures_dir = Path(envelope.__file__).parent.parent / "fixtures" / "valid"
+fixtures = sorted(fixtures_dir.glob("*.json"))
+if not fixtures:
+    print(f"ERROR: no valid fixtures found at {fixtures_dir}")
+    sys.exit(1)
+
+import json
+
+def events_in(fixture):
+    """Yield the AAEP events in a fixture, skipping handshake messages."""
+    data = json.loads(fixture.read_text(encoding="utf-8"))
+    for item in data if isinstance(data, list) else [data]:
+        # Handshake messages carry a bare type such as "subscription.request"
+        # and have no envelope, so validate_event does not apply to them.
+        if isinstance(item, dict) and str(item.get("type", "")).startswith("aaep:"):
+            yield item
+
+
+failed = []
+checked = 0
+for fixture in fixtures:
+    for event in events_in(fixture):
+        checked += 1
+        errors = envelope.validate_event(event)
+        if errors:
+            failed.append((fixture.name, errors))
+
+if failed:
+    print(f"ERROR: {len(failed)} valid fixtures failed validation:")
+    for name, errors in failed:
+        print(f"  {name}: {errors}")
+    sys.exit(1)
+if checked == 0:
+    print("ERROR: no events were checked")
+    sys.exit(1)
+print(f"all {checked} valid events from {len(fixtures)} fixtures pass through "
+      "the installed package")
+
+invalid_dir = Path(envelope.__file__).parent.parent / "fixtures" / "invalid"
+invalid = sorted(invalid_dir.glob("*.json"))
+# Two kinds of fixture live in invalid/. Most break a rule the schema states,
+# so schema validation alone rejects them. A few break a rule about the order
+# of events in a stream, which no single event can violate on its own, so the
+# sequence checks catch those instead and schema validation passes them.
+SEQUENCE_RULE_FIXTURES = {
+    # Streaming output after the session already completed. Each event is
+    # valid; the pair is not.
+    "duplicate-completion-streaming.json",
+}
+
+accepted = []
+rejected = 0
+skipped = []
+for fixture in invalid:
+    if fixture.name in SEQUENCE_RULE_FIXTURES:
+        skipped.append(fixture.name)
+        continue
+    events = list(events_in(fixture))
+    if not events:
+        continue
+    if any(envelope.validate_event(e) for e in events):
+        rejected += 1
+    else:
+        accepted.append(fixture.name)
+if accepted:
+    print(f"ERROR: {len(accepted)} schema-invalid fixtures were accepted:")
+    for name in accepted:
+        print(f"  {name}")
+    sys.exit(1)
+print(f"all {rejected} schema-invalid fixtures are still rejected")
+for name in skipped:
+    print(f"  not schema-checkable, enforced by the sequence checks: {name}")
+PY
+then
+    pass "the conformance suite validates against the bundled schemas"
+else
+    fail "the conformance suite could not validate from the installed package"
+fi
+
+# --- Wheel built from the sdist ---------------------------------------------
+#
+# PyPI serves whatever the release workflow uploads, and a wheel rebuilt from
+# the sdist is a different artifact from the one built in the checkout. If the
+# sdist were missing the schemas, this is where it would show.
+
+step "Running aaep-conformance validate over the bundled fixtures"
+FIXTURES="$("$VENV_PY" -c "
+from pathlib import Path
+from aaep_conformance.checks import envelope
+print(Path(envelope.__file__).parent.parent / 'fixtures')
+")"
+for fixture in "$FIXTURES"/valid/*.json; do
+    name="$(basename "$fixture")"
+    # Handshake messages have no envelope, so the validate subcommand does not
+    # apply to them.
+    case "$name" in
+        subscription.*|confirmation.*|clarification.*) continue ;;
+    esac
+    if "$WORK/venv/bin/aaep-conformance" validate "$fixture" >/dev/null 2>&1; then
+        pass "aaep-conformance validate accepted $name"
+    else
+        fail "aaep-conformance validate rejected the valid fixture $name"
+    fi
+done
+for fixture in "$FIXTURES"/invalid/malformed-event-id.json \
+               "$FIXTURES"/invalid/missing-required-fields.json; do
+    name="$(basename "$fixture")"
+    if "$WORK/venv/bin/aaep-conformance" validate "$fixture" >/dev/null 2>&1; then
+        fail "aaep-conformance validate accepted the invalid fixture $name"
+    else
+        pass "aaep-conformance validate rejected $name"
+    fi
+done
+
+step "Rebuilding a wheel from the sdist, away from the repository"
+mkdir -p "$WORK/from-sdist"
+for sdist in "$WORK"/dist/*.tar.gz; do
+    tar -xzf "$sdist" -C "$WORK/from-sdist"
+done
+for src in "$WORK"/from-sdist/*/; do
+    name="$(basename "$src")"
+    if "$PYTHON" -m build --wheel --outdir "$WORK/sdist-wheels" "$src" >/dev/null 2>&1; then
+        pass "$name rebuilt from its sdist"
+    else
+        fail "$name could not be rebuilt from its sdist"
+    fi
+done
+for wheel in "$WORK"/sdist-wheels/*.whl; do
+    [[ -e "$wheel" ]] || continue
+    name="$(basename "$wheel")"
+    count="$("$PYTHON" -c "
+import sys, zipfile
+names = zipfile.ZipFile(sys.argv[1]).namelist()
+print(sum(1 for n in names if '/schemas/' in n and n.endswith('.json')))
+" "$wheel")"
+    if [[ "$count" -lt 18 ]]; then
+        fail "$name, rebuilt from the sdist, ships $count schemas"
+    else
+        pass "$name, rebuilt from the sdist, ships $count schemas"
+    fi
+done
+
+# --- Result ------------------------------------------------------------------
+
+printf '\n'
+if [[ "$FAILURES" -gt 0 ]]; then
+    printf '%s check(s) failed.\n' "$FAILURES" >&2
+    exit 1
+fi
+printf 'Both wheels carry the schemas and work when installed outside the repository.\n'

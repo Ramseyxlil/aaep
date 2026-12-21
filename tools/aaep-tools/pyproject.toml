@@ -1,6 +1,10 @@
 [build-system]
 requires = ["setuptools>=84.2.1", "wheel"]
-build-backend = "setuptools.build_meta"
+# In-tree backend. It wraps setuptools and copies the repository schemas
+# into the package first, so an installed wheel can validate without a
+# checkout around it. See _aaep_build.py.
+build-backend = "_aaep_build"
+backend-path = ["."]
 
 [project]
 name = "aaep-tools"
@@ -76,7 +80,13 @@ include = ["aaep_tools*"]
 exclude = ["tests*"]
 
 [tool.setuptools.package-data]
-aaep_tools = ["schemas/*.json"]
+# Copied in at build time by _aaep_build.py, not committed.
+aaep_tools = [
+    "schemas/*.json",
+    "schemas/core/*.json",
+    "schemas/handshake/*.json",
+    "schemas/context/*.json",
+]
 
 [tool.pytest.ini_options]
 minversion = "8.0"

@@ -57,15 +57,21 @@ CORE_EVENT_TYPES = {
 @functools.lru_cache(maxsize=None)
 def _load_schema(schema_name: str) -> dict[str, Any]:
     """Load a JSON Schema file from the bundled schemas/ directory."""
-    # Try multiple lookup locations: installed package, repo layout
+    # The copy inside the package comes first. It is what an installed wheel
+    # has, and it is put there at build time from the repository schemas, so
+    # the two cannot drift. The repository path is the fallback for a working
+    # checkout, where no build has run and the copy does not exist.
     candidates = [
+        Path(__file__).parent.parent / "schemas" / schema_name,
         Path(__file__).parent.parent.parent.parent / "schemas" / schema_name,
-        Path(__file__).parent / "schemas" / schema_name,
     ]
     for path in candidates:
         if path.is_file():
             return json.loads(path.read_text(encoding="utf-8"))
-    raise FileNotFoundError(f"Could not locate schema: {schema_name}")
+    searched = "\n  ".join(str(c) for c in candidates)
+    raise FileNotFoundError(
+        f"Could not locate schema {schema_name!r}. Looked at:\n  {searched}"
+    )
 
 
 @functools.lru_cache(maxsize=None)

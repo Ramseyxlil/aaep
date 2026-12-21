@@ -50,3 +50,8 @@ Thumbs.db
 
 # Website build output
 website/dist/
+
+# Schemas copied into the Python packages at build time by _aaep_build.py.
+# The repository root schemas/ directory is the only committed copy.
+tools/aaep-tools/aaep_tools/schemas/
+conformance/aaep_conformance/schemas/
