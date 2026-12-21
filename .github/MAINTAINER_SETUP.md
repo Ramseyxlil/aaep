@@ -166,6 +166,10 @@ Conformance suite self-test (Py 3.12)
 Conformance gate
 ```
 
+`Conformance gate` also covers `CLI tools self-test (Py 3.10 / 3.11 / 3.12)`
+and the producer matrix: the gate fails if any of them fails, so those job
+names do not need to be required separately.
+
 From `spec-build.yml`:
 
 ```

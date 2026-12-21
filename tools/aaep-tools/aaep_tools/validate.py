@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Iterator, TextIO
 
 try:
-    from jsonschema import Draft202012Validator
+    from jsonschema import Draft202012Validator, RefResolver
     from jsonschema.exceptions import ValidationError
 except ImportError as e:
     print(f"jsonschema is required: pip install jsonschema (got: {e})", file=sys.stderr)
@@ -34,20 +34,51 @@ except ImportError as e:
 
 # === Schema loading ===
 
-# AAEP event type -> schema filename
+# AAEP event type -> schema path, relative to the schemas directory.
+#
+# These are derived from the event type rather than written out, because
+# hand-written filenames drift from the files on disk and nothing notices. The
+# naming rule is fixed by the repository layout: a core event type
+# "aaep:agent.session.started" is defined by
+# "schemas/core/agent.session.started.schema.json".
+#
+# tests/test_validate.py asserts that every path in this map resolves to a
+# real file, which is the check that was missing.
+CORE_EVENT_TYPES = (
+    "aaep:agent.session.started",
+    "aaep:agent.session.completed",
+    "aaep:agent.session.errored",
+    "aaep:agent.session.cancelled",
+    "aaep:agent.state.changed",
+    "aaep:agent.progress.updated",
+    "aaep:agent.tool.invoked",
+    "aaep:agent.tool.completed",
+    "aaep:agent.output.streaming",
+    "aaep:agent.awaiting.confirmation",
+    "aaep:agent.awaiting.clarification",
+    "aaep:agent.handoff.requested",
+)
+
+# Handshake and reply messages are not events and carry no "aaep:" prefix,
+# but they are AAEP documents with schemas, and a validator that rejects them
+# as "unknown event type" is not much use for debugging a handshake.
+HANDSHAKE_MESSAGE_TYPES = (
+    "subscription.request",
+    "subscription.accepted",
+    "subscription.rejected",
+    "confirmation.reply",
+    "clarification.reply",
+)
+
 _SCHEMA_MAP = {
-    "aaep:agent.session.started": "session-started.json",
-    "aaep:agent.session.completed": "session-completed.json",
-    "aaep:agent.session.errored": "session-errored.json",
-    "aaep:agent.session.cancelled": "session-cancelled.json",
-    "aaep:agent.state.changed": "state-changed.json",
-    "aaep:agent.progress.updated": "progress-updated.json",
-    "aaep:agent.tool.invoked": "tool-invoked.json",
-    "aaep:agent.tool.completed": "tool-completed.json",
-    "aaep:agent.output.streaming": "output-streaming.json",
-    "aaep:agent.awaiting.confirmation": "awaiting-confirmation.json",
-    "aaep:agent.awaiting.clarification": "awaiting-clarification.json",
-    "aaep:agent.handoff.requested": "handoff-requested.json",
+    **{
+        event_type: f"core/{event_type.removeprefix('aaep:')}.schema.json"
+        for event_type in CORE_EVENT_TYPES
+    },
+    **{
+        message_type: f"handshake/{message_type}.schema.json"
+        for message_type in HANDSHAKE_MESSAGE_TYPES
+    },
 }
 
 _VALIDATORS_CACHE: dict[str, Draft202012Validator] = {}
@@ -78,13 +109,36 @@ def _get_validator(event_type: str) -> Draft202012Validator:
 
     schema_filename = _SCHEMA_MAP.get(event_type)
     if schema_filename is None:
-        raise ValueError(f"Unknown AAEP event type: {event_type!r}")
+        known = ", ".join(sorted(_SCHEMA_MAP))
+        raise ValueError(
+            f"Unknown AAEP type: {event_type!r}. Known types: {known}"
+        )
 
-    schema_path = _find_schema_dir() / schema_filename
+    schema_dir = _find_schema_dir()
+    schema_path = schema_dir / schema_filename
+    if not schema_path.is_file():
+        raise FileNotFoundError(
+            f"Schema for {event_type!r} not found at {schema_path}. "
+            f"Looked under {schema_dir}."
+        )
     with open(schema_path, "r", encoding="utf-8") as f:
         schema = json.load(f)
 
-    validator = Draft202012Validator(schema)
+    # Event schemas reference the envelope by $ref, so the resolver has to be
+    # able to find it. Validating with a bare validator reports every
+    # envelope-level field as unresolvable instead of checking it.
+    envelope_path = schema_dir / "envelope.schema.json"
+    if envelope_path.is_file():
+        envelope = json.loads(envelope_path.read_text(encoding="utf-8"))
+        store = {
+            envelope["$id"]: envelope,
+            schema.get("$id", "https://aaep-protocol.org/schemas/v1/unknown"): schema,
+        }
+        resolver = RefResolver.from_schema(schema, store=store)
+        validator = Draft202012Validator(schema, resolver=resolver)
+    else:
+        validator = Draft202012Validator(schema)
+
     _VALIDATORS_CACHE[event_type] = validator
     return validator
 
