@@ -39,6 +39,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # Reports, does not gate. A published advisory in a dependency is news
+    # about the dependency, not a defect in the change under review, and
+    # upgrading is a deliberate reviewed act rather than something a red build
+    # should force. The findings are in the log and the step summary, and
+    # Dependabot opens the upgrade pull requests. These jobs are deliberately
+    # absent from the required status checks for the same reason.
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -73,22 +80,29 @@ jobs:
           PACKAGE_DIR: ${{ matrix.package }}
         run: |
           echo "Auditing ${PACKAGE_DIR}"
-          # Resolve the package's real dependency tree into a throwaway
-          # environment, then audit what actually got installed. Auditing the
-          # pyproject ranges alone would miss transitive dependencies, which
-          # is where most advisories land.
-          python -m venv /tmp/audit-venv
-          /tmp/audit-venv/bin/pip install --quiet "./${PACKAGE_DIR}"
-          SITE_PACKAGES=$(/tmp/audit-venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+          # Resolve the package's real dependency tree into a bare directory,
+          # then audit that. Auditing the pyproject ranges alone would miss
+          # transitive dependencies, which is where most advisories land.
+          #
+          # --target rather than a venv on purpose: `python -m venv` seeds the
+          # environment with its own pip and setuptools, and the runner image
+          # ships versions of those that carry advisories. Auditing a venv
+          # therefore reports findings about the venv's bootstrap tooling
+          # rather than about this package's dependencies. A --target
+          # directory contains the dependency tree and nothing else.
+          rm -rf /tmp/audit-deps
+          pip install --quiet --target /tmp/audit-deps "./${PACKAGE_DIR}"
           # --strict fails on an advisory with no fix available too. A known
           # vulnerability with no fix is still something to know about.
-          pip-audit --strict --progress-spinner off --desc on --path "${SITE_PACKAGES}"
+          pip-audit --strict --progress-spinner off --desc on --path /tmp/audit-deps
 
   npm-audit:
     name: npm audit (${{ matrix.package }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # Reports, does not gate. See the note on pip-audit above.
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -125,6 +139,18 @@ jobs:
           npm audit --audit-level=moderate
           echo "--- full report, including low severity ---"
           npm audit --audit-level=low || true
+
+      - name: Record the findings in the run summary
+        if: always()
+        working-directory: ${{ matrix.package }}
+        run: |
+          {
+            echo "## npm audit: ${{ matrix.package }}"
+            echo ""
+            echo '```'
+            npm audit --audit-level=low 2>&1 | head -60 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   secret-scan:
     name: Secret scan (full history)

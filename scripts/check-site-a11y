@@ -40,6 +40,7 @@ import json
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
@@ -72,7 +73,24 @@ def serve(directory: Path, port: int) -> http.server.ThreadingHTTPServer:
     return server
 
 
-def run_pa11y(url: str, standard: str, timeout: int) -> list[dict]:
+# pa11y drives headless Chromium through puppeteer. On a CI runner there is no
+# usable kernel sandbox, and Chromium refuses to start without being told so,
+# which shows up as "No usable sandbox!" and no output at all. These flags are
+# the standard remedy. --disable-dev-shm-usage avoids the small /dev/shm that
+# containers give Chromium, which crashes it on larger pages.
+CHROME_CONFIG = {
+    "chromeLaunchConfig": {
+        "args": [
+            "--no-sandbox",
+            "--disable-setuid-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+        ],
+    },
+}
+
+
+def run_pa11y(url: str, standard: str, timeout: int, config_path: Path) -> list[dict]:
     """Run pa11y against one URL and return its issues."""
     result = subprocess.run(
         [
@@ -85,6 +103,8 @@ def run_pa11y(url: str, standard: str, timeout: int) -> list[dict]:
             "json",
             "--timeout",
             str(timeout * 1000),
+            "--config",
+            str(config_path),
             "--include-warnings",
             url,
         ],
@@ -138,6 +158,11 @@ def main() -> int:
     if args.sample > 0:
         pages = pages[: args.sample]
 
+    # pa11y reads Chromium launch flags from a config file; there is no CLI
+    # flag for them.
+    config_path = Path(tempfile.gettempdir()) / "aaep-pa11y-config.json"
+    config_path.write_text(json.dumps(CHROME_CONFIG), encoding="utf-8")
+
     port = free_port(args.port)
     server = serve(dist, port)
 
@@ -157,7 +182,7 @@ def main() -> int:
         for index, page in enumerate(pages, start=1):
             url = f"http://127.0.0.1:{port}/{page}"
             try:
-                issues = run_pa11y(url, args.standard, args.timeout)
+                issues = run_pa11y(url, args.standard, args.timeout, config_path)
             except (RuntimeError, subprocess.TimeoutExpired) as exc:
                 failures.append(f"{page}: {exc}")
                 print(f"  [{index:3d}/{len(pages)}] {page:<52s} COULD NOT CHECK")

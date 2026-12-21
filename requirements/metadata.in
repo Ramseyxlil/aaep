@@ -1,2 +1,5 @@
 # Tools that validate CITATION.cff and codemeta.json. CI only.
 cffconvert
+# scripts/check-metadata reads CITATION.cff. cffconvert pulls in ruamel.yaml,
+# not PyYAML, so PyYAML is required explicitly.
+pyyaml
