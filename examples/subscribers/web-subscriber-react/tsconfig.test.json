@@ -1,0 +1,13 @@
+// The build tsconfig has rootDir ./src and excludes tests, so `npm run build`
+// emits only the library. Without this file nothing would ever type check the
+// tests, and a test asserting on a property that no longer exists would pass
+// by doing nothing.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "types": ["vitest/globals", "node"]
+  },
+  "include": ["src/**/*", "tests/**/*", "vitest.config.ts"]
+}

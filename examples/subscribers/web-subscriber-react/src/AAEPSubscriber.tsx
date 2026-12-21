@@ -264,12 +264,22 @@ function ConfirmationDialog({
     Math.min(timeoutMs / 1000, event.timeout_seconds ?? 300),
   );
 
+  // The dialog says "Auto-rejects in 2:30", so it has to actually reject
+  // when the countdown runs out. Leaving the dialog open past zero would
+  // leave a user who reads slowly, or who stepped away, looking at a
+  // promise the component never kept, with the agent still waiting.
   useEffect(() => {
     const interval = window.setInterval(() => {
-      setRemaining((r) => Math.max(0, r - 1));
+      setRemaining((r) => {
+        const next = Math.max(0, r - 1);
+        if (next === 0 && r > 0) {
+          onReject();
+        }
+        return next;
+      });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [onReject]);
 
   const minutes = Math.floor(remaining / 60);
   const seconds = Math.floor(remaining % 60);

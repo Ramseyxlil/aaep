@@ -23,7 +23,7 @@ import asyncio
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, TextIO
 
 try:
@@ -230,7 +230,11 @@ async def send_reply(
     body: dict[str, Any] = {
         "type": message_type,
         "reply_token": reply_token,
-        "timestamp": datetime.utcnow().isoformat() + "Z",
+        # utcnow() returns a naive datetime and is deprecated. AAEP
+        # timestamps are UTC with a Z suffix, which is what this produces.
+        "timestamp": datetime.now(timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z"),
         **payload,
     }
     try:

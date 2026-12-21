@@ -34,8 +34,12 @@ def recommended_pace(language: str) -> dict[str, int]:
 
     Returns a dict with 'min', 'max', and 'default' keys.
     Falls back to English range for unrecognized languages.
+
+    The result is a copy. A subscriber that clamps the default to its own
+    engine's range would otherwise change the recommendation for every other
+    caller in the process.
     """
-    return PACE_WPM.get(language, PACE_WPM["en"])
+    return dict(PACE_WPM.get(language, PACE_WPM["en"]))
 
 
 # === Script identification ===

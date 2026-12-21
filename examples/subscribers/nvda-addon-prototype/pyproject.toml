@@ -1,0 +1,20 @@
+# This add-on is distributed as a .nvda-addon archive, built by
+# build_addon.py, not as a wheel. There is deliberately no [project] table:
+# the file exists so pytest and ruff have somewhere to read their settings
+# from, the same place as every other package in this repository.
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+# Set explicitly. pytest-asyncio warns when it is unset and will change the
+# default in a later release.
+asyncio_default_fixture_loop_scope = "function"
+addopts = ["-v", "--strict-markers"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP"]
