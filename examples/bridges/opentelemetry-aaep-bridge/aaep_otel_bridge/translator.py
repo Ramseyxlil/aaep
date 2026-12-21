@@ -298,8 +298,12 @@ class AAEPToOTELTranslator:
             "aaep.urgency": "critical",
             "aaep.action": event.get("action", ""),
             "aaep.consequence": event.get("consequence", ""),
-            "aaep.risk_level": event.get("risk_level", "unknown"),
-            "aaep.irreversible": event.get("irreversible", False),
+            # Same reasoning as tool.invoked above. A confirmation request
+            # that omits these is unclassified. Recording False would tell an
+            # operator reading the trace that the action was assessed as
+            # reversible, which nobody did.
+            "aaep.risk_level": event.get("risk_level", "unclassified"),
+            "aaep.irreversible": event.get("irreversible", "unclassified"),
             "aaep.default_decision": event.get("default_decision", "reject"),
             "aaep.timeout_seconds": event.get("timeout_seconds", 0),
         }

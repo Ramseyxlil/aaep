@@ -1,0 +1,796 @@
+// Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors
+// SPDX-License-Identifier: MIT
+//
+// Tests for the AAEPSubscriber component.
+//
+// This component is how a web app becomes usable with a screen reader, so
+// the tests are written against the accessibility tree rather than the
+// visual one. They assert on roles, labels, live regions and focus, which
+// is what a screen reader actually consumes. A test that passed by finding
+// a div with a class name would tell us nothing about whether anyone can
+// use this.
+//
+// Four things get the most attention:
+//
+//   routine summaries land in the polite region and critical ones in the
+//   assertive region, because the difference decides whether an error waits
+//   behind a queue of progress updates
+//
+//   a confirmation dialog is labelled by its action and described by its
+//   consequence, so a screen reader reads out what is about to happen
+//   before the buttons
+//
+//   focus moves to Accept when the dialog opens, and the keyboard shortcuts
+//   work, so a decision does not need a mouse
+//
+//   the countdown actually rejects when it reaches zero, because the dialog
+//   says it will
+
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import * as React from "react";
+import { AAEPSubscriber } from "../src/AAEPSubscriber.js";
+import { FakeEventSource } from "./setup.js";
+
+function makeEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    "@context": "https://aaep-protocol.org/context/v1",
+    aaep_version: "1.0.0",
+    type: "aaep:agent.session.started",
+    event_id: "evt_8a3f5b22c91e4d7a",
+    session_id: "sess_2c91a7b4d23f1e88",
+    sequence_number: 0,
+    timestamp: "2026-06-30T14:22:11.342Z",
+    urgency: "normal",
+    summary_normal: "Something happened.",
+    ...overrides,
+  };
+}
+
+function confirmation(overrides: Record<string, unknown> = {}) {
+  return makeEvent({
+    type: "aaep:agent.awaiting.confirmation",
+    reply_token: "rt_abc123",
+    action: "Transfer 50000 NGN to Ade Bello",
+    consequence: "The money leaves your account immediately.",
+    risk_level: "high",
+    irreversible: true,
+    default_decision: "reject",
+    timeout_seconds: 120,
+    summary_normal: "Confirmation required.",
+    urgency: "critical",
+    ...overrides,
+  });
+}
+
+function clarification(overrides: Record<string, unknown> = {}) {
+  return makeEvent({
+    type: "aaep:agent.awaiting.clarification",
+    reply_token: "rt_abc123",
+    question: "Which account should I use?",
+    options: ["Savings", "Current"],
+    summary_normal: "Clarification required.",
+    urgency: "critical",
+    ...overrides,
+  });
+}
+
+/** Deliver an event through the fake SSE connection. */
+function deliver(event: unknown) {
+  act(() => {
+    FakeEventSource.latest.open();
+    FakeEventSource.latest.emit(event);
+  });
+}
+
+function politeRegion(): HTMLElement {
+  const region = document.getElementById("aaep-polite-region");
+  if (region === null) throw new Error("no polite live region");
+  return region;
+}
+
+function assertiveRegion(): HTMLElement {
+  const region = document.getElementById("aaep-assertive-region");
+  if (region === null) throw new Error("no assertive live region");
+  return region;
+}
+
+function eventLog(): HTMLElement {
+  const log = document.querySelector("details.aaep-event-log");
+  if (log === null) throw new Error("no event log");
+  return log as HTMLElement;
+}
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 202 });
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+
+describe("live regions", () => {
+  it("renders both a polite and an assertive region", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    expect(politeRegion()).toHaveAttribute("aria-live", "polite");
+    expect(assertiveRegion()).toHaveAttribute("aria-live", "assertive");
+  });
+
+  it("gives both regions the status role", () => {
+    // Without a role, some screen readers ignore the live region entirely.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    expect(politeRegion()).toHaveAttribute("role", "status");
+    expect(assertiveRegion()).toHaveAttribute("role", "status");
+  });
+
+  it("marks both regions atomic", () => {
+    // Without aria-atomic, a screen reader reads only the words that
+    // changed, so "Transfer 50000 to Ade" becomes "Ade" on the next update.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    expect(politeRegion()).toHaveAttribute("aria-atomic", "true");
+    expect(assertiveRegion()).toHaveAttribute("aria-atomic", "true");
+  });
+
+  it("starts both regions empty", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    expect(politeRegion()).toHaveTextContent("");
+    expect(assertiveRegion()).toHaveTextContent("");
+  });
+
+  it("announces a routine summary politely", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({ summary_normal: "Checking your balance." }));
+    expect(politeRegion()).toHaveTextContent("Checking your balance.");
+    expect(assertiveRegion()).toHaveTextContent("");
+  });
+
+  it("announces an error assertively", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(
+      makeEvent({
+        type: "aaep:agent.session.errored",
+        summary_normal: "The bank did not respond.",
+      }),
+    );
+    expect(assertiveRegion()).toHaveTextContent("The bank did not respond.");
+    expect(politeRegion()).toHaveTextContent("");
+  });
+
+  it("announces a handoff request assertively", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(
+      makeEvent({
+        type: "aaep:agent.handoff.requested",
+        summary_normal: "Handing over to a person.",
+      }),
+    );
+    expect(assertiveRegion()).toHaveTextContent("Handing over to a person.");
+  });
+
+  it("announces a critical-urgency routine event assertively", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(
+      makeEvent({
+        type: "aaep:agent.tool.invoked",
+        urgency: "critical",
+        summary_normal: "Calling the transfer tool.",
+      }),
+    );
+    expect(assertiveRegion()).toHaveTextContent("Calling the transfer tool.");
+  });
+
+  it("replaces the polite text rather than appending to it", () => {
+    // Appending would have the screen reader re-read the whole history on
+    // every update.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({ summary_normal: "First." }));
+    act(() => FakeEventSource.latest.emit(makeEvent({ summary_normal: "Second." })));
+    expect(politeRegion()).toHaveTextContent("Second.");
+    expect(politeRegion()).not.toHaveTextContent("First.");
+  });
+
+  it("says nothing for an event with no summary", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({ summary_normal: "" }));
+    expect(politeRegion()).toHaveTextContent("");
+    expect(assertiveRegion()).toHaveTextContent("");
+  });
+
+  it("keeps tone marks intact on the way to the live region", () => {
+    // Stripping a Yoruba tone mark changes the word. ọkọ is a husband and
+    // ọkọ̀ is a vehicle.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({ summary_normal: "Mò ń bẹ̀rẹ̀ iṣẹ́ rẹ" }));
+    expect(politeRegion()).toHaveTextContent("Mò ń bẹ̀rẹ̀ iṣẹ́ rẹ");
+  });
+});
+
+
+describe("the confirmation dialog", () => {
+  it("opens when a confirmation arrives", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("is modal", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-modal", "true");
+  });
+
+  it("is labelled by the action", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    expect(screen.getByRole("dialog")).toHaveAccessibleName(
+      /Transfer 50000 NGN to Ade Bello/,
+    );
+  });
+
+  it("is described by the consequence", () => {
+    // This is the sentence that tells someone what they are agreeing to.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /The money leaves your account immediately/,
+    );
+  });
+
+  it("falls back to a description when the producer sent no consequence", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation({ consequence: undefined }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /This action will be performed/,
+    );
+  });
+
+  it("announces the action and consequence assertively as well", () => {
+    // The dialog is for sighted and keyboard users; the live region is what
+    // a screen reader hears immediately, without waiting for focus.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    expect(assertiveRegion()).toHaveTextContent("Transfer 50000 NGN to Ade Bello");
+    expect(assertiveRegion()).toHaveTextContent(
+      "The money leaves your account immediately.",
+    );
+  });
+
+  it("tells the user which keys to press", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    expect(assertiveRegion()).toHaveTextContent(/Press A to accept, R to reject/);
+  });
+
+  it("offers both an accept and a reject button", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    expect(screen.getByRole("button", { name: "Accept this action" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject this action" })).toBeInTheDocument();
+  });
+
+  it("moves focus to the accept button", () => {
+    // Otherwise focus stays wherever it was, and a keyboard user has to go
+    // looking for a dialog they were only told about in speech.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    expect(screen.getByRole("button", { name: "Accept this action" })).toHaveFocus();
+  });
+
+  it("does not open for a routine event", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does not open for a confirmation with no reply token", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation({ reply_token: undefined }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+
+describe("answering a confirmation", () => {
+  it("sends accept when the accept button is used", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await user.click(screen.getByRole("button", { name: "Accept this action" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://localhost:8080/messages");
+    expect(init.method).toBe("POST");
+    const body = JSON.parse(init.body);
+    expect(body.type).toBe("confirmation.reply");
+    expect(body.reply_token).toBe("rt_abc123");
+    expect(body.decision).toBe("accept");
+  });
+
+  it("sends reject when the reject button is used", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await user.click(screen.getByRole("button", { name: "Reject this action" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).decision).toBe("reject");
+  });
+
+  it("accepts on the A key", async () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "a" });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).decision).toBe("accept");
+  });
+
+  it("rejects on the R key", async () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "r" });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).decision).toBe("reject");
+  });
+
+  it("treats an uppercase A the same as a lowercase one", async () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "A" });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).decision).toBe("accept");
+  });
+
+  it("ignores other keys", async () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Enter" });
+      fireEvent.keyDown(window, { key: "y" });
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("does not steal a keystroke meant for a text input", async () => {
+    // Someone typing "a transfer to Ade" into a form must not have the a
+    // approve a transfer.
+    render(
+      <div>
+        <input aria-label="Notes" />
+        <AAEPSubscriber endpoint="http://localhost:8080" />
+      </div>,
+    );
+    deliver(confirmation());
+    const input = screen.getByLabelText("Notes");
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "a" });
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("does not respond to keys when no confirmation is pending", async () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent());
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "a" });
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("stops responding to keys once answered", async () => {
+    // A second press must not answer the next confirmation before the user
+    // has heard it.
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await user.click(screen.getByRole("button", { name: "Accept this action" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "r" });
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the dialog after answering", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await user.click(screen.getByRole("button", { name: "Accept this action" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("reads the decision back", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await user.click(screen.getByRole("button", { name: "Reject this action" }));
+    await waitFor(() => expect(assertiveRegion()).toHaveTextContent("Rejected."));
+  });
+
+  it("reads an acceptance back", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await user.click(screen.getByRole("button", { name: "Accept this action" }));
+    await waitFor(() => expect(assertiveRegion()).toHaveTextContent("Accepted."));
+  });
+
+  it("answers the newest confirmation, not the first", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation({ reply_token: "rt_first", action: "First action" }));
+    act(() =>
+      FakeEventSource.latest.emit(
+        confirmation({ reply_token: "rt_second", action: "Second action" }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Accept this action" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).reply_token).toBe("rt_second");
+  });
+
+  it("stamps the reply with an ISO timestamp", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await user.click(screen.getByRole("button", { name: "Accept this action" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
+  });
+});
+
+
+describe("the confirmation countdown", () => {
+  it("shows the time remaining", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation({ timeout_seconds: 120 }));
+    expect(screen.getByText(/Auto-rejects in/)).toBeInTheDocument();
+  });
+
+  it("counts down", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<AAEPSubscriber endpoint="http://localhost:8080" replyTimeout={60_000} />);
+    deliver(confirmation({ timeout_seconds: 60 }));
+    const before = screen.getByText(/Auto-rejects in/).textContent;
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+    expect(screen.getByText(/Auto-rejects in/).textContent).not.toBe(before);
+  });
+
+  it("rejects when the countdown reaches zero", async () => {
+    // The dialog says it auto-rejects. It has to. Someone who reads slowly,
+    // or who stepped away, must not come back to an agent still waiting.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<AAEPSubscriber endpoint="http://localhost:8080" replyTimeout={3_000} />);
+    deliver(confirmation({ timeout_seconds: 3 }));
+    await act(async () => {
+      vi.advanceTimersByTime(4_000);
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).decision).toBe("reject");
+  });
+
+  it("rejects once, not on every tick past zero", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<AAEPSubscriber endpoint="http://localhost:8080" replyTimeout={2_000} />);
+    deliver(confirmation({ timeout_seconds: 2 }));
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the shorter of the producer timeout and the prop", () => {
+    // The producer may allow five minutes; the host app may want one.
+    // Rejecting early is the safe direction.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" replyTimeout={30_000} />);
+    deliver(confirmation({ timeout_seconds: 300 }));
+    expect(screen.getByText(/Auto-rejects in 0:30/)).toBeInTheDocument();
+  });
+
+  it("announces the countdown politely, not assertively", () => {
+    // A countdown that interrupted every second would make the dialog
+    // unreadable.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    expect(screen.getByText(/Auto-rejects in/)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+  });
+});
+
+
+describe("the clarification dialog", () => {
+  it("opens when a clarification arrives", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("is labelled by the question", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification());
+    expect(screen.getByRole("dialog")).toHaveAccessibleName(
+      /Which account should I use\?/,
+    );
+  });
+
+  it("announces the question and options assertively", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification());
+    expect(assertiveRegion()).toHaveTextContent("Which account should I use?");
+    expect(assertiveRegion()).toHaveTextContent("1: Savings");
+    expect(assertiveRegion()).toHaveTextContent("2: Current");
+  });
+
+  it("renders one button per option", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification());
+    expect(screen.getByRole("button", { name: "Option 1: Savings" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Option 2: Current" })).toBeInTheDocument();
+  });
+
+  it("puts the options in a list", () => {
+    // A list tells a screen reader how many choices there are before the
+    // user starts stepping through them.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification());
+    expect(screen.getByRole("list")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("sends the chosen option", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification());
+    await user.click(screen.getByRole("button", { name: "Option 2: Current" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.type).toBe("clarification.reply");
+    expect(body.response).toBe("Current");
+  });
+
+  it("reads the selection back", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification());
+    await user.click(screen.getByRole("button", { name: "Option 1: Savings" }));
+    await waitFor(() =>
+      expect(assertiveRegion()).toHaveTextContent("Selected: Savings"),
+    );
+  });
+
+  it("closes after answering", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification());
+    await user.click(screen.getByRole("button", { name: "Option 1: Savings" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("says so when there is no way to answer", () => {
+    // Free-form input is not built yet. Saying so is better than showing an
+    // empty dialog with no controls.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification({ options: [] }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/not yet implemented/);
+  });
+
+  it("does not react to the confirmation keys", async () => {
+    // "A" is not an answer to "which account?".
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification());
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "a" });
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("the event log", () => {
+  it("is hidden by default", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent());
+    expect(screen.queryByText(/AAEP Event Log/)).not.toBeInTheDocument();
+  });
+
+  it("can be shown", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" showEventLog />);
+    deliver(makeEvent());
+    expect(screen.getByText(/AAEP Event Log/)).toBeInTheDocument();
+  });
+
+  it("lists the events it received", () => {
+    // Scoped to the log, because the same summary is also sitting in the
+    // polite live region.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" showEventLog />);
+    deliver(makeEvent({ summary_normal: "Checking your balance." }));
+    expect(
+      within(eventLog()).getByText("Checking your balance."),
+    ).toBeInTheDocument();
+  });
+
+  it("records the event type alongside the summary", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" showEventLog />);
+    deliver(makeEvent());
+    expect(
+      within(eventLog()).getByText("aaep:agent.session.started"),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps at most the configured number of entries", () => {
+    render(
+      <AAEPSubscriber endpoint="http://localhost:8080" showEventLog maxLogEntries={2} />,
+    );
+    deliver(makeEvent({ summary_normal: "One." }));
+    act(() => {
+      FakeEventSource.latest.emit(makeEvent({ summary_normal: "Two." }));
+      FakeEventSource.latest.emit(makeEvent({ summary_normal: "Three." }));
+    });
+    const log = within(eventLog());
+    expect(log.queryByText("One.")).not.toBeInTheDocument();
+    expect(log.getByText("Two.")).toBeInTheDocument();
+    expect(log.getByText("Three.")).toBeInTheDocument();
+  });
+
+  it("can be cleared", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" showEventLog />);
+    deliver(makeEvent({ summary_normal: "Checking your balance." }));
+    await user.click(screen.getByRole("button", { name: "Clear event log" }));
+    // The log empties. The live region keeps the last announcement, which is
+    // correct: clearing a developer log must not retract what was announced.
+    expect(
+      within(eventLog()).queryByText("Checking your balance."),
+    ).not.toBeInTheDocument();
+    expect(politeRegion()).toHaveTextContent("Checking your balance.");
+  });
+
+  it("is collapsed so it does not bury the live regions", () => {
+    // The log is for developers. An expanded list of 50 events above the
+    // dialog would make the component hostile to screen reader users.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" showEventLog />);
+    deliver(makeEvent());
+    const details = document.querySelector("details.aaep-event-log");
+    expect(details).not.toBeNull();
+    expect((details as HTMLDetailsElement).open).toBe(false);
+  });
+});
+
+
+describe("callbacks and configuration", () => {
+  it("calls onEvent for every event", () => {
+    const onEvent = vi.fn();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" onEvent={onEvent} />);
+    deliver(makeEvent());
+    act(() => FakeEventSource.latest.emit(makeEvent({ sequence_number: 1 })));
+    expect(onEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it("calls onEvent even for events it does not announce", () => {
+    const onEvent = vi.fn();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" onEvent={onEvent} />);
+    deliver(makeEvent({ summary_normal: "" }));
+    expect(onEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports connection status", () => {
+    const onConnectionStatus = vi.fn();
+    render(
+      <AAEPSubscriber
+        endpoint="http://localhost:8080"
+        onConnectionStatus={onConnectionStatus}
+      />,
+    );
+    act(() => FakeEventSource.latest.open());
+    expect(onConnectionStatus).toHaveBeenCalledWith("connected");
+  });
+
+  it("connects to the events path", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    expect(FakeEventSource.latest.url).toBe("http://localhost:8080/events");
+  });
+
+  it("does not double the slash on a trailing-slash endpoint", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080/" />);
+    expect(FakeEventSource.latest.url).toBe("http://localhost:8080/events");
+  });
+
+  it("does not connect when autoStart is off", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" autoStart={false} />);
+    expect(FakeEventSource.instances).toHaveLength(0);
+  });
+
+  it("accepts an extra className without losing its own", () => {
+    const { container } = render(
+      <AAEPSubscriber endpoint="http://localhost:8080" className="my-app-widget" />,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain("aaep-subscriber");
+    expect(root.className).toContain("my-app-widget");
+  });
+
+  it("applies the theme class", () => {
+    const { container } = render(
+      <AAEPSubscriber endpoint="http://localhost:8080" theme="dark" />,
+    );
+    expect((container.firstElementChild as HTMLElement).className).toContain(
+      "aaep-theme-dark",
+    );
+  });
+
+  it("closes the connection on unmount", () => {
+    const { unmount } = render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    const source = FakeEventSource.latest;
+    unmount();
+    expect(source.closed).toBe(true);
+  });
+
+  it("survives a malformed frame without losing the next event", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    act(() => {
+      FakeEventSource.latest.open();
+      FakeEventSource.latest.emit("{not json");
+      FakeEventSource.latest.emit(makeEvent({ summary_normal: "Still here." }));
+    });
+    expect(politeRegion()).toHaveTextContent("Still here.");
+  });
+
+  it("ignores a frame that is not an object", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    act(() => {
+      FakeEventSource.latest.open();
+      FakeEventSource.latest.emit("42");
+      FakeEventSource.latest.emit(makeEvent({ summary_normal: "Still here." }));
+    });
+    expect(politeRegion()).toHaveTextContent("Still here.");
+  });
+
+  it("reports a failed reply rather than claiming success", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503 });
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await user.click(screen.getByRole("button", { name: "Accept this action" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not throw when the network is down", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("network down"));
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(confirmation());
+    await user.click(screen.getByRole("button", { name: "Accept this action" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  });
+});

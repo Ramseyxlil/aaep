@@ -1,0 +1,228 @@
+# Unit tests for every package in the repository.
+#
+# Before this workflow existed, CI ran two of the fourteen test suites in
+# this repository: the conformance suite and aaep-tools, both from
+# conformance-tests.yml. Every producer, subscriber, bridge and extension
+# had its tests run only by whoever happened to run them locally, and five
+# packages had no tests at all.
+#
+# A conformance run proves a producer emits events a subscriber can read. It
+# says nothing about whether the subscriber announces an error assertively,
+# whether a confirmation gesture answers the right request, or whether a
+# tone mark survives on its way to a speech engine. Those are what these
+# suites cover, and they are the parts that decide whether somebody using a
+# screen reader can actually work with an AAEP agent.
+#
+# The conformance suite and aaep-tools stay in conformance-tests.yml, where
+# the conformance gate already requires them.
+
+name: Package Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  python:
+    name: ${{ matrix.package.name }} (Py ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12"]
+        # A list of objects, not an include block. An include entry that only
+        # adds new keys is merged into every existing combination, so each
+        # package would overwrite the last and only one would ever run.
+        package:
+          - name: python-minimal
+            path: examples/producers/python-minimal
+          - name: python-langchain
+            path: examples/producers/python-langchain
+            needs-minimal: true
+          - name: python-anthropic-sdk
+            path: examples/producers/python-anthropic-sdk
+            needs-minimal: true
+          - name: python-maf
+            path: examples/producers/python-microsoft-agent-framework
+            needs-minimal: true
+          - name: mcp-bridge
+            path: examples/bridges/mcp-aaep-bridge
+            needs-minimal: true
+          - name: otel-bridge
+            path: examples/bridges/opentelemetry-aaep-bridge
+          - name: medical-hipaa
+            path: examples/extensions/medical-hipaa
+            needs-minimal: true
+          - name: multilingual
+            path: examples/extensions/multilingual-african-languages
+          - name: cli-debug
+            path: examples/subscribers/cli-debug
+            # The validator tests skip themselves without aaep-tools, and a
+            # test that skips in CI is a test that is not running.
+            needs-tools: true
+          - name: narrator-bridge
+            path: examples/subscribers/narrator-bridge-prototype
+            # Same reasoning: without the extension installed, the Yoruba
+            # fallback test skips rather than checking anything.
+            needs-multilingual: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python ${{ matrix.python }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install aaep-minimal-producer
+        if: matrix.package.needs-minimal
+        run: pip install -e ./examples/producers/python-minimal
+
+      - name: Install aaep-tools
+        if: matrix.package.needs-tools
+        run: pip install -e ./tools/aaep-tools
+
+      - name: Install the multilingual extension
+        if: matrix.package.needs-multilingual
+        run: pip install -e ./examples/extensions/multilingual-african-languages
+
+      - name: Install ${{ matrix.package.name }}
+        working-directory: ${{ matrix.package.path }}
+        # The package's own dependency ranges come from pyproject.toml, which
+        # is correct for a library. There is no hash-pinned form of a local
+        # editable install.
+        run: pip install -e ".[dev]"
+
+      - name: Run the ${{ matrix.package.name }} test suite
+        working-directory: ${{ matrix.package.path }}
+        run: pytest -v --tb=short
+
+  nvda-addon:
+    name: nvda-addon-prototype (Py ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python ${{ matrix.python }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install test dependencies
+        # The add-on ships as a .nvda-addon archive, not a wheel, so there is
+        # nothing to pip install. conftest.py puts the directory on sys.path,
+        # which is how NVDA's globalPlugins loader will reach it too.
+        run: pip install pytest
+
+      - name: Install the multilingual extension
+        run: pip install -e ./examples/extensions/multilingual-african-languages
+
+      - name: Run the NVDA add-on test suite
+        working-directory: examples/subscribers/nvda-addon-prototype
+        # NVDA itself is Windows-only and is not installed here. The add-on
+        # imports its NVDA APIs behind a try/except, so these tests exercise
+        # the fallback path: the event handler, the SSE client, the gesture
+        # wiring and the archive layout, none of which need a screen reader
+        # running.
+        run: pytest -v --tb=short
+
+      - name: Check the add-on still packages
+        working-directory: examples/subscribers/nvda-addon-prototype
+        run: |
+          python build_addon.py --output "${RUNNER_TEMP}/aaep-subscriber.nvda-addon"
+          test -f "${RUNNER_TEMP}/aaep-subscriber.nvda-addon"
+
+  node:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: typescript-minimal
+            path: examples/producers/typescript-minimal
+          - name: web-subscriber-react
+            path: examples/subscribers/web-subscriber-react
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Node 22, not 20. jsdom 31, which the web subscriber uses to
+          # render into a DOM, pulls undici 8, and undici 8 declares
+          # "node": ">=22.19.0". On Node 20 it fails to load at all.
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ matrix.path }}/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.path }}
+        # npm ci installs exactly what package-lock.json pins. npm install
+        # may resolve something newer, which is not reproducible.
+        run: npm ci
+
+      - name: Type check
+        working-directory: ${{ matrix.path }}
+        run: npm run lint
+
+      - name: Build
+        working-directory: ${{ matrix.path }}
+        run: npm run build
+
+      - name: Run the ${{ matrix.name }} test suite
+        working-directory: ${{ matrix.path }}
+        run: npm test
+
+  package-tests-gate:
+    name: Package tests gate
+    if: always()
+    needs:
+      - python
+      - nvda-addon
+      - node
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check upstream results
+        env:
+          PYTHON_RESULT: ${{ needs.python.result }}
+          NVDA_RESULT: ${{ needs.nvda-addon.result }}
+          NODE_RESULT: ${{ needs.node.result }}
+        run: |
+          failed=0
+          for pair in "Python packages:${PYTHON_RESULT}" \
+                      "NVDA add-on:${NVDA_RESULT}" \
+                      "Node packages:${NODE_RESULT}"; do
+            label="${pair%%:*}"
+            result="${pair##*:}"
+            echo "${label}: ${result}"
+            if [ "${result}" != "success" ]; then
+              failed=1
+            fi
+          done
+          [ "$failed" -eq 0 ] || exit 1
+          echo "Every package test suite passed."

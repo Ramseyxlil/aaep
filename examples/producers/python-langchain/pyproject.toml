@@ -81,6 +81,10 @@ minversion = "8.0"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 asyncio_mode = "auto"
+# Set explicitly. pytest-asyncio warns when it is unset and will change
+# the default in a later release, which would quietly alter fixture
+# lifetimes in these suites.
+asyncio_default_fixture_loop_scope = "function"
 addopts = ["-v", "--strict-markers"]
 
 [tool.ruff]
