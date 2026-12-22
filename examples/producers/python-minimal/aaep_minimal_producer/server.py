@@ -149,6 +149,20 @@ _DEFAULT_ORIGIN_POLICY = OriginPolicy()
 _cors_middleware = make_origin_middleware(_DEFAULT_ORIGIN_POLICY)
 
 
+def _cors_headers(request: web.Request) -> dict[str, str]:
+    """
+    Response headers for a request that the origin policy has already allowed.
+
+    The middleware adds these to ordinary responses, but an SSE stream sends
+    its headers from the handler, before the middleware sees a response to
+    annotate, so the handler asks the policy directly. The policy echoes the
+    one origin it was given rather than returning a wildcard, so a page from
+    any other origin cannot read the stream.
+    """
+    policy: OriginPolicy = request.app.get("origin_policy", _DEFAULT_ORIGIN_POLICY)
+    return policy.headers_for(request.headers.get("Origin"))
+
+
 # === Request handlers ===
 
 async def handle_start_session(request: web.Request) -> web.Response:
@@ -200,7 +214,7 @@ async def handle_events_sse(request: web.Request) -> web.StreamResponse:
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
-            **_cors_headers(),
+            **_cors_headers(request),
         },
     )
     await response.prepare(request)

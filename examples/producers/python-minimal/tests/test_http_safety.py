@@ -215,6 +215,45 @@ class TestTheServerAsBuilt:
         http = await client()
         assert (await http.get("/healthz")).status == 200
 
+    async def test_the_stream_opens_for_a_client_that_sends_no_origin(
+        self, client
+    ):
+        # Every local subscriber is in this case. The tests above only cover
+        # requests the middleware refuses, which return before the handler
+        # runs, so none of them reaches the code that builds the stream's
+        # headers. This one does.
+        http = await client()
+        response = await http.get("/events")
+        try:
+            assert response.status == 200
+            assert response.headers["Content-Type"].startswith(
+                "text/event-stream"
+            )
+            # No Origin was sent, so there is nothing to echo.
+            assert "Access-Control-Allow-Origin" not in response.headers
+        finally:
+            response.close()
+
+    async def test_the_stream_echoes_an_allowed_origin_and_never_a_wildcard(
+        self, client
+    ):
+        http = await client(allow_origins=[DEV])
+        response = await http.get("/events", headers={"Origin": DEV})
+        try:
+            assert response.status == 200
+            assert response.headers["Access-Control-Allow-Origin"] == DEV
+            assert response.headers["Access-Control-Allow-Origin"] != "*"
+            assert response.headers["Vary"] == "Origin"
+        finally:
+            response.close()
+
+    async def test_naming_one_origin_does_not_open_the_stream_to_another(
+        self, client
+    ):
+        http = await client(allow_origins=[DEV])
+        response = await http.get("/events", headers={"Origin": EVIL})
+        assert response.status == 403
+
     async def test_no_endpoint_wildcards_the_origin(self, client):
         http = await client([DEV])
         for path in ("/healthz", "/events"):
