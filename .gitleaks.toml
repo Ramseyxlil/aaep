@@ -24,7 +24,9 @@ title = "AAEP gitleaks configuration"
 # Start from the upstream default rules and narrow from there.
 useDefault = true
 
-[allowlist]
+# gitleaks 8.30 refuses to mix the singular [allowlist] with [[allowlists]], so
+# both blocks below use the plural form.
+[[allowlists]]
 description = "Documentation placeholders in the specification, schemas, and fixtures"
 
 paths = [
@@ -57,26 +59,43 @@ regexes = [
   '''sk-leaked-12345''',
   '''swordfish''',
 
-  # Deliberately fake vendor keys in the nested-argument redaction tests.
-  # safe_args_summary redacts credentials by their shape as well as by field
-  # name, so the tests need one example of each shape to redact. Every value
-  # here is hand-written filler: a run of the alphabet or of digits where a
-  # real key would have entropy. Listed individually, by literal value, so a
-  # real key committed to the same file still fails the scan.
-  '''sk_live_abcdefghijklmnopqrst''',
-  '''rk_live_abcdefghijklmnopqrst''',
-  '''glpat-abcdefghijklmnopqrst''',
-  '''AIzaSyA1234567890abcdefghijklmnopqrstuv''',
-
-  # The PEM block in the same tests. The rule matches the whole block, so the
-  # allowlist names the placeholder that sits between the markers: there is no
-  # key material, only the word that says so.
-  '''TOPSECRETKEYMATERIAL''',
-
   # Truncated PyPI upload token placeholder from the deployment notes, which
   # showed the shape of a ~/.pypirc file. The file itself was removed from the
   # tree; the match survives only in history, and the value was never a token:
   # it is a prefix followed by "... (your token)". The project now publishes
   # through Trusted Publishing, so no upload token exists to leak.
   '''pypi-AgEIcHlwaS5vcmcCJDk\.\.\.''',
+]
+
+# --- History only -----------------------------------------------------------
+#
+# The redaction tests used to spell their credential-shaped fixtures out in
+# full. They no longer do: each shape is assembled from fragments at run time,
+# so no complete literal appears in the working tree, and a scanner has
+# nothing to match. See the VENDOR_KEY_SHAPES tables in the producer suites.
+#
+# Those literals are still in the two commits that introduced them, and git
+# history does not change. This allowlist is pinned to exactly those two
+# commits, so the values are permitted there and nowhere else: the same
+# string in any other commit, or in the working tree, still fails the scan.
+# That is narrower than allowlisting the values outright, which is what this
+# file did before the fixtures were rebuilt.
+[[allowlists]]
+description = "Credential-shaped test fixtures, in the commit that introduced them"
+# AND, not the default OR. With OR, the regexes below would allowlist those
+# values in every commit, which is the blanket exemption this block exists to
+# replace. With AND, a finding is permitted only when it is both in the commit
+# named here and one of these values.
+condition = "AND"
+commits = [
+  # "Redact secrets in nested tool arguments", squashed onto main as #59.
+  # The only commit in this repository's history that carries these literals.
+  "c171c75e75043eaca169d5b79f6b3faf798ed77b",
+]
+regexes = [
+  '''sk_live_abcdefghijklmnopqrst''',
+  '''rk_live_abcdefghijklmnopqrst''',
+  '''glpat-abcdefghijklmnopqrst''',
+  '''AIzaSyA1234567890abcdefghijklmnopqrstuv''',
+  '''TOPSECRETKEYMATERIAL''',
 ]

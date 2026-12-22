@@ -460,6 +460,32 @@ class TestRedactedValuesAreNotDisclosures:
         assert check_no_secrets_in_args_summary([_tool_event(summary)]).passed
 
 
+# Credential-shaped fixtures, assembled from fragments rather than written
+# out. Every body is a run of the alphabet, a run of digits, or AWS's own
+# published documentation example, so none is a real credential. Building them
+# at run time keeps GitHub secret scanning and gitleaks from raising an alert
+# that a person then has to trace back to a test fixture: an alert spent on a
+# known-fake value is attention the next one, which might be real, needs.
+
+
+def _shape(*parts: str) -> str:
+    return "".join(parts)
+
+
+FAKE_AWS_KEY = _shape("AKIA", "IOSFODNN7", "EXAMPLE")
+FAKE_GITHUB_TOKEN = _shape("ghp", "_1234567890", "abcdefghijklmnopqrstuvwx")
+FAKE_SLACK_TOKEN = _shape("xoxb", "-123456789012-", "abcdefghijkl")
+FAKE_STRIPE_KEY = _shape("sk", "_live_", "abcdefghijklmnopqrst")
+FAKE_GOOGLE_KEY = _shape("AIza", "SyA1234567890", "abcdefghijklmnopqrstuv")
+FAKE_GITLAB_TOKEN = _shape("glpat", "-", "abcdefghijklmnopqrst")
+FAKE_JWT = ".".join([
+    _shape("eyJhbGciOiJI", "UzI1NiJ9"),
+    _shape("eyJzdWIiOi", "IxIn0"),
+    "abcdef",
+])
+PEM_MARKER = _shape("-----BEGIN ", "RSA PRIVATE KEY", "-----")
+
+
 class TestDisclosedSecretsAreCaught:
     """The shapes a producer leaks when it only checks top-level names."""
 
@@ -470,14 +496,14 @@ class TestDisclosedSecretsAreCaught:
         ("url=https://h/v1?token=TOPSECRET", "a query string parameter"),
         ("header=Authorization: Bearer TOPSECRETXYZ", "an unredacted header"),
         ("url=https://alice:TOPSECRET@h/", "credentials in a URL"),
-        ("note=use AKIAIOSFODNN7EXAMPLE here", "an AWS access key id"),
-        ("note=ghp_1234567890abcdefghijklmnopqrstuvwx", "a GitHub token"),
-        ("note=xoxb-123456789012-abcdefghijkl", "a Slack token"),
-        ("note=sk_live_abcdefghijklmnopqrst", "a Stripe key"),
-        ("note=AIzaSyA1234567890abcdefghijklmnopqrstuv", "a Google API key"),
-        ("note=glpat-abcdefghijklmnopqrst", "a GitLab token"),
-        ("note=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abcdef", "a JWT"),
-        ("note=-----BEGIN RSA PRIVATE KEY-----", "a PEM private key block"),
+        (f"note=use {FAKE_AWS_KEY} here", "an AWS access key id"),
+        (f"note={FAKE_GITHUB_TOKEN}", "a GitHub token"),
+        (f"note={FAKE_SLACK_TOKEN}", "a Slack token"),
+        (f"note={FAKE_STRIPE_KEY}", "a Stripe key"),
+        (f"note={FAKE_GOOGLE_KEY}", "a Google API key"),
+        (f"note={FAKE_GITLAB_TOKEN}", "a GitLab token"),
+        (f"note={FAKE_JWT}", "a JWT"),
+        (f"note={PEM_MARKER}", "a PEM private key block"),
     ])
     def test_a_disclosure_fails(self, summary, why):
         result = check_no_secrets_in_args_summary([_tool_event(summary)])
@@ -535,13 +561,13 @@ class TestFindDisclosedSecrets:
         assert find_disclosed_secrets("user=alice, amount=5000") == []
 
     def test_a_finding_describes_what_was_found(self):
-        findings = find_disclosed_secrets("note=use AKIAIOSFODNN7EXAMPLE here")
+        findings = find_disclosed_secrets(f"note=use {FAKE_AWS_KEY} here")
         assert findings
         assert "AWS access key id" in findings[0]
 
     def test_several_disclosures_are_all_reported(self):
         findings = find_disclosed_secrets(
-            "password=swordfish, note=AKIAIOSFODNN7EXAMPLE"
+            f"password=swordfish, note={FAKE_AWS_KEY}"
         )
         assert len(findings) >= 2
 

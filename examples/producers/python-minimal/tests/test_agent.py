@@ -236,6 +236,63 @@ class TestSafeArgsSummaryDepthLimit:
         assert "truncated" in result
 
 
+# Credential-shaped fixtures, assembled from fragments.
+#
+# These exist so the redaction tests have one example of each shape to strip.
+# None is a real credential: every body is a run of the alphabet, a run of
+# digits, or AWS's own published documentation example. They are nonetheless
+# built at run time from pieces, so that no complete credential-shaped literal
+# appears anywhere in the file.
+#
+# The reason is not secrecy, it is noise. GitHub secret scanning and gitleaks
+# both match on shape, so a literal here raises an alert that a human then has
+# to trace back to a test fixture. Every such alert spends attention that the
+# next one, which might be real, needs. Splitting the string costs nothing and
+# removes the alert at the source rather than allowlisting it afterwards.
+
+
+def _shape(*parts: str) -> str:
+    """Join fragments into one credential-shaped string."""
+    return "".join(parts)
+
+
+#: (value, label) for each vendor key shape the redaction must recognise.
+VENDOR_KEY_SHAPES = [
+    (_shape("AKIA", "IOSFODNN7", "EXAMPLE"), "AWS access key id"),
+    (_shape("ASIA", "IOSFODNN7", "EXAMPLE"), "AWS temporary key id"),
+    (_shape("ghp", "_1234567890", "abcdefghijklmnopqrstuvwx"),
+     "GitHub personal token"),
+    (_shape("github", "_pat_11ABCDEFG0", "abcdefghijklmnop"),
+     "GitHub fine-grained token"),
+    (_shape("xoxb", "-123456789012-", "abcdefghijkl"), "Slack bot token"),
+    (_shape("sk", "_live_", "abcdefghijklmnopqrst"), "Stripe secret key"),
+    (_shape("rk", "_live_", "abcdefghijklmnopqrst"), "Stripe restricted key"),
+    (_shape("AIza", "SyA1234567890", "abcdefghijklmnopqrstuv"),
+     "Google API key"),
+    (_shape("sk-", "ant-api03-", "abcdefghijklmnopqrstuvwxyz"),
+     "sk- style key"),
+    (_shape("glpat", "-", "abcdefghijklmnopqrst"), "GitLab token"),
+]
+
+#: A JSON Web Token. Three base64url segments, which is the shape that makes
+#: one recognisable.
+FAKE_JWT = ".".join([
+    _shape("eyJhbGciOiJIUzI1", "NiIsInR5cCI6IkpXVCJ9"),
+    _shape("eyJzdWIiOiIxMjM0", "NTY3ODkwIn0"),
+    _shape("dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+])
+
+#: A PEM block. The marker line is what a scanner matches, so it too is built
+#: rather than written out.
+PEM_MARKER = _shape("-----BEGIN ", "RSA PRIVATE KEY", "-----")
+PEM_END = _shape("-----END ", "RSA PRIVATE KEY", "-----")
+PEM_BODY = _shape("TOPSECRET", "KEYMATERIAL")
+FAKE_PEM = f"{PEM_MARKER}\n{PEM_BODY}\n{PEM_END}"
+
+#: A Basic credential, base64 of "alice:TOPSECRET".
+FAKE_BASIC = _shape("YWxpY2U6", "VE9QU0VDUkVU")
+
+
 class TestSafeArgsSummaryValuePatterns:
     """
     Secrets that travel inside a string value, where no field-name check can
@@ -249,8 +306,8 @@ class TestSafeArgsSummaryValuePatterns:
         assert "Bearer" in result  # the shape is still legible
 
     def test_a_basic_credential_in_a_value_is_redacted(self):
-        result = safe_args_summary({"header": "Basic YWxpY2U6VE9QU0VDUkVU"})
-        assert "YWxpY2U6VE9QU0VDUkVU" not in result
+        result = safe_args_summary({"header": f"Basic {FAKE_BASIC}"})
+        assert FAKE_BASIC not in result
 
     def test_a_token_query_parameter_is_redacted(self):
         result = safe_args_summary(
@@ -278,18 +335,7 @@ class TestSafeArgsSummaryValuePatterns:
         )
         assert "TOPSECRET" not in result
 
-    @pytest.mark.parametrize("value,label", [
-        ("AKIAIOSFODNN7EXAMPLE", "AWS access key id"),
-        ("ASIAIOSFODNN7EXAMPLE", "AWS temporary key id"),
-        ("ghp_1234567890abcdefghijklmnopqrstuvwx", "GitHub personal token"),
-        ("github_pat_11ABCDEFG0abcdefghijklmnop", "GitHub fine-grained token"),
-        ("xoxb-123456789012-abcdefghijkl", "Slack bot token"),
-        ("sk_live_abcdefghijklmnopqrst", "Stripe secret key"),
-        ("rk_live_abcdefghijklmnopqrst", "Stripe restricted key"),
-        ("AIzaSyA1234567890abcdefghijklmnopqrstuv", "Google API key"),
-        ("sk-ant-api03-abcdefghijklmnopqrstuvwxyz", "sk- style key"),
-        ("glpat-abcdefghijklmnopqrst", "GitLab token"),
-    ])
+    @pytest.mark.parametrize("value,label", VENDOR_KEY_SHAPES)
     def test_a_recognisable_vendor_key_is_redacted(self, value, label):
         # Under a field name that says nothing, so only the shape of the value
         # gives it away.
@@ -297,19 +343,14 @@ class TestSafeArgsSummaryValuePatterns:
         assert value not in result, label
 
     def test_a_json_web_token_is_redacted(self):
-        jwt = ("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
-               ".eyJzdWIiOiIxMjM0NTY3ODkwIn0"
-               ".dQw4w9WgXcQdQw4w9WgXcQ")
-        result = safe_args_summary({"note": jwt})
-        assert jwt not in result
-        assert "eyJzdWIiOiIxMjM0NTY3ODkwIn0" not in result
+        result = safe_args_summary({"note": FAKE_JWT})
+        assert FAKE_JWT not in result
+        # The payload segment on its own, in case only the header matched.
+        assert FAKE_JWT.split(".")[1] not in result
 
     def test_a_pem_private_key_is_redacted(self):
-        pem = ("-----BEGIN RSA PRIVATE KEY-----\n"
-               "TOPSECRETKEYMATERIAL\n"
-               "-----END RSA PRIVATE KEY-----")
-        result = safe_args_summary({"note": pem})
-        assert "TOPSECRETKEYMATERIAL" not in result
+        result = safe_args_summary({"note": FAKE_PEM})
+        assert PEM_BODY not in result
 
     def test_ordinary_prose_is_left_alone(self):
         # The value patterns must not fire on text that merely looks technical.

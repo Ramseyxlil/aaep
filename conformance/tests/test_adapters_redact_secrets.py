@@ -46,6 +46,12 @@ from aaep_conformance.checks.safety import (
 
 REQUIRE_ALL = os.environ.get("AAEP_ALL_ADAPTERS") == "1"
 
+#: AWS's own published documentation example key, assembled from fragments so
+#: no complete credential-shaped literal appears in this file. Secret scanners
+#: match on shape, and an alert raised by a known-fake fixture costs the
+#: attention that a real one will need.
+_AWS_KEY = "AKIA" + "IOSFODNN7" + "EXAMPLE"
+
 #: Distinctive strings that must never reach an event. Each sits somewhere a
 #: top-level field-name check cannot see.
 SECRETS = {
@@ -53,7 +59,7 @@ SECRETS = {
     "LISTOFDICTSSECRET": "inside a list of dicts, under Authorization",
     "DEEPLYNESTEDSECRET": "four levels down, under password",
     "QUERYSTRINGSECRET": "inside a string, as a token query parameter",
-    "AKIAIOSFODNN7EXAMPLE": "inside a string, as an AWS access key id",
+    _AWS_KEY: "inside a string, as an AWS access key id",
 }
 
 #: The tool these calls are made against. Deliberately not transfer_funds or
@@ -69,7 +75,7 @@ NESTED_ARGS: dict[str, Any] = {
     "headers": [{"Authorization": "Bearer LISTOFDICTSSECRET"}],
     "db": {"primary": {"credentials": {"password": "DEEPLYNESTEDSECRET"}}},
     "callback_url": "https://hooks.example.com/notify?token=QUERYSTRINGSECRET",
-    "note": "deploy with AKIAIOSFODNN7EXAMPLE",
+    "note": f"deploy with {_AWS_KEY}",
     # Not a secret. Has to survive, or the redaction is useless.
     "recipient": "Ade Bello",
     "amount": 50000,
