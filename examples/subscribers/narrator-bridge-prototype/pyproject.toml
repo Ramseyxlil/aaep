@@ -53,11 +53,6 @@ uia = [
 ]
 # Tkinter is in stdlib but listed here as the fallback option
 fallback = []
-# Optional system tray and config UI
-ui = [
-    "pystray>=0.19.0",
-    "pillow>=10.0.0",
-]
 # Multilingual integration
 multilingual = [
     "aaep-ext-african-languages>=1.0.0",

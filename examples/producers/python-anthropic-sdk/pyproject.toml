@@ -39,7 +39,7 @@ classifiers = [
 # We pin to >=0.40.0 for the Messages API surface used here.
 dependencies = [
     "aaep-minimal-producer>=1.0.0",
-    "anthropic>=0.40.0",
+    "anthropic>=0.87.0",
     "aiohttp>=3.14.5",
 ]
 
