@@ -16,7 +16,7 @@ and argued with, not because they are ready to rely on.
 | [`cli-debug/`](cli-debug/) | `pip install aaep-cli-debug` | Working. Prints events to a terminal. The smallest thing that receives AAEP, and the easiest way to see what your producer emits. |
 | [`web-subscriber-react/`](web-subscriber-react/) | `npm install @aaep/web-subscriber-react` | Working. A React component that announces events through an ARIA live region. |
 | [`nvda-addon-prototype/`](nvda-addon-prototype/) | not published | Prototype. An NVDA add-on, packaged through `manifest.ini`, with no `pip install`. |
-| [`narrator-bridge-prototype/`](narrator-bridge-prototype/) | `pip install aaep-narrator-bridge` | Prototype, version 0.1.0. Bridges to Windows Narrator. |
+| [`narrator-bridge-prototype/`](narrator-bridge-prototype/) | `pip install aaep-narrator-bridge` | Prototype. Bridges to Windows Narrator. |
 
 ## Start with cli-debug
 

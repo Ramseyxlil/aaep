@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aaep-otel-bridge"
-version = "1.0.0"
+version = "1.0.1"
 description = "Bridge AAEP event streams to OpenTelemetry traces for unified SRE/compliance observability"
 readme = "README.md"
 requires-python = ">=3.10"

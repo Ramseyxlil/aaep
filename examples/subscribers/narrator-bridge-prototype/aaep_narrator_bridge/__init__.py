@@ -24,7 +24,7 @@ See README.md for architecture, limitations, and Windows-specific notes.
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "1.0.1"
 __author__ = "Abdulrafiu Izuafa"
 __email__ = "Abdulrafiu@izusoft.tech"
 __license__ = "MIT"

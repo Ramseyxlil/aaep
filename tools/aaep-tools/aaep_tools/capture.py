@@ -235,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--version", action="version",
-        version="aaep-capture 1.0.0 (AAEP spec 1.0.0)",
+        version="aaep-capture 1.0.1 (AAEP spec 1.0.0)",
     )
 
     args = parser.parse_args(argv)

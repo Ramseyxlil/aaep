@@ -195,6 +195,13 @@ async def run_replay(
         for event, delay in zip(events, delays):
             if delay > 0:
                 await asyncio.sleep(delay)
+            else:
+                # Yield even when there is nothing to wait for. A capture
+                # whose events all share one timestamp has every delay at
+                # zero, and without this the loop never gives the event loop
+                # a turn: the SSE handlers never get to write, so --loop
+                # spins at 100% of a core and serves nothing.
+                await asyncio.sleep(0)
             # Fan-out to all subscribers
             dead_queues: list[asyncio.Queue] = []
             for queue in list(state.subscribers):
@@ -208,6 +215,10 @@ async def run_replay(
             state.events_emitted += 1
 
         if not loop_forever:
+            break
+        if not events:
+            # Nothing to replay, so looping would be a tight empty loop.
+            logger.warning("Capture is empty; not looping.")
             break
         logger.info("Replay completed; restarting (--loop)")
 
@@ -264,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--version", action="version",
-        version="aaep-replay 1.0.0 (AAEP spec 1.0.0)",
+        version="aaep-replay 1.0.1 (AAEP spec 1.0.0)",
     )
 
     args = parser.parse_args(argv)

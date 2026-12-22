@@ -211,7 +211,7 @@ class GlobalPlugin(_BASE_CLASS):
             # In a real NVDA integration this would open a dialog; for the
             # prototype we use a stub.
             from gui.message import messageBox
-            ui.message("Clarification dialog not yet implemented in v0.1.0.")
+            ui.message("The clarification dialog is not yet implemented.")
 
     @script(
         description="Toggle AAEP subscriptions on/off",
