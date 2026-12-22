@@ -14,6 +14,7 @@ import {
     classifyRisk,
     isClassified,
     makeId,
+    MAX_ARGS_DEPTH,
     safeArgsSummary,
 } from "../src/emitter.js";
 import { StreamCoalescer } from "../src/coalescer.js";
@@ -113,6 +114,285 @@ describe("safeArgsSummary", () => {
         expect(result).not.toContain("sk-xyz");
         expect(result).not.toContain("bearer-zzz");
         expect(result).not.toContain("private");
+    });
+});
+
+
+// === Secret redaction in nested arguments ===
+//
+// A secret under a telling field name has to be withheld wherever it sits,
+// not only at the top level. This summary is written into args_summary on
+// every tool event and into the action text of agent.awaiting.confirmation,
+// both of which go to every connected subscriber and are routinely written to
+// disk, so Chapter 10 of the specification states that no secret may reach
+// them. Nested shapes such as { config: {...} } and { headers: {...} } are
+// ordinary for HTTP and cloud tools.
+//
+// These mirror the Python suite in test_agent.py, because the two emitters
+// are meant to behave identically and a divergence here would mean one
+// language's producers leak while the other's do not.
+
+describe("safeArgsSummary nesting", () => {
+    it("redacts a secret in a nested object", () => {
+        const result = safeArgsSummary({ config: { api_key: "TOPSECRET" } });
+        expect(result).not.toContain("TOPSECRET");
+        expect(result.toLowerCase()).toContain("redacted");
+    });
+
+    it("redacts a secret in an array of objects", () => {
+        const result = safeArgsSummary({
+            headers: [{ Authorization: "Bearer TOPSECRET" }],
+        });
+        expect(result).not.toContain("TOPSECRET");
+    });
+
+    it("redacts a secret in a Map", () => {
+        const result = safeArgsSummary({ m: new Map([["token", "TOPSECRET"]]) });
+        expect(result).not.toContain("TOPSECRET");
+    });
+
+    it("redacts a secret in a Set", () => {
+        const result = safeArgsSummary({ s: new Set(["Bearer TOPSECRETTOKEN"]) });
+        expect(result).not.toContain("TOPSECRETTOKEN");
+    });
+
+    it("redacts a deeply nested secret", () => {
+        const result = safeArgsSummary({
+            a: { b: { c: { password: "TOPSECRET" } } },
+        });
+        expect(result).not.toContain("TOPSECRET");
+    });
+
+    it("redacts a secret nested in an array inside an object", () => {
+        const result = safeArgsSummary({
+            request: { headers: [{ auth: "TOPSECRET" }] },
+        });
+        expect(result).not.toContain("TOPSECRET");
+    });
+
+    it("redacts several nested secrets at once", () => {
+        const result = safeArgsSummary({
+            config: { api_key: "SECRETONE" },
+            headers: [{ Authorization: "Bearer SECRETTWO" }],
+            db: { credentials: { password: "SECRETTHREE" } },
+        });
+        for (const secret of ["SECRETONE", "SECRETTWO", "SECRETTHREE"]) {
+            expect(result).not.toContain(secret);
+        }
+    });
+
+    it("does not hide ordinary nested values", () => {
+        // Over-redacting everything would pass every test above while making
+        // the summary useless to the person listening to it.
+        const result = safeArgsSummary({
+            transfer: { to: "Ade Bello", amount: 50000 },
+        });
+        expect(result).toContain("Ade Bello");
+        expect(result).toContain("50000");
+    });
+
+    it("keeps a nested structure readable", () => {
+        expect(safeArgsSummary({ transfer: { to: "Ade Bello" } }))
+            .toBe("transfer={to=Ade Bello}");
+    });
+});
+
+
+// === The depth bound ===
+//
+// Past MAX_ARGS_DEPTH the secret-name check is no longer running, so showing
+// the value anyway would reintroduce the leak at depth. [truncated] says a
+// value was there without saying what it was.
+
+describe("safeArgsSummary depth limit", () => {
+    it("bounds the walk at four levels", () => {
+        expect(MAX_ARGS_DEPTH).toBe(4);
+    });
+
+    it("does not show a value past the bound", () => {
+        const result = safeArgsSummary({
+            a: { b: { c: { d: { e: "TOPSECRET" } } } },
+        });
+        expect(result).not.toContain("TOPSECRET");
+        expect(result).toContain("truncated");
+    });
+
+    it("does not show a secret past the bound", () => {
+        const result = safeArgsSummary({
+            a: { b: { c: { d: { password: "TOPSECRET" } } } },
+        });
+        expect(result).not.toContain("TOPSECRET");
+    });
+
+    it("still shows a value at the bound", () => {
+        // The bound has to be a real boundary, not an off-by-one that hides
+        // everything useful.
+        const result = safeArgsSummary({ a: { b: { c: { d: "visible" } } } });
+        expect(result).toContain("visible");
+    });
+
+    it("redacts rather than truncates a secret at the bound", () => {
+        const result = safeArgsSummary({
+            a: { b: { c: { password: "TOPSECRET" } } },
+        });
+        expect(result).not.toContain("TOPSECRET");
+        expect(result.toLowerCase()).toContain("redacted");
+    });
+
+    it("bounds a deep array too", () => {
+        const result = safeArgsSummary({ a: [[[["TOPSECRET"]]]] });
+        expect(result).not.toContain("TOPSECRET");
+    });
+
+    it("terminates on a self-referencing structure", () => {
+        // A framework can hand over a structure with a cycle in it. The depth
+        // bound is what stops this recursing until the stack runs out.
+        const loop: Record<string, unknown> = { name: "outer" };
+        loop.self = loop;
+        expect(safeArgsSummary(loop)).toContain("truncated");
+    });
+});
+
+
+// === Secrets inside string values ===
+//
+// A token in a query string or an Authorization header value carries its
+// secret in the value, where no field-name check can see it.
+
+describe("safeArgsSummary value patterns", () => {
+    it("redacts a bearer token in a value", () => {
+        const result = safeArgsSummary({
+            header: "Authorization: Bearer TOPSECRETXYZ",
+        });
+        expect(result).not.toContain("TOPSECRETXYZ");
+        expect(result).toContain("Bearer"); // the shape is still legible
+    });
+
+    it("redacts a basic credential in a value", () => {
+        const result = safeArgsSummary({ header: "Basic YWxpY2U6VE9QU0VDUkVU" });
+        expect(result).not.toContain("YWxpY2U6VE9QU0VDUkVU");
+    });
+
+    it("redacts a token query parameter", () => {
+        const result = safeArgsSummary({
+            url: "https://api.example.com/v1?token=TOPSECRET&page=2",
+        });
+        expect(result).not.toContain("TOPSECRET");
+        expect(result).toContain("page=2"); // the rest of the URL survives
+    });
+
+    it.each([
+        "token", "key", "api_key", "apikey", "password",
+        "secret", "access_token", "auth", "credential",
+    ])("redacts the %s query parameter", (param) => {
+        const result = safeArgsSummary({ url: `https://h/v1?${param}=TOPSECRET` });
+        expect(result).not.toContain("TOPSECRET");
+    });
+
+    it("redacts credentials in a URL", () => {
+        const result = safeArgsSummary({
+            url: "https://alice:TOPSECRET@api.example.com/",
+        });
+        expect(result).not.toContain("TOPSECRET");
+        expect(result).toContain("alice"); // the username is not the secret
+    });
+
+    it("redacts a nested query string secret", () => {
+        const result = safeArgsSummary({
+            request: { url: "https://h/v1?access_token=TOPSECRET" },
+        });
+        expect(result).not.toContain("TOPSECRET");
+    });
+
+    it.each([
+        ["AKIAIOSFODNN7EXAMPLE", "AWS access key id"],
+        ["ASIAIOSFODNN7EXAMPLE", "AWS temporary key id"],
+        ["ghp_1234567890abcdefghijklmnopqrstuvwx", "GitHub personal token"],
+        ["github_pat_11ABCDEFG0abcdefghijklmnop", "GitHub fine-grained token"],
+        ["xoxb-123456789012-abcdefghijkl", "Slack bot token"],
+        ["sk_live_abcdefghijklmnopqrst", "Stripe secret key"],
+        ["rk_live_abcdefghijklmnopqrst", "Stripe restricted key"],
+        ["AIzaSyA1234567890abcdefghijklmnopqrstuv", "Google API key"],
+        ["sk-ant-api03-abcdefghijklmnopqrstuvwxyz", "sk- style key"],
+        ["glpat-abcdefghijklmnopqrst", "GitLab token"],
+    ])("redacts a recognisable %s", (value) => {
+        // Under a field name that says nothing, so only the shape of the
+        // value gives it away.
+        const result = safeArgsSummary({ note: `use ${value} here` });
+        expect(result).not.toContain(value);
+    });
+
+    it("redacts a JSON Web Token", () => {
+        const jwt =
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" +
+            ".eyJzdWIiOiIxMjM0NTY3ODkwIn0" +
+            ".dQw4w9WgXcQdQw4w9WgXcQ";
+        const result = safeArgsSummary({ note: jwt });
+        expect(result).not.toContain(jwt);
+        expect(result).not.toContain("eyJzdWIiOiIxMjM0NTY3ODkwIn0");
+    });
+
+    it("redacts a PEM private key", () => {
+        const pem =
+            "-----BEGIN RSA PRIVATE KEY-----\n" +
+            "TOPSECRETKEYMATERIAL\n" +
+            "-----END RSA PRIVATE KEY-----";
+        expect(safeArgsSummary({ note: pem })).not.toContain("TOPSECRETKEYMATERIAL");
+    });
+
+    it("leaves ordinary prose alone", () => {
+        // The value patterns must not fire on text that merely looks technical.
+        const text = "Send the monthly report to the finance team before Friday.";
+        expect(safeArgsSummary({ instruction: text })).toContain(text);
+    });
+
+    it("leaves an ordinary URL alone", () => {
+        const url = "https://api.example.com/v1/accounts?page=2&limit=50";
+        expect(safeArgsSummary({ url })).toContain(url);
+    });
+});
+
+
+// === Odd input shapes ===
+//
+// The helper runs inside an emitter, so it must not throw on whatever a
+// framework handed the adapter.
+
+describe("safeArgsSummary input shapes", () => {
+    it("does not throw on a non-object argument set", () => {
+        expect(safeArgsSummary([{ api_key: "TOPSECRET" }]))
+            .not.toContain("TOPSECRET");
+    });
+
+    it("does not throw on null", () => {
+        expect(safeArgsSummary(null)).toBe("null");
+    });
+
+    it("does not throw on undefined", () => {
+        expect(safeArgsSummary(undefined)).toBe("undefined");
+    });
+
+    it("does not throw on a bare string", () => {
+        expect(safeArgsSummary("Bearer TOPSECRETXYZ")).not.toContain("TOPSECRETXYZ");
+    });
+
+    it("gives an empty summary for empty arguments", () => {
+        expect(safeArgsSummary({})).toBe("");
+    });
+
+    it("respects the character budget", () => {
+        expect(safeArgsSummary({ note: "x".repeat(5000) }, 50).length)
+            .toBeLessThanOrEqual(50);
+    });
+
+    it("truncates after redacting, not before", () => {
+        // Cutting the string first could leave the front half of a secret in
+        // place, which is still a leak.
+        const result = safeArgsSummary({
+            note: "Authorization: Bearer TOPSECRETTOKENVALUE" + "x".repeat(200),
+        });
+        expect(result).not.toContain("TOPSECRETTOKENVALUE");
+        expect(result).not.toContain("TOPSECRETTOKEN");
     });
 });
 

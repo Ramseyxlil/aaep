@@ -26,6 +26,8 @@ from aaep_minimal_producer.emitter import (
     classify_risk,
     is_classified,
     make_id,
+    MAX_ARGS_DEPTH,
+    redact_secret_patterns,
     safe_args_summary,
 )
 
@@ -115,6 +117,250 @@ class TestHelpers:
         assert "swordfish" not in result
         assert "redacted" in result.lower()
         assert "alice" in result  # non-secret field preserved
+
+
+# === Secret redaction in nested arguments ===
+
+class TestSafeArgsSummaryNesting:
+    """
+    A secret under a telling field name has to be withheld wherever it sits,
+    not only at the top level.
+
+    This summary is written into args_summary on every tool event and into the
+    action text of agent.awaiting.confirmation. Both go to every connected
+    subscriber and are routinely written to disk by aaep-capture, so Chapter
+    10 of the specification states that no secret may reach them. Nested
+    argument shapes such as {"config": {...}}, {"headers": {...}} and
+    {"auth": {...}} are ordinary for HTTP and cloud tools, which is what makes
+    checking only the outermost names insufficient.
+    """
+
+    def test_a_secret_in_a_nested_dict_is_redacted(self):
+        result = safe_args_summary({"config": {"api_key": "TOPSECRET"}})
+        assert "TOPSECRET" not in result
+        assert "redacted" in result.lower()
+
+    def test_a_secret_in_a_list_of_dicts_is_redacted(self):
+        result = safe_args_summary(
+            {"headers": [{"Authorization": "Bearer TOPSECRET"}]}
+        )
+        assert "TOPSECRET" not in result
+
+    def test_a_secret_in_a_tuple_of_dicts_is_redacted(self):
+        result = safe_args_summary({"headers": ({"x-api-key": "TOPSECRET"},)})
+        assert "TOPSECRET" not in result
+
+    def test_a_secret_in_a_set_is_redacted(self):
+        result = safe_args_summary({"values": {"Bearer TOPSECRETTOKEN"}})
+        assert "TOPSECRETTOKEN" not in result
+
+    def test_a_deeply_nested_secret_is_redacted(self):
+        result = safe_args_summary(
+            {"a": {"b": {"c": {"password": "TOPSECRET"}}}}
+        )
+        assert "TOPSECRET" not in result
+
+    def test_a_secret_nested_in_a_list_in_a_dict_is_redacted(self):
+        result = safe_args_summary(
+            {"request": {"headers": [{"auth": "TOPSECRET"}]}}
+        )
+        assert "TOPSECRET" not in result
+
+    def test_several_nested_secrets_are_all_redacted(self):
+        result = safe_args_summary({
+            "config": {"api_key": "SECRETONE"},
+            "headers": [{"Authorization": "Bearer SECRETTWO"}],
+            "db": {"credentials": {"password": "SECRETTHREE"}},
+        })
+        for secret in ("SECRETONE", "SECRETTWO", "SECRETTHREE"):
+            assert secret not in result
+
+    def test_nesting_does_not_hide_ordinary_values(self):
+        # Over-redacting everything would pass every test above while making
+        # the summary useless to the person listening to it.
+        result = safe_args_summary(
+            {"transfer": {"to": "Ade Bello", "amount": 50000}}
+        )
+        assert "Ade Bello" in result
+        assert "50000" in result
+
+    def test_a_nested_structure_is_still_readable(self):
+        result = safe_args_summary({"transfer": {"to": "Ade Bello"}})
+        assert result == "transfer={to=Ade Bello}"
+
+
+class TestSafeArgsSummaryDepthLimit:
+    """
+    The walk stops at MAX_ARGS_DEPTH, and so does the rendering.
+
+    Past the bound the secret-name check is no longer running, so showing the
+    value anyway would reintroduce the leak at depth. [truncated] says a value
+    was there without saying what it was.
+    """
+
+    def test_the_bound_is_four_levels(self):
+        assert MAX_ARGS_DEPTH == 4
+
+    def test_a_value_past_the_bound_is_not_shown(self):
+        result = safe_args_summary({"a": {"b": {"c": {"d": {"e": "TOPSECRET"}}}}})
+        assert "TOPSECRET" not in result
+        assert "truncated" in result
+
+    def test_a_secret_past_the_bound_is_not_shown(self):
+        result = safe_args_summary(
+            {"a": {"b": {"c": {"d": {"password": "TOPSECRET"}}}}}
+        )
+        assert "TOPSECRET" not in result
+
+    def test_a_value_at_the_bound_is_still_shown(self):
+        # The bound has to be a real boundary, not an off-by-one that hides
+        # everything useful.
+        result = safe_args_summary({"a": {"b": {"c": {"d": "visible"}}}})
+        assert "visible" in result
+
+    def test_a_secret_at_the_bound_is_redacted_rather_than_truncated(self):
+        result = safe_args_summary({"a": {"b": {"c": {"password": "TOPSECRET"}}}})
+        assert "TOPSECRET" not in result
+        assert "redacted" in result.lower()
+
+    def test_a_deep_list_is_bounded_too(self):
+        result = safe_args_summary({"a": [[[["TOPSECRET"]]]]})
+        assert "TOPSECRET" not in result
+
+    def test_a_self_referencing_structure_terminates(self):
+        # A framework can hand over a structure with a cycle in it. The depth
+        # bound is what stops this recursing until the stack runs out.
+        loop: dict[str, object] = {"name": "outer"}
+        loop["self"] = loop
+        result = safe_args_summary(loop)
+        assert "truncated" in result
+
+
+class TestSafeArgsSummaryValuePatterns:
+    """
+    Secrets that travel inside a string value, where no field-name check can
+    see them: a token in a query string, an Authorization header value, a
+    vendor key under an innocent field name.
+    """
+
+    def test_a_bearer_token_in_a_value_is_redacted(self):
+        result = safe_args_summary({"header": "Authorization: Bearer TOPSECRETXYZ"})
+        assert "TOPSECRETXYZ" not in result
+        assert "Bearer" in result  # the shape is still legible
+
+    def test_a_basic_credential_in_a_value_is_redacted(self):
+        result = safe_args_summary({"header": "Basic YWxpY2U6VE9QU0VDUkVU"})
+        assert "YWxpY2U6VE9QU0VDUkVU" not in result
+
+    def test_a_token_query_parameter_is_redacted(self):
+        result = safe_args_summary(
+            {"url": "https://api.example.com/v1?token=TOPSECRET&page=2"}
+        )
+        assert "TOPSECRET" not in result
+        assert "page=2" in result  # the rest of the URL survives
+
+    @pytest.mark.parametrize(
+        "param", ["token", "key", "api_key", "apikey", "password", "secret",
+                  "access_token", "auth", "credential"]
+    )
+    def test_every_secret_query_parameter_name_is_redacted(self, param):
+        result = safe_args_summary({"url": f"https://h/v1?{param}=TOPSECRET"})
+        assert "TOPSECRET" not in result
+
+    def test_credentials_in_a_url_are_redacted(self):
+        result = safe_args_summary({"url": "https://alice:TOPSECRET@api.example.com/"})
+        assert "TOPSECRET" not in result
+        assert "alice" in result  # the username is not the secret
+
+    def test_a_nested_query_string_secret_is_redacted(self):
+        result = safe_args_summary(
+            {"request": {"url": "https://h/v1?access_token=TOPSECRET"}}
+        )
+        assert "TOPSECRET" not in result
+
+    @pytest.mark.parametrize("value,label", [
+        ("AKIAIOSFODNN7EXAMPLE", "AWS access key id"),
+        ("ASIAIOSFODNN7EXAMPLE", "AWS temporary key id"),
+        ("ghp_1234567890abcdefghijklmnopqrstuvwx", "GitHub personal token"),
+        ("github_pat_11ABCDEFG0abcdefghijklmnop", "GitHub fine-grained token"),
+        ("xoxb-123456789012-abcdefghijkl", "Slack bot token"),
+        ("sk_live_abcdefghijklmnopqrst", "Stripe secret key"),
+        ("rk_live_abcdefghijklmnopqrst", "Stripe restricted key"),
+        ("AIzaSyA1234567890abcdefghijklmnopqrstuv", "Google API key"),
+        ("sk-ant-api03-abcdefghijklmnopqrstuvwxyz", "sk- style key"),
+        ("glpat-abcdefghijklmnopqrst", "GitLab token"),
+    ])
+    def test_a_recognisable_vendor_key_is_redacted(self, value, label):
+        # Under a field name that says nothing, so only the shape of the value
+        # gives it away.
+        result = safe_args_summary({"note": f"use {value} here"})
+        assert value not in result, label
+
+    def test_a_json_web_token_is_redacted(self):
+        jwt = ("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+               ".eyJzdWIiOiIxMjM0NTY3ODkwIn0"
+               ".dQw4w9WgXcQdQw4w9WgXcQ")
+        result = safe_args_summary({"note": jwt})
+        assert jwt not in result
+        assert "eyJzdWIiOiIxMjM0NTY3ODkwIn0" not in result
+
+    def test_a_pem_private_key_is_redacted(self):
+        pem = ("-----BEGIN RSA PRIVATE KEY-----\n"
+               "TOPSECRETKEYMATERIAL\n"
+               "-----END RSA PRIVATE KEY-----")
+        result = safe_args_summary({"note": pem})
+        assert "TOPSECRETKEYMATERIAL" not in result
+
+    def test_ordinary_prose_is_left_alone(self):
+        # The value patterns must not fire on text that merely looks technical.
+        text = "Send the monthly report to the finance team before Friday."
+        result = safe_args_summary({"instruction": text})
+        assert text in result
+
+    def test_an_ordinary_url_is_left_alone(self):
+        url = "https://api.example.com/v1/accounts?page=2&limit=50"
+        result = safe_args_summary({"url": url})
+        assert url in result
+
+
+class TestSafeArgsSummaryInputShapes:
+    """The helper runs inside an emitter, so it must not raise on odd input."""
+
+    def test_a_non_dict_argument_set_does_not_raise(self):
+        # Adapters pass through whatever their framework handed them.
+        result = safe_args_summary([{"api_key": "TOPSECRET"}])
+        assert "TOPSECRET" not in result
+
+    def test_none_does_not_raise(self):
+        assert safe_args_summary(None) == "None"
+
+    def test_a_bare_string_does_not_raise(self):
+        assert "TOPSECRET" not in safe_args_summary("Bearer TOPSECRETXYZ")
+
+    def test_empty_arguments_give_an_empty_summary(self):
+        assert safe_args_summary({}) == ""
+
+    def test_bytes_values_are_decoded_and_redacted(self):
+        result = safe_args_summary({"body": b"token=TOPSECRET"})
+        assert "TOPSECRET" not in result
+
+    def test_a_non_string_key_is_still_checked(self):
+        result = safe_args_summary({"outer": {1: "fine", "api_key": "TOPSECRET"}})
+        assert "TOPSECRET" not in result
+        assert "fine" in result
+
+    def test_the_character_budget_is_respected(self):
+        result = safe_args_summary({"note": "x" * 5000}, max_chars=50)
+        assert len(result) <= 50
+
+    def test_truncation_happens_after_redaction(self):
+        # Cutting the string first could leave the front half of a secret in
+        # place, which is still a leak.
+        result = safe_args_summary(
+            {"note": "Authorization: Bearer TOPSECRETTOKENVALUE" + "x" * 200}
+        )
+        assert "TOPSECRETTOKENVALUE" not in result
+        assert "TOPSECRETTOKEN" not in result
 
 
 # === Emitter tests ===

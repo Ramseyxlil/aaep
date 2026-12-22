@@ -194,13 +194,49 @@ without the schemas and the names it looked for did not exist.
   `awaiting.confirmation` event as `false`, while recording the same omission
   on `tool.invoked` as unclassified. An operator reading the trace would have
   seen an assessment nobody made. Both now report `"unclassified"`.
+- Secrets nested inside tool arguments no longer reach the event stream.
+  `safe_args_summary` checked only the outermost argument names, so a secret
+  one level down, such as `{"config": {"api_key": "..."}}` or
+  `{"headers": [{"Authorization": "Bearer ..."}]}`, was written out in full.
+  That summary goes into `args_summary` on every tool event and into the
+  action text of `agent.awaiting.confirmation`, both of which reach every
+  connected subscriber and are routinely written to disk by `aaep-capture`,
+  so an API key, password or bearer token could be disclosed to anything
+  listening. The top-level check worked, which is what kept this hidden: the
+  control was in place and was being bypassed rather than missing.
+  Chapters 4 and 10 state that a producer MUST NOT put secrets in a
+  human-readable field, so this was a bypass of a normative rule.
+
+  The helper now walks dictionaries, lists, tuples and sets to a depth of
+  four, applying the same check at every level, and renders anything deeper
+  as `[truncated]` rather than showing an unchecked value. It also redacts
+  secrets that travel inside a string, where no field-name check can see
+  them: `Bearer` and `Basic` header values, `token=`, `key=`, `password=`
+  and `secret=` query parameters, credentials embedded in a URL, PEM private
+  key blocks, JSON Web Tokens, and the recognisable key shapes used by AWS,
+  GitHub, GitLab, Slack, Stripe, Google and the `sk-` family. Arguments that
+  are not secrets still come through, because a summary that hides
+  everything tells the person being asked to approve an action nothing about
+  what they are approving.
+
+  All five affected packages share this one helper, so all five are fixed by
+  it: `aaep-minimal-producer`, `aaep-langchain-producer`,
+  `aaep-anthropic-sdk-producer`, `aaep-maf-producer` and `aaep-mcp-bridge`.
+  The TypeScript producer carried the same flaw in its own `safeArgsSummary`
+  and is fixed to match. Reported by jikala. GHSA-f4g7-qcfc-2gj6.
+- Conformance check `L1-SAFETY-007` could not tell a redacted value from a
+  disclosed one. It matched secret-looking words as substrings, so
+  `password=[redacted]`, which names a password and reveals nothing, failed
+  exactly as `password=swordfish` did, and the nested disclosure above
+  passed. A check that fires on correct behaviour is a check that gets
+  ignored, which is why it was only a warning. It now looks for a
+  secret-named field followed by a value that was not withheld, and for
+  credential shapes in any user-facing field, and a disclosure is an error
+  rather than a warning, because Chapters 4 and 10 state the rule as MUST
+  NOT.
 - Added property-based tests, driven by Hypothesis, over envelope validation
   and the schema validators, so a malformed or hostile event is reported
   rather than raising out of the validator.
-
-### Credits
-
-- Reported by:
 
 ---
 

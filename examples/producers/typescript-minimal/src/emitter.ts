@@ -141,24 +141,174 @@ export function classifyRisk(
 
 // === Safe args summary (redacts secrets) ===
 
-const SECRET_FIELD_PATTERNS = [
-    "password", "secret", "token", "key", "auth", "credential",
+// Field names whose values are never shown. Matched as substrings against the
+// lower-cased name, so "api_key", "X-Auth-Token" and "db_password" all match.
+//
+// The list is deliberately broad. "key" also matches "keyword" and "monkey",
+// which over-redacts, and that is the direction to err in: a redacted keyword
+// is a small annoyance, a leaked key is somebody's bank account. The summary
+// exists so a screen reader can say what a tool is about to do, not to carry
+// the arguments themselves.
+//
+// Kept in step with SECRET_FIELD_SUBSTRINGS in the Python emitter.
+export const SECRET_FIELD_PATTERNS = [
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "token",
+    "key",
+    "auth",
+    "credential",
+    "cookie",
+    "signature",
 ];
 
+/** How deep to walk into nested arguments before giving up and saying so. */
+export const MAX_ARGS_DEPTH = 4;
+
+/**
+ * Rendered in place of anything past MAX_ARGS_DEPTH. Never the value itself:
+ * the whole point of the bound is that it is the level at which the
+ * secret-name check stops running, so it has to be where showing stops too.
+ */
+const TRUNCATED = "[truncated]";
+
+const REDACTED = "[redacted]";
+
+// Secrets that travel inside a string rather than under a telling field name.
+// A URL with ?token=... or an Authorization header value carries its secret in
+// the value, where no field-name check can see it.
+const VALUE_PATTERNS: Array<[RegExp, string]> = [
+    // Authorization header values: "Bearer eyJ...", "Basic dXNlcjpwYXNz".
+    [/\b(Bearer|Basic|Token|Digest)\s+[\w\-._~+/=]{8,}/gi, `$1 ${REDACTED}`],
+    // Query string and form parameters. The name is matched loosely for the
+    // same reason as the field list above.
+    [
+        /\b([\w.\-]*(?:password|passwd|pwd|secret|token|key|auth|credential)[\w.\-]*)=([^&\s"']+)/gi,
+        `$1=${REDACTED}`,
+    ],
+    // Credentials in a URL: https://user:password@host
+    [/:\/\/([^:/?#\s]+):([^@/?#\s]+)@/g, `://$1:${REDACTED}@`],
+    // PEM private key blocks.
+    [
+        /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+        REDACTED,
+    ],
+    // Vendor key shapes, which are recognisable on sight and worth catching
+    // even under an innocent field name.
+    [/\bAKIA[0-9A-Z]{16}\b/g, REDACTED],             // AWS
+    [/\bASIA[0-9A-Z]{16}\b/g, REDACTED],             // AWS, temporary
+    [/\bgh[pousr]_[A-Za-z0-9]{16,}/g, REDACTED],      // GitHub
+    [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, REDACTED],    // GitHub, fine-grained
+    [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, REDACTED],    // Slack
+    [/\b[rs]k_(?:live|test)_[A-Za-z0-9]{10,}/g, REDACTED], // Stripe
+    [/\bAIza[0-9A-Za-z\-_]{35}\b/g, REDACTED],       // Google
+    [/\bsk-(?:ant-)?[A-Za-z0-9\-_]{20,}/g, REDACTED], // sk- style
+    [/\bglpat-[A-Za-z0-9\-_]{15,}/g, REDACTED],       // GitLab
+    // JSON Web Tokens. Three base64url segments, which is distinctive enough
+    // not to catch ordinary text.
+    [/\beyJ[A-Za-z0-9\-_]{8,}\.[A-Za-z0-9\-_]{8,}\.[A-Za-z0-9\-_]*/g, REDACTED],
+];
+
+function isSecretName(name: string): boolean {
+    const lower = name.toLowerCase();
+    return SECRET_FIELD_PATTERNS.some((p) => lower.includes(p));
+}
+
+/**
+ * Remove recognisable secrets from a string value.
+ *
+ * Catches what a field-name check cannot: a token in a query string, an
+ * Authorization header value, a vendor key under an innocent field name.
+ */
+export function redactSecretPatterns(text: string): string {
+    let out = text;
+    for (const [pattern, replacement] of VALUE_PATTERNS) {
+        out = out.replace(pattern, replacement);
+    }
+    return out;
+}
+
+/**
+ * Render one argument value with secrets removed, recursing into containers.
+ *
+ * depth is how many levels down this value sits. Past MAX_ARGS_DEPTH nothing
+ * is rendered at all, because that is the level at which the secret-name check
+ * stops running and an unchecked value must not be shown.
+ */
+function summarizeValue(value: unknown, depth: number): string {
+    if (depth > MAX_ARGS_DEPTH) {
+        return TRUNCATED;
+    }
+
+    if (typeof value === "string") {
+        return redactSecretPatterns(value);
+    }
+
+    if (Array.isArray(value)) {
+        return "[" + value.map((item) => summarizeValue(item, depth + 1)).join(", ") + "]";
+    }
+
+    if (value instanceof Set) {
+        return "[" + [...value].map((item) => summarizeValue(item, depth + 1)).join(", ") + "]";
+    }
+
+    if (value instanceof Map) {
+        const parts = [...value.entries()].map(([k, v]) =>
+            isSecretName(String(k))
+                ? `${String(k)}=${REDACTED}`
+                : `${String(k)}=${summarizeValue(v, depth + 1)}`,
+        );
+        return "{" + parts.join(", ") + "}";
+    }
+
+    if (value !== null && typeof value === "object") {
+        const parts = Object.entries(value as Record<string, unknown>).map(([k, v]) =>
+            isSecretName(k) ? `${k}=${REDACTED}` : `${k}=${summarizeValue(v, depth + 1)}`,
+        );
+        return "{" + parts.join(", ") + "}";
+    }
+
+    return redactSecretPatterns(String(value));
+}
+
+/**
+ * Produce a safe summary of tool arguments, redacting secret-looking values.
+ *
+ * A value is withheld when its field name says it is a secret, at any depth,
+ * or when the value itself looks like a credential. Objects, arrays, Maps and
+ * Sets are walked to MAX_ARGS_DEPTH; anything deeper renders as [truncated].
+ *
+ * The summary is written into args_summary on tool events and into the action
+ * text of agent.awaiting.confirmation, both of which go to every subscriber
+ * and are routinely captured to disk, so Chapter 10 of the specification
+ * requires that no secret reaches it.
+ */
 export function safeArgsSummary(
-    args: Record<string, unknown>,
+    args: Record<string, unknown> | unknown,
     maxChars = 1000,
 ): string {
+    if (args === null || typeof args !== "object" || Array.isArray(args)) {
+        // Adapters pass through whatever their framework gave them, which is
+        // not always an object. Summarising it beats throwing inside an event
+        // emitter.
+        return summarizeValue(args, 1).slice(0, maxChars);
+    }
+
     const parts: string[] = [];
-    for (const [k, v] of Object.entries(args)) {
-        const lower = k.toLowerCase();
-        const isSecret = SECRET_FIELD_PATTERNS.some((p) => lower.includes(p));
-        if (isSecret) {
-            parts.push(`${k}=[redacted]`);
-        } else {
-            const vStr = String(v);
-            parts.push(`${k}=${vStr.length > 80 ? vStr.slice(0, 77) + "...": vStr}`);
+    for (const [k, v] of Object.entries(args as Record<string, unknown>)) {
+        if (isSecretName(k)) {
+            parts.push(`${k}=${REDACTED}`);
+            continue;
         }
+        let vStr = summarizeValue(v, 1);
+        if (vStr.length > 80) {
+            // Truncating after redaction, never before: cutting first could
+            // leave the front half of a secret behind.
+            vStr = vStr.slice(0, 77) + "...";
+        }
+        parts.push(`${k}=${vStr}`);
     }
     return parts.join(", ").slice(0, maxChars);
 }
