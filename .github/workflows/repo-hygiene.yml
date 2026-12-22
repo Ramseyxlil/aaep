@@ -98,6 +98,13 @@ jobs:
       - name: Check codemeta.json is valid JSON
         run: python -c "import json; json.load(open('codemeta.json'))"
 
+      - name: Check every PyPI classifier
+        # PyPI rejects an upload whose classifiers it does not recognise, and
+        # nothing before the upload catches it. Four packages failed to
+        # publish in v1.0.2 for exactly this reason, on a tag that could not
+        # be moved afterwards.
+        run: ./scripts/check-classifiers
+
   generated-files:
     name: No generated files tracked in git
     runs-on: ubuntu-latest

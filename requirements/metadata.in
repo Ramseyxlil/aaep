@@ -3,3 +3,6 @@ cffconvert
 # scripts/check-metadata reads CITATION.cff. cffconvert pulls in ruamel.yaml,
 # not PyYAML, so PyYAML is required explicitly.
 pyyaml
+# scripts/check-classifiers validates every trove classifier against the list
+# PyPI itself uses, rather than a copy in this repository that would drift.
+trove-classifiers

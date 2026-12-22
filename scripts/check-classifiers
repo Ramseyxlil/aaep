@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Abdulrafiu Izuafa
+"""
+Check every trove classifier in every pyproject.toml.
+
+PyPI rejects an upload with an unrecognised classifier, with HTTP 400 and a
+message naming the first bad one. Nothing before the upload catches it: the
+wheel builds, the tests pass, the audit passes, the tag is pushed, and the
+publish fails on a tag that cannot be moved.
+
+That is not hypothetical. Four packages failed to publish in v1.0.2 because
+their classifiers had been written with single colons:
+
+    "Development Status: 4 - Beta"     rejected
+    "Development Status :: 4 - Beta"   correct
+
+Run from the repository root:
+
+    scripts/check-classifiers
+
+Exit codes:
+  0  every classifier is valid
+  1  at least one is not
+  2  the check could not run
+"""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+import tomllib
+
+SKIP_DIRS = {".git", "node_modules", "__pycache__", "build", "dist"}
+
+
+def main() -> int:
+    try:
+        from trove_classifiers import classifiers as valid
+    except ImportError:
+        print(
+            "trove-classifiers is not installed. It is the authoritative list "
+            "PyPI validates against, so this check needs it rather than a copy "
+            "that can drift.\n\n  pip install trove-classifiers",
+            file=sys.stderr,
+        )
+        return 2
+
+    paths = [
+        p for p in sorted(pathlib.Path(".").rglob("pyproject.toml"))
+        if not any(d in p.parts for d in SKIP_DIRS)
+    ]
+    if not paths:
+        print("No pyproject.toml found. Run this from the repository root.",
+              file=sys.stderr)
+        return 2
+
+    problems: list[str] = []
+    checked = 0
+
+    for path in paths:
+        try:
+            with open(path, "rb") as fh:
+                data = tomllib.load(fh)
+        except tomllib.TOMLDecodeError as exc:
+            problems.append(f"{path}: could not be parsed: {exc}")
+            continue
+
+        for classifier in data.get("project", {}).get("classifiers", []):
+            checked += 1
+            if classifier in valid:
+                continue
+            # The common failure is a collapsed separator, so say so rather
+            # than leaving the reader to spot the difference.
+            repaired = classifier.replace(": ", " :: ")
+            hint = f"\n      did you mean {repaired!r}?" if repaired in valid else ""
+            problems.append(f"{path}:\n      {classifier!r} is not a valid "
+                            f"classifier{hint}")
+
+    print(f"Checked {checked} classifiers across "
+          f"{len(paths)} pyproject.toml file(s).")
+
+    if problems:
+        print(f"\n{len(problems)} problem(s):\n", file=sys.stderr)
+        for problem in problems:
+            print(f"  {problem}", file=sys.stderr)
+        print(
+            "\nPyPI rejects an upload with an unrecognised classifier. Fix "
+            "these before tagging a release.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print("Every classifier is one PyPI will accept.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
