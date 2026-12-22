@@ -1,5 +1,5 @@
 {
-  "version": "v1.0.0",
+  "version": "v1.1.1",
   "entity": {
     "type": "individual",
     "role": "maintainer",
@@ -22,7 +22,7 @@
   ],
   "funding": {
     "channels": [
-      { "guid": "github-sponsors", "type": "payment-provider", "address": "https://github.com/sponsors/Ramseyxlil", "description": "GitHub Sponsors is the preferred channel for receiving the grant." }
+      { "guid": "github-sponsors", "type": "payment-provider", "address": "https://github.com/sponsors/Ramseyxlil", "description": "GitHub Sponsors, at https://github.com/sponsors/Ramseyxlil. Sponsorship goes to maintenance, security fixes, and accessibility testing with assistive technology users." }
     ],
     "plans": [
       { "guid": "aaep-12-month-plan", "status": "active", "name": "AAEP maintenance and adoption, 12 months", "description": "One year of funded work on AAEP: maintaining the v1.x spec and the reference packages on PyPI and npm, expanding the conformance test suite, building more producer and subscriber integrations, and running adoption and documentation work with disabled developers and users.", "amount": 25000, "currency": "USD", "frequency": "one-time", "channels": ["github-sponsors"] }

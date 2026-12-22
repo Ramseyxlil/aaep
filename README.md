@@ -215,6 +215,32 @@ Report concerns to **conduct@aaep-protocol.org**, or to **conduct-escalation@aae
 
 There is no support contract and no commercial support. `SUPPORT.md` describes typical response times rather than promising any.
 
+## Support AAEP
+
+AAEP is maintained by one person. If your work depends on it, you can sponsor
+that maintenance through [GitHub Sponsors](https://github.com/sponsors/Ramseyxlil).
+
+Sponsorship goes to three things:
+
+- **Maintenance.** Keeping the specification, the schemas, the conformance
+  suite and the reference packages on PyPI and npm working and current.
+- **Security fixes.** Triaging private reports and shipping patched releases,
+  as described in [`governance/SECURITY.md`](governance/SECURITY.md).
+- **Accessibility testing with assistive technology users.** Paying disabled
+  people for their time to test whether this protocol does what it claims,
+  rather than relying on automated checks that catch roughly a third of real
+  accessibility problems.
+
+Sponsorship does not buy support, influence over the specification, or a
+listing. Issues and pull requests from sponsors are handled the same way as
+anyone else's, and the governance process in
+[`governance/GOVERNANCE.md`](governance/GOVERNANCE.md) is unchanged by it.
+
+Contributing time is worth as much as money, and
+[`governance/CONTRIBUTING.md`](governance/CONTRIBUTING.md) is the place to
+start. Translations and testing with real assistive technology are the two
+things most needed right now.
+
 ## Cite AAEP
 
 Use the metadata in [`CITATION.cff`](CITATION.cff), which GitHub turns into a "Cite this repository" button with BibTeX and APA output. [`codemeta.json`](codemeta.json) carries the same metadata in CodeMeta form for software registries.

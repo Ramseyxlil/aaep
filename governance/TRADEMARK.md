@@ -103,7 +103,7 @@ Selling AAEP certification, training, or "AAEP-approved" branding services. We d
 
 ### 4.5 Fundraising in the name of AAEP
 
-Soliciting donations or sponsorships "for AAEP" without coordinating with the project. The project's official funding (when established) flows through the foundation post-transition; we want to prevent fraudulent fundraising claims.
+Soliciting donations or sponsorships "for AAEP" without coordinating with the project. The project's own funding channel is [GitHub Sponsors](https://github.com/sponsors/Ramseyxlil), which goes to the maintainer; it is listed in [`funding.json`](../funding.json) and in `.github/FUNDING.yml`. If a foundation transition happens ([`GOVERNANCE.md`](./GOVERNANCE.md) §9), funding moves to it and this section will say so. Anything else collecting money "for AAEP" is not the project, and we want to prevent fraudulent fundraising claims.
 
 ---
 
