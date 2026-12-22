@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Abdulrafiu Izuafa
+"""
+Check that every path an npm package declares actually exists after a build.
+
+A package.json can name files that the build does not produce, and nothing
+notices. `npm pack` warns about nothing, `npm publish` accepts it, and the
+tests pass because they import from `src/` rather than from the package. The
+failure arrives at the first person who installs it:
+
+    import { AAEPSubscriber } from "@aaep/web-subscriber-react";
+    Error [ERR_MODULE_NOT_FOUND]: Cannot find module '.../dist/index.mjs'
+
+That happened. `@aaep/web-subscriber-react` declared `main`, `module` and
+`exports` pointing at `dist/index.mjs`, `dist/index.cjs` and
+`dist/styles.css`, and its build produced none of the three, in every version
+from 1.0.0 to 1.0.3. The component was unusable from npm for six months and
+every test in the repository passed throughout, because they all import from
+the source directory.
+
+This builds each package and then resolves every path in `main`, `module`,
+`types`, `bin` and `exports`. A declared path that does not exist fails the
+check.
+
+With `--no-build`, pass `--package PATH` as well. Without a build, a package
+nobody has built in this job has no dist/ and every path in it is reported as
+missing, which is a false failure rather than a finding. The CI matrix runs
+one package per job and passes its own path.
+
+`files` is checked differently: it is a list of what to include, and a pattern
+matching nothing is usually harmless. A `files` entry that is a plain path and
+does not exist is reported as a warning rather than an error.
+
+Run from the repository root:
+
+    scripts/check-package-exports
+    scripts/check-package-exports --no-build --package examples/producers/typescript-minimal
+
+Needs Node and npm.
+
+Exit codes:
+  0  every declared path resolves
+  1  at least one does not
+  2  the check could not run
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+#: Keys whose values are paths into the package.
+PATH_KEYS = ("main", "module", "types", "typings", "browser", "unpkg", "jsdelivr")
+
+
+def find_packages(root: pathlib.Path) -> list[pathlib.Path]:
+    """Every package.json in the repository that is not inside node_modules."""
+    found = []
+    for path in sorted(root.rglob("package.json")):
+        if "node_modules" in path.parts:
+            continue
+        with path.open(encoding="utf-8") as handle:
+            data = json.load(handle)
+        # A package with no name is a configuration file, not a package.
+        if not data.get("name"):
+            continue
+        found.append(path)
+    return found
+
+
+def collect_declared_paths(data: dict[str, Any]) -> list[tuple[str, str]]:
+    """Every (where, path) pair the package declares, flattened."""
+    pairs: list[tuple[str, str]] = []
+
+    for key in PATH_KEYS:
+        value = data.get(key)
+        if isinstance(value, str):
+            pairs.append((key, value))
+
+    binaries = data.get("bin")
+    if isinstance(binaries, str):
+        pairs.append(("bin", binaries))
+    elif isinstance(binaries, dict):
+        for name, value in binaries.items():
+            if isinstance(value, str):
+                pairs.append((f"bin.{name}", value))
+
+    def walk_exports(node: Any, where: str) -> None:
+        if isinstance(node, str):
+            pairs.append((where, node))
+        elif isinstance(node, dict):
+            for key, value in node.items():
+                walk_exports(value, f"{where}[{key}]")
+        elif isinstance(node, list):
+            for index, value in enumerate(node):
+                walk_exports(value, f"{where}[{index}]")
+
+    if "exports" in data:
+        walk_exports(data["exports"], "exports")
+
+    return pairs
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--no-build", action="store_true",
+        help="Do not run npm run build; check the existing dist/",
+    )
+    parser.add_argument(
+        "--package", metavar="PATH", default=None,
+        help=(
+            "Check only the package at PATH. Without this every package is "
+            "checked, which with --no-build reports a package nobody has "
+            "built in this job as broken."
+        ),
+    )
+    args = parser.parse_args()
+
+    root = pathlib.Path.cwd()
+    if not (root / "schemas").is_dir():
+        print("::error::Run from the repository root.")
+        return 2
+
+    if not args.no_build and shutil.which("npm") is None:
+        print("::error::npm is required. Pass --no-build to skip building.")
+        return 2
+
+    packages = find_packages(root)
+    if args.package:
+        wanted = (root / args.package).resolve()
+        packages = [p for p in packages if p.parent.resolve() == wanted]
+        if not packages:
+            print(
+                f"::error::No package.json at {args.package}. Checked "
+                f"{len(find_packages(root))} packages and none is there."
+            )
+            return 2
+    if not packages:
+        print("::error::No package.json found.")
+        return 2
+
+    failures = 0
+    warnings = 0
+
+    for manifest in packages:
+        package_dir = manifest.parent
+        rel = manifest.relative_to(root)
+        with manifest.open(encoding="utf-8") as handle:
+            data = json.load(handle)
+
+        print(f"{data['name']} ({rel.parent})")
+
+        if not args.no_build and "build" in (data.get("scripts") or {}):
+            if not (package_dir / "node_modules").is_dir():
+                print("  installing dependencies")
+                install = subprocess.run(
+                    ["npm", "ci", "--silent"], cwd=package_dir,
+                    capture_output=True, text=True,
+                )
+                if install.returncode != 0:
+                    print(f"::error::npm ci failed in {rel.parent}")
+                    print(install.stderr[-2000:])
+                    failures += 1
+                    continue
+            build = subprocess.run(
+                ["npm", "run", "build", "--silent"], cwd=package_dir,
+                capture_output=True, text=True,
+            )
+            if build.returncode != 0:
+                print(f"::error::npm run build failed in {rel.parent}")
+                print(build.stderr[-2000:] or build.stdout[-2000:])
+                failures += 1
+                continue
+
+        declared = collect_declared_paths(data)
+        if not declared:
+            print("  declares no entry points")
+        for where, value in declared:
+            if not value.startswith("."):
+                # A bare specifier or a condition value that is not a path.
+                continue
+            target = (package_dir / value).resolve()
+            if target.exists():
+                print(f"  ok      {where}: {value}")
+            else:
+                failures += 1
+                print(
+                    f"::error::{data['name']} declares {where} = {value}, "
+                    "which does not exist after a build. Anybody installing "
+                    "this package gets ERR_MODULE_NOT_FOUND."
+                )
+
+        # files entries that are plain paths.
+        for entry in data.get("files") or []:
+            if not isinstance(entry, str) or any(c in entry for c in "*?[]!"):
+                continue
+            if not (package_dir / entry).exists():
+                warnings += 1
+                print(
+                    f"  warning files includes {entry}, which does not exist. "
+                    "Harmless, and usually means it was renamed."
+                )
+        print()
+
+    if failures:
+        print(
+            f"{failures} declared path{'s' if failures != 1 else ''} "
+            "did not resolve. A package that names a file its build does not "
+            "produce is a package nobody can import."
+        )
+        return 1
+
+    if warnings:
+        print(f"Every entry point resolves. {warnings} warning(s) above.")
+    else:
+        print("Every entry point every package declares resolves.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -108,7 +108,7 @@ Read **[guides/EXTENSIONS_GUIDE.md](guides/EXTENSIONS_GUIDE.md)**.
 Read **[guides/TOOLS_GUIDE.md](guides/TOOLS_GUIDE.md)**.
 
 **If you want to verify your implementation is correct:**
-Run the conformance test suite from **[conformance/](conformance/)**.
+Run the conformance test suite from **[conformance/](conformance/)**, then work through **[guides/MANUAL_AT_TESTING.md](guides/MANUAL_AT_TESTING.md)** with a screen reader actually running. The automated suite finds what automated suites find; it cannot hear.
 
 ## Repository layout
 

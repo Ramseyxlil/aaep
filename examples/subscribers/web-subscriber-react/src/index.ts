@@ -29,6 +29,8 @@ export type {
   AAEPEvent,
   AAEPEventEnvelope,
   AAEPEventType,
+  AAEPChoice,
+  AAEPResponseKind,
   AAEPRiskLevel,
   AAEPUrgency,
   CognitiveLoad,

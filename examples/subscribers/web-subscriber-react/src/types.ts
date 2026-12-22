@@ -104,13 +104,45 @@ export interface AAEPConfirmationEvent extends AAEPEventEnvelope {
 /**
  * Specifically-typed clarification event for type-safe handlers.
  */
+/** One structured choice from a clarification event. */
+export interface AAEPChoice {
+  /** What the subscriber returns in the reply if this choice is selected. */
+  value: string;
+  /** Human-readable label shown to the user. */
+  label: string;
+}
+
+/** What kinds of answer a producer says it can process. */
+export type AAEPResponseKind =
+  | "freetext"
+  | "yes_no"
+  | "multiple_choice"
+  | "numeric";
+
 export interface AAEPClarificationEvent extends AAEPEventEnvelope {
   type: "aaep:agent.awaiting.clarification";
   reply_token: string;
   question: string;
+  /**
+   * Structured choices, required by the schema when
+   * accepted_response_kinds includes "multiple_choice".
+   *
+   * This component used to read a field called `options`, a string[], which
+   * AAEP does not define: the protocol's field is `choices`, an array of
+   * {value, label}. So the choices a conforming producer sent were never
+   * displayed. `options` is still read as a fallback, because somebody may
+   * have built against the component rather than the specification, and it
+   * is deprecated.
+   */
+  choices?: AAEPChoice[];
+  /** @deprecated Not an AAEP field. Use `choices`. */
   options?: string[];
-  multi_select?: boolean;
-  free_form_allowed?: boolean;
+  /** Kinds of answer the producer can process. */
+  accepted_response_kinds?: AAEPResponseKind[];
+  /** Applied if no reply arrives before the timeout. */
+  default_response?: string;
+  /** Extra context for the question. */
+  context?: string;
   timeout_seconds?: number;
   [key: string]: unknown;
 }

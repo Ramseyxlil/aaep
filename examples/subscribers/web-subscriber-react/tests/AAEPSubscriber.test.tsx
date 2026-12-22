@@ -85,7 +85,14 @@ function clarification(overrides: Record<string, unknown> = {}) {
     type: "aaep:agent.awaiting.clarification",
     reply_token: "rpl_abc123",
     question: "Which account should I use?",
-    options: ["Savings", "Current"],
+    // `choices` is AAEP's field. The component used to read `options`, a
+    // string[] the protocol does not define, so the choices a conforming
+    // producer sent were never displayed.
+    accepted_response_kinds: ["multiple_choice"],
+    choices: [
+      { value: "acct_3344", label: "Savings" },
+      { value: "acct_7821", label: "Current" },
+    ],
     timeout_seconds: 120,
     summary_normal: "Clarification required.",
     urgency: "critical",
@@ -566,8 +573,8 @@ describe("the clarification dialog", () => {
   it("renders one button per option", () => {
     render(<AAEPSubscriber endpoint="http://localhost:8080" />);
     deliver(clarification());
-    expect(screen.getByRole("button", { name: "Option 1: Savings" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Option 2: Current" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "1. Savings" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2. Current" })).toBeInTheDocument();
   });
 
   it("puts the options in a list", () => {
@@ -583,39 +590,71 @@ describe("the clarification dialog", () => {
     const user = userEvent.setup();
     render(<AAEPSubscriber endpoint="http://localhost:8080" />);
     deliver(clarification());
-    await user.click(screen.getByRole("button", { name: "Option 2: Current" }));
+    await user.click(screen.getByRole("button", { name: "2. Current" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.type).toBe("clarification.reply");
-    expect(body.response).toBe("Current");
+    // The value, not the label. "Current" is what the user reads; acct_7821
+    // is what the producer asked to get back.
+    expect(body.response).toBe("acct_7821");
   });
 
-  it("reads the selection back", async () => {
+  it("reads the selection back by label, not by value", async () => {
+    // A producer's value may be acct_3344 where the label was "Savings".
+    // Reading the value back tells the user nothing about what they chose.
     const user = userEvent.setup();
     render(<AAEPSubscriber endpoint="http://localhost:8080" />);
     deliver(clarification());
-    await user.click(screen.getByRole("button", { name: "Option 1: Savings" }));
+    await user.click(screen.getByRole("button", { name: "1. Savings" }));
     await waitFor(() =>
-      expect(assertiveRegion()).toHaveTextContent("Selected: Savings"),
+      expect(assertiveRegion()).toHaveTextContent("Answer sent: Savings"),
     );
+    expect(assertiveRegion()).not.toHaveTextContent("acct_3344");
   });
 
   it("closes after answering", async () => {
     const user = userEvent.setup();
     render(<AAEPSubscriber endpoint="http://localhost:8080" />);
     deliver(clarification());
-    await user.click(screen.getByRole("button", { name: "Option 1: Savings" }));
+    await user.click(screen.getByRole("button", { name: "1. Savings" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
   });
 
-  it("says so when there is no way to answer", () => {
-    // Free-form input is not built yet. Saying so is better than showing an
-    // empty dialog with no controls.
+  it("offers a text field when the producer takes free text", () => {
     render(<AAEPSubscriber endpoint="http://localhost:8080" />);
-    deliver(clarification({ options: [] }));
-    expect(screen.getByRole("dialog")).toHaveTextContent(/not yet implemented/);
+    deliver(clarification({
+      choices: [],
+      accepted_response_kinds: ["freetext"],
+    }));
+    expect(screen.getByLabelText("Your answer")).toBeInTheDocument();
+  });
+
+  it("never shows a question the producer offers no way to answer", () => {
+    // A producer that accepts only multiple_choice and offers no choices has
+    // asked a question nobody can answer. The structural guard discards it
+    // before anything renders, so the user is not shown a dialog they cannot
+    // use. The component keeps a fallback message for that case anyway,
+    // because it can be mounted directly by an application that does its own
+    // reading, and an empty dialog with no controls would be worse.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification({
+      choices: [],
+      accepted_response_kinds: ["multiple_choice"],
+    }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("offers a text field when the producer declares no response kinds", () => {
+    // Nothing declared and no choices: there is nothing else the user could
+    // answer with, so the field is offered rather than leaving them in front
+    // of a question with no way to answer it.
+    const event = clarification({ choices: [] });
+    delete (event as Record<string, unknown>).accepted_response_kinds;
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(event);
+    expect(screen.getByLabelText("Your answer")).toBeInTheDocument();
   });
 
   it("does not react to the confirmation keys", async () => {
@@ -935,5 +974,211 @@ describe("pace_wpm", () => {
     deliver(makeEvent({ pace_wpm: "fast", summary_normal: "Still read." }));
     expect(document.getElementById("aaep-polite-region")?.textContent)
       .toBe("Still read.");
+  });
+});
+
+
+// === Free-form clarification input ===
+
+describe("answering a clarification in free text", () => {
+
+  function freeform(overrides: Record<string, unknown> = {}) {
+    return clarification({
+      choices: [],
+      accepted_response_kinds: ["freetext"],
+      ...overrides,
+    });
+  }
+
+  it("offers a labelled text field", () => {
+    // Labelled, not placeholder-only. A placeholder disappears when the user
+    // types and is not reliably read as a name by every screen reader, so a
+    // field with only a placeholder is a field somebody cannot identify.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    const input = screen.getByLabelText("Your answer");
+    expect(input).toBeInTheDocument();
+    expect(input.tagName).toBe("INPUT");
+  });
+
+  it("gives the field focus when the question appears", async () => {
+    // A keyboard user who has to go looking for the dialog is a keyboard user
+    // who misses the timeout. A screen reader user gets the dialog's label
+    // read on focus whether or not the live region reached them.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    await waitFor(() =>
+      expect(screen.getByLabelText("Your answer")).toHaveFocus(),
+    );
+  });
+
+  it("sends what the user typed", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    await user.type(screen.getByLabelText("Your answer"), "the blue one");
+    await user.click(screen.getByRole("button", { name: "Send answer" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.type).toBe("clarification.reply");
+    expect(body.response).toBe("the blue one");
+  });
+
+  it("sends on Enter, without reaching for the mouse", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    await user.type(screen.getByLabelText("Your answer"), "the blue one{Enter}");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).response)
+      .toBe("the blue one");
+  });
+
+  it("trims what was typed", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    await user.type(screen.getByLabelText("Your answer"), "  savings  {Enter}");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).response).toBe("savings");
+  });
+
+  it("will not send an empty answer", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    await user.type(screen.getByLabelText("Your answer"), "{Enter}");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("will not send whitespace", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    await user.type(screen.getByLabelText("Your answer"), "   {Enter}");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("disables the send button until there is something to send", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    const send = screen.getByRole("button", { name: "Send answer" });
+    expect(send).toBeDisabled();
+    await user.type(screen.getByLabelText("Your answer"), "x");
+    expect(send).toBeEnabled();
+  });
+
+  it("reads the answer back", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    await user.type(screen.getByLabelText("Your answer"), "the blue one{Enter}");
+    await waitFor(() =>
+      expect(assertiveRegion()).toHaveTextContent("Answer sent: the blue one"),
+    );
+  });
+
+  it("closes after answering", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    await user.type(screen.getByLabelText("Your answer"), "x{Enter}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("tells the user to type an answer when there are no choices", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform());
+    expect(assertiveRegion()).toHaveTextContent("Type an answer");
+  });
+
+  it("offers both buttons and a field when the producer takes either", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification({
+      accepted_response_kinds: ["multiple_choice", "freetext"],
+      choices: [{ value: "acct_3344", label: "Savings" }],
+    }));
+    expect(screen.getByRole("button", { name: "1. Savings" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Or type an answer")).toBeInTheDocument();
+  });
+
+  it("puts focus on the first choice when there are choices", async () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification({
+      accepted_response_kinds: ["multiple_choice", "freetext"],
+      choices: [{ value: "acct_3344", label: "Savings" }],
+    }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "1. Savings" })).toHaveFocus(),
+    );
+  });
+
+  it("offers yes and no buttons for a yes_no question", async () => {
+    const user = userEvent.setup();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification({
+      question: "Proceed?",
+      choices: [],
+      accepted_response_kinds: ["yes_no"],
+    }));
+    expect(assertiveRegion()).toHaveTextContent("Answer yes or no");
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).response).toBe("yes");
+  });
+
+  it("asks for a number when the producer wants one", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification({
+      question: "How many?",
+      choices: [],
+      accepted_response_kinds: ["numeric"],
+    }));
+    expect(assertiveRegion()).toHaveTextContent("Answer with a number");
+    // inputMode rather than type="number": a number input swallows arrow keys
+    // and offers spinners that are awkward with a screen reader, and the
+    // producer wants a string back either way.
+    const input = screen.getByLabelText("Your answer");
+    expect(input).toHaveAttribute("inputmode", "numeric");
+    expect(input).toHaveAttribute("type", "text");
+  });
+
+  it("describes the dialog with the producer's context", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(freeform({ context: "You have two accounts with this bank." }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /two accounts/,
+    );
+  });
+
+  it("still reads a deprecated options array", () => {
+    // Somebody may have built against this component rather than the
+    // specification. A silent change would break them with no message.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    const event = clarification({ options: ["Savings", "Current"] });
+    delete (event as Record<string, unknown>).choices;
+    delete (event as Record<string, unknown>).accepted_response_kinds;
+    deliver(event);
+    expect(screen.getByRole("button", { name: "1. Savings" })).toBeInTheDocument();
+  });
+
+  it("never renders a choice with no label", () => {
+    // A button with nothing to read out is a button nobody can identify. The
+    // structural guard discards the whole event, so this never reaches the
+    // dialog at all. readChoices filters such a choice anyway, because the
+    // component can be mounted directly by an application doing its own
+    // reading, and a nameless button is worse than a missing one.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(clarification({
+      accepted_response_kinds: ["multiple_choice"],
+      choices: [
+        { value: "acct_3344", label: "Savings" },
+        { value: "acct_7821" },
+      ],
+    }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
