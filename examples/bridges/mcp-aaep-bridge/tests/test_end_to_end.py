@@ -139,7 +139,11 @@ async def post(endpoint: str, path: str, body: dict) -> httpx.Response:
         return await client.post(endpoint.rstrip("/") + path, json=body)
 
 
-@pytest.mark.timeout(90)
+# Every test below bounds itself with asyncio.wait_for. No
+# pytest.mark.timeout: pytest-timeout is not a dependency of this
+# package and its pyproject sets strict markers, so the marker is a
+# collection error rather than a limit. wait_for is the better bound
+# anyway: it fails the one test rather than killing the run.
 class TestTheBridgeOverHttp:
 
     async def test_the_bridge_answers_a_health_check(self, bridge_server):

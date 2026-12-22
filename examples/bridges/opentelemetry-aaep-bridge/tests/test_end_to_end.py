@@ -128,7 +128,11 @@ async def collect_spans(endpoint: str, *, expected: int, timeout: float = 15.0):
     return translated
 
 
-@pytest.mark.timeout(60)
+# Every test below bounds itself with asyncio.wait_for. No
+# pytest.mark.timeout: pytest-timeout is not a dependency of this
+# package and its pyproject sets strict markers, so the marker is a
+# collection error rather than a limit. wait_for is the better bound
+# anyway: it fails the one test rather than killing the run.
 class TestAgainstARealProducer:
 
     async def test_the_bridge_reaches_a_running_producer(self, producer):
