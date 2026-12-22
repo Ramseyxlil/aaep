@@ -329,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--version", action="version",
-        version="aaep-mcp-bridge 1.0.2 (AAEP spec 1.0.0)",
+        version="aaep-mcp-bridge 1.0.3 (AAEP spec 1.0.0)",
     )
 
     args = parser.parse_args(argv)

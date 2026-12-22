@@ -46,7 +46,7 @@ def make_event(**overrides):
         "timestamp": "2026-06-30T14:22:11.342Z",
         "producer": {
             "agent_id": "replay-tests",
-            "agent_version": "1.0.2",
+            "agent_version": "1.0.3",
             "agent_name": "Replay tests",
         },
         "urgency": "normal",

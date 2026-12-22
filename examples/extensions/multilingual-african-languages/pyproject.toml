@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aaep-ext-african-languages"
-version = "1.0.2"
+version = "1.0.3"
 description = "Multilingual African Languages Extension for AAEP: first-class Yoruba, Hausa, Igbo support"
 readme = "README.md"
 requires-python = ">=3.10"
