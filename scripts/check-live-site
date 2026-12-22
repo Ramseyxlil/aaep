@@ -30,6 +30,40 @@ HOST="$(printf '%s' "$SITE" | sed -E 's#^https?://##; s#/.*##')"
 REPORT_DIR="${REPORT_DIR:-$(mktemp -d)}"
 REPORT="${REPORT_DIR}/linkinator.json"
 
+# --- Pick a curl that can verify a certificate ------------------------------
+#
+# Some curl builds carry a CA bundle path baked in at compile time that does
+# not exist on the machine they end up on. Anaconda's is a common one: it
+# points at a path under the home directory of whoever built it, and every
+# request fails with
+#
+#   curl: (77) error setting certificate verify locations
+#
+# reporting HTTP 000. Every page then looks broken while the site is fine,
+# which is worse than no check at all: it is a check that cries wolf. So try
+# the candidates and use the first that can actually complete a request.
+
+CURL=""
+for candidate in "${CURL_BIN:-}" "$(command -v curl || true)" /usr/bin/curl; do
+    [ -n "$candidate" ] || continue
+    [ -x "$candidate" ] || continue
+    if "$candidate" -sS -o /dev/null --max-time 20 "$SITE" >/dev/null 2>&1; then
+        CURL="$candidate"
+        break
+    fi
+done
+
+if [ -z "$CURL" ]; then
+    echo "No working curl found. Tried: ${CURL_BIN:-} $(command -v curl || true) /usr/bin/curl" >&2
+    echo "Set CURL_BIN to one that can verify certificates." >&2
+    exit 2
+fi
+
+if [ "$CURL" != "$(command -v curl || true)" ]; then
+    echo "Using ${CURL}: the curl on PATH could not verify a certificate."
+    echo
+fi
+
 echo "Crawling ${SITE}"
 echo "Report:  ${REPORT}"
 echo
@@ -52,7 +86,7 @@ for path in \
   "/schemas/v1/"
 do
   read -r code final < <(
-    curl -sS -o /dev/null --max-time 30 \
+    "$CURL" -sS -o /dev/null --max-time 30 \
       -w '%{http_code} %{url_effective}\n' -L "${SITE}${path}" 2>/dev/null \
       || echo "000 -"
   )
@@ -68,7 +102,7 @@ echo
 # --- security.txt validity --------------------------------------------------
 
 echo "Checking security.txt:"
-security_txt="$(curl -sS --max-time 30 "${SITE}/.well-known/security.txt" 2>/dev/null || true)"
+security_txt="$("$CURL" -sS --max-time 30 "${SITE}/.well-known/security.txt" 2>/dev/null || true)"
 if printf '%s' "${security_txt}" | grep -q '^Contact:'; then
   printf '%s\n' "${security_txt}" | grep -E '^(Contact|Expires|Canonical|Policy|Preferred-Languages):' \
     | sed 's/^/  /'
@@ -155,7 +189,38 @@ def show(title, entries):
             print(f"      ... and {len(set(parents)) - 4} more pages")
 
 show("BROKEN ON THIS SITE", broken_internal)
-show("BROKEN EXTERNAL LINKS", broken_external)
+# Split the external failures. A 401, 403 or 429 means the host refused an
+# automated client, not that the page is gone: w3.org, iso.org and dl.acm.org
+# all do this, and between them they are most of a specification's reference
+# appendix. Reporting those in the same list as a 404 buries the one failure
+# that needs acting on under a dozen that do not.
+refused_codes = {401, 403, 405, 406, 429}
+refused_external = [
+    link for link in broken_external
+    if isinstance(link.get("status"), int) and link["status"] in refused_codes
+]
+missing_external = [
+    link for link in broken_external if link not in refused_external
+]
+
+show("EXTERNAL LINKS THAT ARE GONE", missing_external)
+if refused_external:
+    hosts = sorted({
+        str(link["url"]).split("/")[2] for link in refused_external
+        if "//" in str(link["url"])
+    })
+    print(
+        f"\nEXTERNAL LINKS REFUSED TO AN AUTOMATED CLIENT "
+        f"({len(refused_external)}):"
+    )
+    print(f"  Hosts: {', '.join(hosts)}")
+    print(
+        "  These answered with a status that means 'not to a robot' rather "
+        "than 'not here'."
+    )
+    print("  Check them in a browser before changing anything.")
+    for link in refused_external:
+        print(f"    [{link['status']}] {link['url']}")
 
 # Mixed content: an http:// reference reached from an https:// page.
 mixed = [
@@ -184,11 +249,16 @@ print()
 if broken_internal:
     print(f"FAILED: {len(broken_internal)} broken link(s) on {host}.")
     raise SystemExit(1)
-if broken_external:
+if missing_external:
     print(
-        f"{len(broken_external)} external link(s) are broken. These are other "
+        f"{len(missing_external)} external link(s) are gone. These are other "
         "people's sites, so this does not fail the check, but they are worth "
         "fixing or removing."
+    )
+if refused_external:
+    print(
+        f"{len(refused_external)} external link(s) refused an automated "
+        "client. Nothing to fix unless a browser disagrees."
     )
 print(f"No broken links on {host}.")
 PY

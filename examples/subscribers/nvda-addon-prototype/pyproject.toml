@@ -7,9 +7,10 @@
 minversion = "8.0"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
-# Set explicitly. pytest-asyncio warns when it is unset and will change the
-# default in a later release.
-asyncio_default_fixture_loop_scope = "function"
+# No asyncio settings here. This suite has no async tests, the SSE client uses
+# threads rather than a loop, and CI installs the bare test runner, so
+# pytest-asyncio is absent and an option naming it would be an unknown config
+# key.
 addopts = ["-v", "--strict-markers"]
 
 [tool.ruff]

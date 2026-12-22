@@ -128,11 +128,15 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
 
-      - name: Install test dependencies
+      - name: Install the test runner
         # The add-on ships as a .nvda-addon archive, not a wheel, so there is
-        # nothing to pip install. conftest.py puts the directory on sys.path,
-        # which is how NVDA's globalPlugins loader will reach it too.
-        run: pip install pytest
+        # nothing to pip install and no dev extra to pull pytest in. A root
+        # conftest.py puts the directory on sys.path instead, which is how
+        # NVDA's globalPlugins loader will reach it too.
+        #
+        # Hash-pinned, because this is a CI-only tool install rather than a
+        # library dependency range.
+        run: pip install --require-hashes -r requirements/test-runner.txt
 
       - name: Install the multilingual extension
         run: pip install -e ./examples/extensions/multilingual-african-languages
