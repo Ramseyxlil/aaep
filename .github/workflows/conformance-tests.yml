@@ -301,6 +301,47 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: ./scripts/check-installed-wheels
 
+  secret-redaction:
+    name: Adapters redact nested secrets (Py ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python ${{ matrix.python }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install the conformance suite and every producer
+        # All five share one redaction helper, so this job needs all five
+        # installed at once to drive the same tool call through each of them.
+        run: |
+          # The dev extra on conformance is what brings in pytest and
+          # pytest-timeout. The others need only their runtime dependencies,
+          # since this job runs the conformance suite's tests, not theirs.
+          pip install -e "./conformance[dev]"
+          pip install -e ./examples/producers/python-minimal
+          pip install -e ./examples/producers/python-langchain
+          pip install -e ./examples/producers/python-anthropic-sdk
+          pip install -e ./examples/producers/python-microsoft-agent-framework
+          pip install -e ./examples/bridges/mcp-aaep-bridge
+
+      - name: Drive a nested-secret tool call through every adapter
+        working-directory: conformance
+        env:
+          # Without this, an adapter that failed to install skips its test
+          # instead of failing it, and the job goes green having checked
+          # nothing. With it, a guard test fails and names what is missing.
+          AAEP_ALL_ADAPTERS: "1"
+        run: pytest tests/test_adapters_redact_secrets.py -v --tb=short --no-cov
+
   conformance-gate:
     name: Conformance gate
     if: always()
@@ -308,6 +349,7 @@ jobs:
       - conformance-self-test
       - cli-tools-self-test
       - packaged-wheels
+      - secret-redaction
       - python-producers
       - typescript-producer
     runs-on: ubuntu-latest
@@ -319,6 +361,7 @@ jobs:
           SELF_TEST_RESULT: ${{ needs.conformance-self-test.result }}
           CLI_TOOLS_RESULT: ${{ needs.cli-tools-self-test.result }}
           PACKAGED_WHEELS_RESULT: ${{ needs.packaged-wheels.result }}
+          SECRET_REDACTION_RESULT: ${{ needs.secret-redaction.result }}
           PYTHON_PRODUCERS_RESULT: ${{ needs.python-producers.result }}
           TYPESCRIPT_PRODUCER_RESULT: ${{ needs.typescript-producer.result }}
         run: |
@@ -335,8 +378,12 @@ jobs:
             echo "Installed wheel check FAILED"
             failed=1
           fi
+          if [ "${SECRET_REDACTION_RESULT}" != "success" ]; then
+            echo "Secret redaction across adapters FAILED"
+            failed=1
+          fi
           [ "$failed" -eq 0 ] || exit 1
-          echo "Self-test, CLI tools and packaged wheels passed."
+          echo "Self-test, CLI tools, packaged wheels and secret redaction passed."
           echo "Producer matrix results:"
           echo "  python-producers: ${PYTHON_PRODUCERS_RESULT}"
           echo "  typescript-producer: ${TYPESCRIPT_PRODUCER_RESULT}"

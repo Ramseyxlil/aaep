@@ -42,6 +42,98 @@ SECRET_KEYWORDS = (
     "sk-",  # OpenAI/Anthropic API key prefixes
 )
 
+# Markers a producer writes in place of a value it withheld. A field name is
+# expected to survive redaction: "password=[redacted]" names a password and
+# discloses nothing, and a check that cannot tell it apart from
+# "password=swordfish" reports every correctly behaving producer as a
+# violation and is therefore ignored.
+REDACTION_MARKERS = (
+    "[redacted]", "[truncated]", "[removed]", "[hidden]", "[omitted]",
+    "<redacted>", "<removed>", "redacted", "***", "xxxxx", "\u2022\u2022\u2022",
+)
+
+# A secret-looking field name followed by something that is not a redaction
+# marker. This is the shape the field-name keywords alone cannot judge.
+#
+# Quotes around the name and the value are optional, because a producer that
+# stringifies a dict writes {'api_key': 'secret'} while one that formats its
+# own summary writes api_key=secret, and both reach a subscriber identically.
+#
+# An authorization scheme word between the separator and the value is stepped
+# over, so "Authorization: Bearer [redacted]" is read as redacted rather than
+# as the word "Bearer" being the disclosed value.
+_DISCLOSED_FIELD = re.compile(
+    r"['\"]?(?P<name>[\w.\-]*(?:password|passwd|pwd|secret|token|api[_-]?key|"
+    r"auth|credential)[\w.\-]*)['\"]?"
+    r"\s*[=:]\s*"
+    r"['\"]?(?:(?:Bearer|Basic|Digest|Token)\s+['\"]?)?"
+    r"(?P<value>[^\s,;}\]'\"]{3,})",
+    re.IGNORECASE,
+)
+
+# Values that are configuration rather than credentials. Without these,
+# "auth=true" and "use_token=false" read as disclosures.
+_HARMLESS_VALUES = frozenset({
+    "true", "false", "none", "null", "nil", "yes", "no", "on", "off",
+    "basic", "bearer", "digest", "oauth", "oauth2", "jwt", "apikey",
+    "auto", "default", "enabled", "disabled", "required", "optional",
+    "0", "1",
+})
+
+# Values that are secrets whatever field name they sit under.
+_DISCLOSED_VALUE = (
+    ("an Authorization header value",
+     re.compile(r"\b(?:Bearer|Basic|Digest)\s+[\w\-._~+/=]{8,}", re.IGNORECASE)),
+    ("an AWS access key id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("a GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{16,}|"
+                                  r"github_pat_[A-Za-z0-9_]{20,})")),
+    ("a Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("a Stripe key", re.compile(r"\b[rs]k_(?:live|test)_[A-Za-z0-9]{10,}")),
+    ("a Google API key", re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b")),
+    ("an sk- style API key", re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9\-_]{20,}")),
+    ("a GitLab token", re.compile(r"\bglpat-[A-Za-z0-9\-_]{15,}")),
+    ("a JSON Web Token",
+     re.compile(r"\beyJ[A-Za-z0-9\-_]{8,}\.[A-Za-z0-9\-_]{8,}\.[A-Za-z0-9\-_]*")),
+    ("a PEM private key block",
+     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("credentials embedded in a URL",
+     re.compile(r"://[^:/?#\s]+:[^@/?#\s]{4,}@")),
+)
+
+
+def _looks_redacted(value: str) -> bool:
+    """Is this value a placeholder rather than the thing itself?"""
+    lowered = value.lower()
+    return any(marker in lowered for marker in REDACTION_MARKERS)
+
+
+def find_disclosed_secrets(text: str) -> list[str]:
+    """
+    Return a description of every secret disclosed in one string.
+
+    A secret-looking field name is not itself a disclosure. What matters is
+    whether a value came with it, and whether that value was withheld.
+    """
+    findings: list[str] = []
+
+    for match in _DISCLOSED_FIELD.finditer(text):
+        value = match.group("value")
+        if _looks_redacted(value):
+            continue
+        if value.lower() in _HARMLESS_VALUES:
+            continue
+        findings.append(f"{match.group('name')!r} is followed by a value")
+
+    for description, pattern in _DISCLOSED_VALUE:
+        found = pattern.search(text)
+        if found is None:
+            continue
+        if _looks_redacted(found.group(0)):
+            continue
+        findings.append(f"contains {description}")
+
+    return findings
+
 
 def check_irreversible_high_risk_rule(
     events: list[dict[str, Any]],
@@ -225,21 +317,22 @@ def check_no_secrets_in_args_summary(
             value = event.get(field, "")
             if not isinstance(value, str):
                 continue
-            lower = value.lower()
-            for kw in SECRET_KEYWORDS:
-                if kw in lower:
-                    violations.append(
-                        f"event_id={event.get('event_id')!r} field={field!r}: "
-                        f"contains potential secret marker {kw!r}"
-                    )
-                    break  # Only flag once per field
+            for finding in find_disclosed_secrets(value):
+                violations.append(
+                    f"event_id={event.get('event_id')!r} field={field!r}: {finding}"
+                )
 
     if violations:
         return TestResult(
             test_id=test_id,
             description="No obvious secrets in user-facing string fields",
             passed=False,
-            severity=Severity.WARNING,
+            # Chapter 10 states this as MUST NOT, so a disclosure is an error
+            # rather than something to note in passing. The check used to warn
+            # because it could not tell a redacted value from a disclosed one,
+            # and warning was the only safe thing to do with a signal that
+            # fired on correct behaviour.
+            severity=Severity.ERROR,
             message="; ".join(violations[:3]),
             expected="Secrets redacted or omitted from user-facing fields",
             actual="See message",

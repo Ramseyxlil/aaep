@@ -22,6 +22,7 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
@@ -160,24 +161,156 @@ def classify_risk(
     return UNCLASSIFIED_RISK_LEVEL, UNCLASSIFIED_IRREVERSIBLE
 
 
-def safe_args_summary(args: dict[str, Any], max_chars: int = 1000) -> str:
+# Field names whose values are never shown. Matched as substrings against the
+# lower-cased name, so "api_key", "X-Auth-Token" and "db_password" all match.
+#
+# The list is deliberately broad. "key" also matches "keyword" and "monkey",
+# which over-redacts, and that is the direction to err in: a redacted keyword
+# is a small annoyance, a leaked key is somebody's bank account. The summary
+# exists so a screen reader can say what a tool is about to do, not to carry
+# the arguments themselves.
+SECRET_FIELD_SUBSTRINGS = (
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "token",
+    "key",
+    "auth",
+    "credential",
+    "cookie",
+    "signature",
+)
+
+#: How deep to walk into nested arguments before giving up and saying so.
+MAX_ARGS_DEPTH = 4
+
+#: Rendered in place of anything past MAX_ARGS_DEPTH. Never the value itself:
+#: the whole point of the bound is that it is the place where checking stops,
+#: so it has to be the place where showing stops too.
+TRUNCATED = "[truncated]"
+
+REDACTED = "[redacted]"
+
+# Secrets that travel inside a string rather than under a telling field name.
+# A URL with ?token=... or an Authorization header value carries its secret in
+# the value, where no field-name check can see it.
+_VALUE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    # Authorization header values: "Bearer eyJ...", "Basic dXNlcjpwYXNz".
+    (re.compile(r"\b(Bearer|Basic|Token|Digest)\s+[\w\-._~+/=]{8,}",
+                re.IGNORECASE), r"\1 " + REDACTED),
+    # Query string and form parameters. The name is matched loosely for the
+    # same reason as the field list above.
+    (re.compile(
+        r"\b([\w.\-]*(?:password|passwd|pwd|secret|token|key|auth|credential)"
+        r"[\w.\-]*)=([^&\s\"\']+)",
+        re.IGNORECASE), r"\1=" + REDACTED),
+    # Credentials in a URL: https://user:password@host
+    (re.compile(r"://([^:/?#\s]+):([^@/?#\s]+)@"), r"://\1:" + REDACTED + "@"),
+    # PEM private key blocks.
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?"
+                r"(-----END [A-Z ]*PRIVATE KEY-----|$)"), REDACTED),
+    # Vendor key shapes, which are recognisable on sight and worth catching
+    # even under an innocent field name.
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), REDACTED),              # AWS
+    (re.compile(r"\bASIA[0-9A-Z]{16}\b"), REDACTED),              # AWS, temporary
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}"), REDACTED),       # GitHub
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"), REDACTED),     # GitHub, fine-grained
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), REDACTED),     # Slack
+    (re.compile(r"\b[rs]k_(?:live|test)_[A-Za-z0-9]{10,}"), REDACTED),  # Stripe
+    (re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b"), REDACTED),        # Google
+    (re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9\-_]{20,}"), REDACTED),  # sk- style
+    (re.compile(r"\bglpat-[A-Za-z0-9\-_]{15,}"), REDACTED),        # GitLab
+    # JSON Web Tokens. Three base64url segments, which is distinctive enough
+    # not to catch ordinary text.
+    (re.compile(r"\beyJ[A-Za-z0-9\-_]{8,}\.[A-Za-z0-9\-_]{8,}"
+                r"\.[A-Za-z0-9\-_]*"), REDACTED),
+)
+
+
+def _is_secret_name(name: Any) -> bool:
+    """Does this field name declare its value to be a secret?"""
+    lowered = str(name).lower()
+    return any(s in lowered for s in SECRET_FIELD_SUBSTRINGS)
+
+
+def redact_secret_patterns(text: str) -> str:
+    """
+    Remove recognisable secrets from a string value.
+
+    Catches what a field-name check cannot: a token in a query string, an
+    Authorization header value, a vendor key under an innocent field name.
+    """
+    for pattern, replacement in _VALUE_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def _summarize_value(value: Any, depth: int) -> str:
+    """
+    Render one argument value with secrets removed, recursing into containers.
+
+    depth is how many levels down this value sits. Past MAX_ARGS_DEPTH nothing
+    is rendered at all, because that is the level at which the secret-name
+    check stops running and an unchecked value must not be shown.
+    """
+    if depth > MAX_ARGS_DEPTH:
+        return TRUNCATED
+
+    if isinstance(value, Mapping):
+        parts = [
+            f"{k}={REDACTED}" if _is_secret_name(k)
+            else f"{k}={_summarize_value(v, depth + 1)}"
+            for k, v in value.items()
+        ]
+        return "{" + ", ".join(parts) + "}"
+
+    # Strings are iterable but are values, not containers, so they are checked
+    # before the sequence branch.
+    if isinstance(value, (str, bytes, bytearray)):
+        text = value.decode("utf-8", "replace") if isinstance(
+            value, (bytes, bytearray)
+        ) else value
+        return redact_secret_patterns(text)
+
+    if isinstance(value, (list, tuple, set, frozenset)):
+        rendered = [_summarize_value(item, depth + 1) for item in value]
+        return "[" + ", ".join(rendered) + "]"
+
+    return redact_secret_patterns(str(value))
+
+
+def safe_args_summary(args: Any, max_chars: int = 1000) -> str:
     """
     Produce a safe summary of tool arguments, redacting secret-looking values.
 
-    Field names containing any of these substrings have their values redacted:
-    password, secret, token, key, auth, credential
+    A value is withheld when its field name says it is a secret, at any depth,
+    or when the value itself looks like a credential. Dictionaries, lists,
+    tuples and sets are walked to MAX_ARGS_DEPTH; anything deeper is rendered
+    as [truncated].
+
+    The summary is written into args_summary on tool events and into the
+    action text of agent.awaiting.confirmation, both of which go to every
+    subscriber and are routinely captured to disk, so Chapter 10 of the
+    specification requires that no secret reaches it.
     """
-    SECRET_FIELDS = ("password", "secret", "token", "key", "auth", "credential")
+    if not isinstance(args, Mapping):
+        # Adapters pass through whatever their framework gave them, which is
+        # not always a dict. Summarising it is better than raising inside an
+        # event emitter.
+        return _summarize_value(args, 1)[:max_chars]
 
     parts = []
     for k, v in args.items():
-        if any(s in k.lower() for s in SECRET_FIELDS):
-            parts.append(f"{k}=[redacted]")
-        else:
-            v_str = str(v)
-            if len(v_str) > 80:
-                v_str = v_str[:77] + "..."
-            parts.append(f"{k}={v_str}")
+        if _is_secret_name(k):
+            parts.append(f"{k}={REDACTED}")
+            continue
+        v_str = _summarize_value(v, 1)
+        if len(v_str) > 80:
+            # Truncating after redaction, never before: cutting first could
+            # leave the front half of a secret behind.
+            v_str = v_str[:77] + "..."
+        parts.append(f"{k}={v_str}")
     return ", ".join(parts)[:max_chars]
 
 

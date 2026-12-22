@@ -60,6 +60,7 @@ from aaep_conformance.checks.safety import (
     check_critical_urgency_on_confirmation,
     check_critical_urgency_on_errored,
     check_no_secrets_in_args_summary,
+    find_disclosed_secrets,
 )
 from aaep_conformance.reporter import Severity, TestResult, Report, Verdict
 
@@ -405,6 +406,147 @@ class TestSafetyChecks:
         }]
         result = check_no_secrets_in_args_summary(events)
         assert not result.passed
+
+
+# === Telling a redacted value from a disclosed one ===
+
+def _tool_event(args_summary: str) -> dict:
+    return {
+        "event_id": "evt_8a3f5b22c91e4d7a",
+        "session_id": "sess_2c91a7b4d23f1e88",
+        "type": "aaep:agent.tool.invoked",
+        "tool": "search_records",
+        "args_summary": args_summary,
+    }
+
+
+class TestRedactedValuesAreNotDisclosures:
+    """
+    A secret-looking field name is not a disclosure on its own.
+
+    "password=[redacted]" names a password and reveals nothing. A check that
+    cannot tell it from "password=swordfish" fires on every producer that
+    does the right thing, and a check that fires on correct behaviour is a
+    check that gets ignored.
+    """
+
+    @pytest.mark.parametrize("summary", [
+        "password=[redacted], user=alice",
+        "config={api_key=[redacted]}",
+        "headers=[{Authorization=[redacted]}]",
+        "a={b={c={d={e=[truncated]}}}}",
+        "header=Authorization: Bearer [redacted]",
+        "token=<redacted>",
+        "secret=***",
+    ])
+    def test_a_redacted_value_passes(self, summary):
+        assert check_no_secrets_in_args_summary([_tool_event(summary)]).passed
+
+    @pytest.mark.parametrize("summary", [
+        "auth=true, use_token=false",
+        "auth=basic",
+        "retries=3, timeout=30",
+    ])
+    def test_configuration_is_not_a_credential(self, summary):
+        assert check_no_secrets_in_args_summary([_tool_event(summary)]).passed
+
+    @pytest.mark.parametrize("summary", [
+        "user=alice, amount=5000",
+        "instruction=Send the monthly report before Friday.",
+        "url=https://api.example.com/v1/accounts?page=2&limit=50",
+        "recipient=Ade Bello",
+    ])
+    def test_ordinary_content_passes(self, summary):
+        assert check_no_secrets_in_args_summary([_tool_event(summary)]).passed
+
+
+class TestDisclosedSecretsAreCaught:
+    """The shapes a producer leaks when it only checks top-level names."""
+
+    @pytest.mark.parametrize("summary,why", [
+        ("password=swordfish, user=alice", "a plain top-level value"),
+        ("config={'api_key': 'TOPSECRET'}", "a stringified nested dict"),
+        ("headers=[{'Authorization': 'Bearer TOPSECRET'}]", "a list of dicts"),
+        ("url=https://h/v1?token=TOPSECRET", "a query string parameter"),
+        ("header=Authorization: Bearer TOPSECRETXYZ", "an unredacted header"),
+        ("url=https://alice:TOPSECRET@h/", "credentials in a URL"),
+        ("note=use AKIAIOSFODNN7EXAMPLE here", "an AWS access key id"),
+        ("note=ghp_1234567890abcdefghijklmnopqrstuvwx", "a GitHub token"),
+        ("note=xoxb-123456789012-abcdefghijkl", "a Slack token"),
+        ("note=sk_live_abcdefghijklmnopqrst", "a Stripe key"),
+        ("note=AIzaSyA1234567890abcdefghijklmnopqrstuv", "a Google API key"),
+        ("note=glpat-abcdefghijklmnopqrst", "a GitLab token"),
+        ("note=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abcdef", "a JWT"),
+        ("note=-----BEGIN RSA PRIVATE KEY-----", "a PEM private key block"),
+    ])
+    def test_a_disclosure_fails(self, summary, why):
+        result = check_no_secrets_in_args_summary([_tool_event(summary)])
+        assert not result.passed, why
+
+    def test_a_disclosure_is_an_error_not_a_warning(self):
+        # Chapter 10 states this as MUST NOT.
+        result = check_no_secrets_in_args_summary(
+            [_tool_event("password=swordfish")]
+        )
+        assert result.severity is Severity.ERROR
+
+    def test_one_disclosure_is_not_masked_by_a_redaction_beside_it(self):
+        result = check_no_secrets_in_args_summary(
+            [_tool_event("password=swordfish api_key=[redacted]")]
+        )
+        assert not result.passed
+
+    def test_the_message_names_the_field(self):
+        result = check_no_secrets_in_args_summary(
+            [_tool_event("password=swordfish")]
+        )
+        assert "password" in result.message
+
+    @pytest.mark.parametrize("field", [
+        "args_summary", "summary_normal", "summary_terse",
+        "summary_detailed", "consequence", "action",
+    ])
+    def test_every_user_facing_field_is_checked(self, field):
+        # The confirmation action text carries the same summary as the tool
+        # event, so a check covering one and not the other would miss half of
+        # the disclosures.
+        event = {
+            "event_id": "evt_8a3f5b22c91e4d7a",
+            "session_id": "sess_2c91a7b4d23f1e88",
+            "type": "aaep:agent.awaiting.confirmation",
+            field: "password=swordfish",
+        }
+        assert not check_no_secrets_in_args_summary([event]).passed
+
+    def test_a_non_string_field_is_skipped_rather_than_crashing(self):
+        event = {
+            "event_id": "evt_8a3f5b22c91e4d7a",
+            "session_id": "sess_2c91a7b4d23f1e88",
+            "type": "aaep:agent.tool.invoked",
+            "args_summary": {"not": "a string"},
+        }
+        assert check_no_secrets_in_args_summary([event]).passed
+
+
+class TestFindDisclosedSecrets:
+    """The helper the check is built on, used directly by producer tests."""
+
+    def test_a_clean_string_has_no_findings(self):
+        assert find_disclosed_secrets("user=alice, amount=5000") == []
+
+    def test_a_finding_describes_what_was_found(self):
+        findings = find_disclosed_secrets("note=use AKIAIOSFODNN7EXAMPLE here")
+        assert findings
+        assert "AWS access key id" in findings[0]
+
+    def test_several_disclosures_are_all_reported(self):
+        findings = find_disclosed_secrets(
+            "password=swordfish, note=AKIAIOSFODNN7EXAMPLE"
+        )
+        assert len(findings) >= 2
+
+    def test_an_empty_string_has_no_findings(self):
+        assert find_disclosed_secrets("") == []
 
 
 # === Report tests ===
