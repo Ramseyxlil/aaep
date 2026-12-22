@@ -262,7 +262,10 @@ jobs:
         # did exactly that from 1.0.0 to 1.0.3: it declared dist/index.mjs,
         # dist/index.cjs and dist/styles.css, and its build produced none of
         # the three.
-        run: ./scripts/check-package-exports --no-build
+        # Scoped to this job's own package. This job builds one package, so
+        # checking every package without building them reports the other one
+        # as broken, which is a false failure rather than a finding.
+        run: ./scripts/check-package-exports --no-build --package ${{ matrix.path }}
 
   package-tests-gate:
     name: Package tests gate

@@ -23,6 +23,11 @@ This builds each package and then resolves every path in `main`, `module`,
 `types`, `bin` and `exports`. A declared path that does not exist fails the
 check.
 
+With `--no-build`, pass `--package PATH` as well. Without a build, a package
+nobody has built in this job has no dist/ and every path in it is reported as
+missing, which is a false failure rather than a finding. The CI matrix runs
+one package per job and passes its own path.
+
 `files` is checked differently: it is a list of what to include, and a pattern
 matching nothing is usually harmless. A `files` entry that is a plain path and
 does not exist is reported as a warning rather than an error.
@@ -30,7 +35,7 @@ does not exist is reported as a warning rather than an error.
 Run from the repository root:
 
     scripts/check-package-exports
-    scripts/check-package-exports --no-build   use the existing dist/
+    scripts/check-package-exports --no-build --package examples/producers/typescript-minimal
 
 Needs Node and npm.
 
@@ -108,6 +113,14 @@ def main() -> int:
         "--no-build", action="store_true",
         help="Do not run npm run build; check the existing dist/",
     )
+    parser.add_argument(
+        "--package", metavar="PATH", default=None,
+        help=(
+            "Check only the package at PATH. Without this every package is "
+            "checked, which with --no-build reports a package nobody has "
+            "built in this job as broken."
+        ),
+    )
     args = parser.parse_args()
 
     root = pathlib.Path.cwd()
@@ -120,6 +133,15 @@ def main() -> int:
         return 2
 
     packages = find_packages(root)
+    if args.package:
+        wanted = (root / args.package).resolve()
+        packages = [p for p in packages if p.parent.resolve() == wanted]
+        if not packages:
+            print(
+                f"::error::No package.json at {args.package}. Checked "
+                f"{len(find_packages(root))} packages and none is there."
+            )
+            return 2
     if not packages:
         print("::error::No package.json found.")
         return 2
