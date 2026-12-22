@@ -199,6 +199,16 @@ Credit is recognition only. The project does not run a bug bounty and does not p
 
 ## 7. Threat model
 
+[`THREAT_MODEL.md`](THREAT_MODEL.md) is the full version: the assets, the six
+trust boundaries, every threat with the file that mitigates it and the test
+that proves it, what has gone wrong in the reference implementations and what
+was done about it, and a section on what is not mitigated. Read that one if you
+are deciding whether to run an AAEP producer in front of real users, or if you
+are implementing one yourself.
+
+What follows is the short form, which is what this policy needs in order to
+classify a report.
+
 The reference threat model treats the following as **trusted**:
 
 - The human operating the assistive technology
@@ -247,5 +257,6 @@ The maintainer changes this policy by opening a pull request against `governance
 - How to contribute: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Community standards: [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
 - Security considerations in the specification: [`spec/10-security.md`](../spec/10-security.md)
+- The full threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md)
 
 This policy draws on the conventions established by [security.txt](https://securitytxt.org/), [GitHub Security Advisories](https://docs.github.com/en/code-security/security-advisories), the [OpenSSF Best Practices](https://www.bestpractices.dev/) criteria, and the [disclose.io](https://disclose.io/) safe harbor model.

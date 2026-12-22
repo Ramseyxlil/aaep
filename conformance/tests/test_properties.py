@@ -266,8 +266,18 @@ class TestEnvelopeValidationProperties:
     @PROFILE
     @given(event=envelopes())
     def test_envelope_errors_are_a_subset_of_full_errors(self, event):
-        """Checking the event type as well can only add findings."""
-        assume(event.get("type") in CORE_EVENT_TYPES)
+        """
+        Checking the event type as well can only add findings.
+
+        This used to assume the type was a known core type, which is what hid
+        the opposite being true for an event with no type at all: the full
+        validator returned on the missing type and reported one error, while
+        the envelope-only validator reported every envelope violation in the
+        same event. So a full validation could report fewer problems than a
+        partial one, and an implementer who fixed `type` got a fresh wall of
+        errors on the next run instead of one report. The assumption is gone,
+        because the case it excluded was the case that was broken.
+        """
         assert len(validate_envelope_only(event)) <= len(validate_event(event))
 
     @PROFILE

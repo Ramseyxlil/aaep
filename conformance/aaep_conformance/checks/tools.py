@@ -251,14 +251,37 @@ def check_tool_invoked_before_side_effect(
     was emitted BEFORE the tool.invoked in the event stream.
     """
     issues: list[str] = []
+
+    # Positions by identity, not by value. events.index(event) raises
+    # ValueError when the event is not in the stream, and compares by equality
+    # when it is, so two identical events resolve to the same position. Both
+    # matter here: this is the check for the rule that an irreversible tool
+    # must be confirmed before it runs, and a ValueError out of it gives an
+    # implementer a traceback where the finding should be.
+    positions = {id(event): index for index, event in enumerate(events)}
+
     for event in irreversible_events:
         if event.get("type") != TOOL_INVOKED_TYPE:
             continue
         if not event.get("irreversible"):
             continue
 
-        idx = events.index(event)
-        prior_events = events[:idx]
+        index = positions.get(id(event))
+        if index is None:
+            # The caller passed an invocation that is not in the stream it
+            # also passed. Reported rather than raised: it means the two lists
+            # disagree, which is a problem with what was collected, and a
+            # silent skip would leave the most consequential rule in this
+            # suite unchecked for that event.
+            issues.append(
+                f"Irreversible tool {event.get('tool')!r} "
+                f"(call_id={event.get('tool_call_id')!r}) was listed as "
+                "irreversible but is not in the event stream, so whether it "
+                "was confirmed first cannot be determined"
+            )
+            continue
+
+        prior_events = events[:index]
         had_confirmation = any(
             e.get("type") == "aaep:agent.awaiting.confirmation"
             and e.get("session_id") == event.get("session_id")

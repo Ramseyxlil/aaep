@@ -111,8 +111,12 @@ def validate_event(event: dict[str, Any]) -> list[str]:
 
     event_type = event.get("type")
     if not event_type:
+        # Noted, not returned on. Returning here reported one error and hid
+        # every other envelope violation in the same event, so a full
+        # validation could report fewer problems than an envelope-only one and
+        # an implementer fixing `type` got a fresh wall of errors on the next
+        # run instead of one report.
         errors.append("Missing required field: 'type'")
-        return errors
 
     # Validate against envelope
     envelope = _envelope_schema()
@@ -120,8 +124,10 @@ def validate_event(event: dict[str, Any]) -> list[str]:
     for err in envelope_validator.iter_errors(event):
         errors.append(f"Envelope: {err.message} (at {'/'.join(str(p) for p in err.absolute_path) or '<root>'})")
 
-    # If it's a known core event type, validate against the event-specific schema
-    type_schema = _event_schema(event_type)
+    # If it's a known core event type, validate against the event-specific
+    # schema. With no type there is no schema to look up, and the envelope
+    # errors above already say so.
+    type_schema = _event_schema(event_type) if event_type else None
     if type_schema is not None:
         resolver = _build_resolver(type_schema)
         type_validator = Draft202012Validator(type_schema, resolver=resolver)

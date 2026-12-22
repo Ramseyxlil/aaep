@@ -61,3 +61,10 @@ conformance/aaep_conformance/schemas/
 # evicted files. They are not source.
 *.icloud
 .*.icloud
+
+
+# Seed corpora for the fuzz targets, built by fuzz/build_corpus.py. Never
+# committed: the event seeds are copies of files already in the repository,
+# and the redaction seeds have to contain credential-shaped strings. See the
+# module docstring for why that matters.
+fuzz/corpus/

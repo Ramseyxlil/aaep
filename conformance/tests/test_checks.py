@@ -59,6 +59,9 @@ from aaep_conformance.checks.compat import (
     check_stream_is_valid_against_1_0_envelope,
 )
 from aaep_conformance.checks.envelope import check_pace_and_cognitive_load
+from aaep_conformance.checks.tools import (
+    check_tool_invoked_before_side_effect,
+)
 from aaep_conformance.checks.safety import (
     check_irreversible_high_risk_rule,
     check_critical_urgency_on_confirmation,
@@ -989,3 +992,113 @@ class TestBackwardCompatibility:
         result = check_stream_is_valid_against_1_0_envelope([])
         assert result.passed
         assert result.severity == Severity.INFO
+
+
+@pytest.mark.level2
+class TestIrreversibleToolsAreConfirmedFirst:
+    """
+    L2-TOOL-005, the check for the rule that matters most: an irreversible
+    tool must be confirmed before it runs.
+
+    The crash below was found by fuzz/fuzz_conformance_checks.py on an early
+    run. events.index(event) raises ValueError when the event is not in the
+    stream, and the runner turns that into "Test raised exception", so an
+    implementer got a traceback where the finding should be, on this check of
+    all of them.
+    """
+
+    @staticmethod
+    def _invocation(**fields) -> dict:
+        event = {
+            "@context": "https://aaep-protocol.org/context/v1",
+            "type": "aaep:agent.tool.invoked",
+            "event_id": "evt_8a3f5b22c91e4d7a",
+            "session_id": "sess_2c91a7b4d23f1e88",
+            "timestamp": "2026-12-22T14:22:11.342Z",
+            "producer": {"agent_id": "test-agent"},
+            "urgency": "normal",
+            "tool": "delete_account",
+            "tool_call_id": "call_1",
+            "risk_level": "high",
+            "irreversible": True,
+            "summary_normal": "Deleting the account.",
+        }
+        event.update(fields)
+        return event
+
+    @staticmethod
+    def _confirmation(session_id="sess_2c91a7b4d23f1e88") -> dict:
+        return {
+            "@context": "https://aaep-protocol.org/context/v1",
+            "type": "aaep:agent.awaiting.confirmation",
+            "event_id": "evt_1111111111111111",
+            "session_id": session_id,
+            "timestamp": "2026-12-22T14:22:10.000Z",
+            "producer": {"agent_id": "test-agent"},
+            "urgency": "critical",
+            "action": "Delete the account",
+            "consequence": "Every row is gone.",
+            "reply_token": "rpl_abc123",
+            "timeout_seconds": 300,
+            "default_decision": "reject",
+        }
+
+    def test_a_confirmed_irreversible_call_passes(self):
+        invocation = self._invocation()
+        events = [self._confirmation(), invocation]
+        result = check_tool_invoked_before_side_effect(events, [invocation])
+        assert result.passed
+
+    def test_an_unconfirmed_irreversible_call_fails(self):
+        invocation = self._invocation()
+        result = check_tool_invoked_before_side_effect([invocation], [invocation])
+        assert not result.passed
+        assert "delete_account" in result.message
+
+    def test_a_confirmation_after_the_call_does_not_count(self):
+        # Confirming afterwards is asking permission for something already
+        # done, which is the whole thing this rule exists to prevent.
+        invocation = self._invocation()
+        events = [invocation, self._confirmation()]
+        result = check_tool_invoked_before_side_effect(events, [invocation])
+        assert not result.passed
+
+    def test_a_confirmation_from_another_session_does_not_count(self):
+        invocation = self._invocation()
+        events = [self._confirmation(session_id="sess_someone_else"), invocation]
+        result = check_tool_invoked_before_side_effect(events, [invocation])
+        assert not result.passed
+
+    def test_an_invocation_not_in_the_stream_is_reported_not_raised(self):
+        # The crash the fuzzer found. A ValueError here means the runner
+        # reports "Test raised exception" instead of the safety finding.
+        stray = self._invocation(tool_call_id="call_not_in_the_stream")
+        result = check_tool_invoked_before_side_effect(
+            [self._confirmation()], [stray],
+        )
+        assert not result.passed
+        assert "not in the event stream" in result.message
+
+    def test_two_identical_invocations_are_each_checked_at_their_own_position(self):
+        # Positions are taken by identity. By value, two identical events
+        # resolve to the same index, so the second one would be checked
+        # against the first one's history and an unconfirmed call could pass
+        # on the strength of a confirmation that preceded a different call.
+        first = self._invocation()
+        second = self._invocation()
+        events = [self._confirmation(), first, second]
+        result = check_tool_invoked_before_side_effect(events, [first, second])
+        assert result.passed
+
+        # And the other way: the second invocation is before the confirmation.
+        events = [first, self._confirmation(), second]
+        result = check_tool_invoked_before_side_effect(events, [first, second])
+        assert not result.passed
+
+    def test_a_reversible_call_is_not_checked(self):
+        invocation = self._invocation(irreversible=False, risk_level="low")
+        result = check_tool_invoked_before_side_effect([invocation], [invocation])
+        assert result.passed
+
+    def test_an_empty_stream_is_not_a_finding(self):
+        assert check_tool_invoked_before_side_effect([], []).passed

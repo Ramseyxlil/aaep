@@ -40,11 +40,32 @@ from aaep_cli_debug.inbound import (
 #: comfortably.
 MAX_BUFFERED_CHARS = MAX_EVENT_BYTES * 4
 
+# Imported here so the type annotations below resolve and so the common case
+# costs nothing, but a failure is held rather than acted on.
+#
+# This used to call sys.exit(2) on ImportError, which ends whatever imported
+# the module. A library may not do that. It took down the fuzzing build, where
+# importing aaep_cli_debug.inbound, a module with no dependencies at all, ran
+# this line because importing any part of the package does.
+#
+# Now the absence is recorded and reported by the first function that needs
+# httpx, with the same message a person saw before.
 try:
     import httpx
-except ImportError as e:
-    print(f"httpx is required: pip install httpx (got: {e})", file=sys.stderr)
-    sys.exit(2)
+except ImportError as exc:  # pragma: no cover - exercised by the absence
+    httpx = None  # type: ignore[assignment]
+    _HTTPX_IMPORT_ERROR: ImportError | None = exc
+else:
+    _HTTPX_IMPORT_ERROR = None
+
+
+def _require_httpx() -> None:
+    """Raise with an actionable message if httpx is not installed."""
+    if httpx is None:
+        raise ImportError(
+            "httpx is required by the AAEP CLI debug subscriber. "
+            "Install it with: pip install httpx"
+        ) from _HTTPX_IMPORT_ERROR
 
 
 # === Terminal color support ===
@@ -293,6 +314,8 @@ async def listen(
 
     Returns (events_consumed, stop_reason).
     """
+    _require_httpx()
+
     events_url = endpoint.rstrip("/") + "/events"
     events_consumed = 0
     stop_reason = "completed"

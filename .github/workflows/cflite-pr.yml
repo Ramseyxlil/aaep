@@ -1,0 +1,58 @@
+# ClusterFuzzLite, on pull requests.
+#
+# Builds the targets in fuzz/ and runs each one briefly against the code the
+# pull request changes. Short on purpose: the job is in the way of a merge, and
+# a fuzzing run long enough to be thorough is long enough to be ignored. The
+# thorough run is cflite-batch.yml, on a schedule.
+#
+# A crash fails the job and the input that caused it is attached to the run as
+# an artifact. Replay it with:
+#
+#   python fuzz/<target>.py path/to/artifact
+#
+# See fuzz/README.md.
+
+name: Fuzz (pull request)
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read  # Needed to read the repository
+
+jobs:
+
+  fuzz:
+    name: Fuzz
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Needed to read the repository
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [address, undefined]
+    steps:
+      - name: Build the fuzz targets
+        id: build
+        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          sanitizer: ${{ matrix.sanitizer }}
+          language: python
+          # Needed so the run below only exercises what this pull request
+          # touched, rather than starting from nothing every time.
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run the fuzz targets
+        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fuzz-seconds: 180
+          mode: code-change
+          sanitizer: ${{ matrix.sanitizer }}
+          language: python
+          output-sarif: true
