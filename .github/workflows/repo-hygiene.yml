@@ -150,6 +150,7 @@ jobs:
         run: ./scripts/check-no-generated-files
 
       - name: Check GitHub Actions workflow commands
-        # "::error::" raises an annotation; ":error:" prints a line and does
-        # nothing. Neither form fails, so a collapsed one is invisible.
+        # A workflow command needs double colons to raise an annotation.
+        # With single ones the shell prints a line and the step carries on,
+        # so a collapsed separator is invisible rather than failing.
         run: ./scripts/check-workflow-commands
