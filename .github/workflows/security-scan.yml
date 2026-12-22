@@ -176,18 +176,68 @@ jobs:
             --lockfile=examples/producers/typescript-minimal/package-lock.json \
             --lockfile=examples/subscribers/web-subscriber-react/package-lock.json
 
-      - name: Scan every pyproject.toml
-        # Separately, because these carry declared ranges rather than resolved
-        # versions. A range that admits a vulnerable version is worth knowing
-        # about even when the lockfiles currently resolve to a safe one.
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Resolve what every pyproject.toml admits today
+        # osv-scanner has no extractor for a bare pyproject.toml: it reads lock
+        # files, and these packages have none. What it can read is a resolved
+        # list, so each pyproject is resolved to concrete versions first.
+        #
+        # --dry-run --report resolves without installing, which is both faster
+        # than installing fourteen packages and closer to the question being
+        # asked: what does somebody who pip installs this package get today.
+        # A range that admits a vulnerable version matters even while the
+        # repository's own lockfiles resolve to a safe one.
         run: |
-          mapfile -t files < <(git ls-files '*pyproject.toml')
-          printf 'scanning %s\n' "${files[@]}"
-          args=()
-          for f in "${files[@]}"; do
-            args+=("--lockfile=$f")
-          done
-          /tmp/osv-scanner scan source "${args[@]}"
+          mkdir -p .osv-pyproject
+          while read -r f; do
+            pkg="$(dirname "$f")"
+            slug="$(echo "$pkg" | tr '/' '-')"
+            echo "::group::resolving ${pkg}"
+            pip install --quiet --dry-run --ignore-installed \
+              --report "/tmp/report-${slug}.json" "./${pkg}"
+            mkdir -p ".osv-pyproject/${slug}"
+            python3 - "/tmp/report-${slug}.json" \
+              ".osv-pyproject/${slug}/requirements.txt" <<'PY'
+          import json
+          import sys
+
+          report, out = sys.argv[1], sys.argv[2]
+          with open(report) as handle:
+              data = json.load(handle)
+
+          # This repository's own packages are dropped, for the reason
+          # supply-chain.yml drops them from the pip-audit set: they are not on
+          # PyPI at the version in the working tree between a bump and a
+          # release, and a scanner cannot answer a question about a version
+          # that does not exist yet.
+          first_party = []
+          lines = []
+          for item in data.get("install", []):
+              meta = item["metadata"]
+              name = meta["name"]
+              if name.startswith("aaep"):
+                  first_party.append(name)
+                  continue
+              lines.append(f"{name}=={meta['version']}")
+
+          with open(out, "w") as handle:
+              handle.write("\n".join(sorted(lines)) + "\n")
+
+          print(f"{len(lines)} third-party packages")
+          if first_party:
+              print(f"excluded as first-party: {', '.join(sorted(first_party))}")
+          PY
+            echo "::endgroup::"
+          done < <(git ls-files '*pyproject.toml')
+          find .osv-pyproject -name requirements.txt | sort
+
+      - name: Scan what every pyproject.toml admits
+        run: /tmp/osv-scanner scan source --recursive ./.osv-pyproject
 
   zizmor:
     name: Workflow audit

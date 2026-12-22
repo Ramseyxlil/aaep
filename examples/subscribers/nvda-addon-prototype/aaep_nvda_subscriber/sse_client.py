@@ -59,7 +59,11 @@ def _open_checked(request: Request, timeout: int):
             f"refusing to open a {scheme!r} URL; only http and https are "
             f"allowed"
         )
-    return urlopen(request, timeout=timeout)  # nosec B310 - scheme checked above
+    # The suppression below carries the test id alone. Bandit reads every
+    # word after the id as another id, so the reason cannot go on that line.
+    # The reason is the scheme check three lines above: B310 fires on any
+    # urlopen call, and this one cannot reach file:, ftp: or data:.
+    return urlopen(request, timeout=timeout)  # nosec B310
 
 
 class AAEPSSEClient:
