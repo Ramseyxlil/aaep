@@ -86,14 +86,25 @@ PHI_PATTERNS: list[tuple[str, Pattern[str], str, set[RedactionLevel]]] = [
         {RedactionLevel.STRICT},
     ),
 
-    # Names following honorifics: Mr./Mrs./Ms./Dr. + Capitalized words
-    # This is heuristic and will produce false positives. Strict mode only.
+    # Names following honorifics: Mr./Mrs./Ms./Dr. + Capitalized words.
+    # Heuristic, and it produces false positives on ordinary capitalised
+    # words after an abbreviation. Strict mode only.
+    #
+    # The honorific is captured and kept. It is not an identifier: Safe
+    # Harbor (A) covers names, and "Dr." is a role. Keeping it leaves the
+    # announcement useful, because "Dr. [NAME] prescribed this" tells a
+    # listener who is involved while "[NAME] prescribed this" does not.
+    #
+    # This replaced a placeholder of "\1[NAME]" that the substitution code
+    # then overrode with "[HONORIFIC][NAME]", so the catalogue said one thing,
+    # the code did another, and the output lost the honorific either way.
     (
         "name_after_honorific",
         re.compile(
-            r"\b(?:Mr|Mrs|Ms|Mx|Dr|Prof|Rev)\.?\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\b",
+            r"\b((?:Mr|Mrs|Ms|Mx|Dr|Prof|Rev)\.?)\s+"
+            r"([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\b",
         ),
-        "\\1[NAME]",  # Wrong substitution intentionally left for example
+        r"\1 [NAME]",
         {RedactionLevel.STRICT},
     ),
 
@@ -126,7 +137,212 @@ PHI_PATTERNS: list[tuple[str, Pattern[str], str, set[RedactionLevel]]] = [
         "[ICD]",
         {RedactionLevel.STRICT},
     ),
+
+    # === Added in extension 1.0, for Safe Harbor coverage ===
+    #
+    # Everything above covers six of the eighteen identifier categories in
+    # 45 CFR §164.514(b)(2). These cover seven more that pattern matching can
+    # reach. What it cannot reach is listed in SAFE_HARBOR_CATEGORIES below,
+    # and saying so is the point of that table: an extension that silently
+    # covers two thirds of the list invites somebody to treat it as
+    # de-identification, which it is not.
+
+    # (B) ZIP codes. Five digits, or the ZIP+4 form. Safe Harbor permits the
+    # first three digits of a ZIP for areas over 20,000 people and requires
+    # 000 below that, so the whole thing goes here rather than being
+    # truncated: this extension does not know the population of the area and
+    # cannot make that call.
+    (
+        "zip",
+        re.compile(r"\b(?:ZIP|zip code|postal code)[-:\s]*(\d{5}(?:-\d{4})?)\b",
+                   re.IGNORECASE),
+        "[ZIP]",
+        {RedactionLevel.STRICT, RedactionLevel.RELAXED},
+    ),
+
+    # (B) Street addresses. The number-plus-street-type shape, which is what
+    # a pattern can see. A street name with no number and no type is a
+    # proper noun and is covered by (A), which patterns cannot do.
+    (
+        "street_address",
+        re.compile(
+            r"\b\d{1,6}\s+(?:[A-Z][a-z]+\s+){0,3}"
+            r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr"
+            r"|Court|Ct|Place|Pl|Way|Terrace|Close|Crescent)\b\.?",
+        ),
+        "[ADDRESS]",
+        {RedactionLevel.STRICT},
+    ),
+
+    # (C) Ages over 89. Safe Harbor requires these aggregated into a single
+    # "90 or over" category, because a small number of people are that old
+    # and an exact age identifies them.
+    (
+        "age_over_89",
+        re.compile(
+            r"\b(?:9[0-9]|1[0-9]{2})\s*(?:-|\s)?\s*(?:years?[-\s]old|yo|y/o)\b",
+            re.IGNORECASE,
+        ),
+        "[AGE 90 OR OVER]",
+        {RedactionLevel.STRICT, RedactionLevel.RELAXED},
+    ),
+
+    # (I, J, K) Health plan beneficiary, account and licence numbers. A
+    # labelled alphanumeric identifier. The label is required: an unlabelled
+    # alphanumeric string is category (R), which nothing here can see.
+    (
+        "labelled_identifier",
+        re.compile(
+            r"\b(?:member(?:\s+id)?|beneficiary|policy|subscriber|account"
+            r"|acct|licen[cs]e|certificate|cert)\s*(?:id|number|no\.?|#)?"
+            r"[-:\s]*([A-Z0-9][A-Z0-9-]{5,})\b",
+            re.IGNORECASE,
+        ),
+        "[ID]",
+        {RedactionLevel.STRICT, RedactionLevel.RELAXED},
+    ),
+
+    # (L) Vehicle identifiers. A VIN is 17 characters with no I, O or Q.
+    (
+        "vin",
+        re.compile(r"\b([A-HJ-NPR-Z0-9]{17})\b"),
+        "[VIN]",
+        {RedactionLevel.STRICT, RedactionLevel.RELAXED},
+    ),
+
+    # (M) Device identifiers and serial numbers. Labelled, for the same
+    # reason as the identifiers above.
+    (
+        "device_serial",
+        re.compile(
+            r"\b(?:serial|device|implant|pump|pacemaker)\s*"
+            r"(?:number|no\.?|id|#)?[-:\s]*([A-Z]{0,3}-?[0-9]{5,})\b",
+            re.IGNORECASE,
+        ),
+        "[SERIAL]",
+        {RedactionLevel.STRICT, RedactionLevel.RELAXED},
+    ),
+
+    # (N) Web URLs. A record system's URL carries a patient identifier in its
+    # path more often than not.
+    (
+        "url",
+        re.compile(r"\bhttps?://[^\s<>\"\']+", re.IGNORECASE),
+        "[URL]",
+        {RedactionLevel.STRICT, RedactionLevel.RELAXED},
+    ),
+
+    # (O) IP addresses. IPv4 and the common IPv6 forms.
+    (
+        "ipv4",
+        re.compile(
+            r"\b(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}"
+            r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\b",
+        ),
+        "[IP]",
+        {RedactionLevel.STRICT, RedactionLevel.RELAXED},
+    ),
+    (
+        "ipv6",
+        re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{1,4}\b"),
+        "[IP]",
+        {RedactionLevel.STRICT, RedactionLevel.RELAXED},
+    ),
 ]
+
+
+#: The eighteen identifier categories of the HIPAA Safe Harbor method,
+#: 45 CFR §164.514(b)(2), and what this extension does about each.
+#:
+#: This table exists to be read before anybody relies on this extension. Six
+#: categories cannot be addressed by pattern matching at all, and a redactor
+#: that covers twelve of eighteen while saying nothing about the other six
+#: invites being treated as de-identification. It is not: Safe Harbor
+#: de-identification requires removing all eighteen and having no actual
+#: knowledge that the remainder could identify the individual, and nothing
+#: automated can establish the second part.
+#:
+#: Each entry is (letter, description, pattern names, note).
+SAFE_HARBOR_CATEGORIES: list[tuple[str, str, tuple[str, ...], str]] = [
+    ("A", "Names", ("name_after_honorific", "patient_named"),
+     "Partial. A name following an honorific or the word 'patient' is "
+     "matched. A bare name is a capitalised word, indistinguishable from a "
+     "place, a drug or a hospital, and no pattern can tell them apart. Use a "
+     "named-entity recogniser for this; the presidio extra wires one in."),
+
+    ("B", "Geographic subdivisions smaller than a state",
+     ("zip", "street_address"),
+     "Partial. A labelled ZIP and a numbered street address are matched. A "
+     "city or county name is a proper noun, which is category (A)'s problem."),
+
+    ("C", "Dates except year, and ages over 89", ("date", "age_over_89"),
+     "Partial. Numeric and abbreviated-month dates are matched, as are ages "
+     "stated with a unit. A date written in prose is not."),
+
+    ("D", "Telephone numbers", ("phone",), "Covered."),
+    ("E", "Fax numbers", ("phone",),
+     "Covered by the telephone pattern, which does not distinguish the two: "
+     "a fax number has the same shape."),
+    ("F", "Email addresses", ("email",), "Covered."),
+    ("G", "Social security numbers", ("ssn",), "Covered."),
+    ("H", "Medical record numbers", ("mrn",), "Covered where labelled MRN."),
+
+    ("I", "Health plan beneficiary numbers", ("labelled_identifier",),
+     "Covered where labelled. An unlabelled one is category (R)."),
+    ("J", "Account numbers", ("labelled_identifier",),
+     "Covered where labelled."),
+    ("K", "Certificate and licence numbers", ("labelled_identifier",),
+     "Covered where labelled."),
+
+    ("L", "Vehicle identifiers and serial numbers", ("vin",),
+     "Partial. A 17-character VIN is matched. A licence plate has no "
+     "consistent shape across jurisdictions and is not."),
+
+    ("M", "Device identifiers and serial numbers", ("device_serial",),
+     "Covered where labelled."),
+
+    ("N", "Web URLs", ("url",), "Covered."),
+    ("O", "IP addresses", ("ipv4", "ipv6"), "Covered."),
+
+    ("P", "Biometric identifiers", (),
+     "Not addressed. A fingerprint or voice print is not text, so nothing "
+     "here can see one. A producer handling biometric data must keep it out "
+     "of the event stream itself."),
+
+    ("Q", "Full-face photographs and comparable images", (),
+     "Not addressed, for the same reason. AAEP events carry text."),
+
+    ("R", "Any other unique identifying number, characteristic or code", (),
+     "Not addressed, and not addressable. This category is deliberately "
+     "open-ended in the regulation, and a pattern cannot tell an identifying "
+     "code from an ordinary number. This is the category that makes "
+     "automated de-identification impossible on its own."),
+]
+
+
+def safe_harbor_coverage() -> list[dict[str, object]]:
+    """
+    What this extension does about each Safe Harbor identifier category.
+
+    Returns a list of dicts, one per category, each with `letter`,
+    `description`, `patterns`, `note` and `addressed`. `addressed` is False
+    for the six categories nothing here can reach.
+
+    Call this, or read SAFE_HARBOR_CATEGORIES, before relying on this
+    extension for anything. `redact_phi` reduces the chance of a leak; it does
+    not de-identify, and six of eighteen categories are outside what pattern
+    matching can do.
+    """
+    return [
+        {
+            "letter": letter,
+            "description": description,
+            "patterns": list(patterns),
+            "note": note,
+            "addressed": bool(patterns),
+        }
+        for letter, description, patterns, note in SAFE_HARBOR_CATEGORIES
+    ]
 
 
 def redact_phi(
@@ -159,12 +375,7 @@ def redact_phi(
     for name, pattern, placeholder, applicable_levels in PHI_PATTERNS:
         if level not in applicable_levels:
             continue
-        # Use the placeholder; fix the bug where name_after_honorific uses
-        # the captured group incorrectly. We replace the whole match here.
-        if name == "name_after_honorific":
-            result = pattern.sub("[HONORIFIC][NAME]", result)
-        else:
-            result = pattern.sub(placeholder, result)
+        result = pattern.sub(placeholder, result)
     return result
 
 

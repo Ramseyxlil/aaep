@@ -191,7 +191,50 @@ To claim profile conformance, the implementation MUST
 
 Profile conformance is additive: an implementation conforming to a profile is automatically conforming at the profile's required core level. Profile conformance is verified independently of core conformance.
 
-## 9.7 Conformance verification procedure
+## 9.7 Optional conformance dimensions
+
+*Added in 1.1.0.*
+
+The three levels are a ladder. Level 2 includes everything in Level 1, Level 3 includes everything in Level 2, and an implementation is at exactly one of them. That is the right shape for the core protocol, where each level adds capability the level below does not have.
+
+It is the wrong shape for everything else. An implementation that handles right-to-left text, or that redacts protected health information to a HIPAA-aware pattern list, is not at a higher level than one that does not: it is at the same level, doing something additional. Putting those on the ladder would mean either a Level 4 that most implementations should not aim for, or a Level 2 that some implementations cannot reach for reasons nothing to do with Level 2.
+
+**Dimensions are labels, orthogonal to the levels.** A claim reads
+
+> Level 2, multilingual
+
+rather than a number that conflates the two. An implementation claims a dimension by passing that dimension's checks. It is not ranked by how many it has, and an implementation with none is not deficient: a producer serving one language has no use for the multilingual dimension and should not claim it.
+
+### 9.7.1 Published dimensions
+
+Two are published in 1.1.0, because two is how many this specification has published profiles and runnable checks for. A dimension nobody can run is a dimension that means whatever the claimant says it means, which is worse than no dimension.
+
+| Dimension | Covers | Checks |
+|---|---|---|
+| `multilingual` | Language and direction declaration, and the speech rate hint for tonal languages | `DIM-ML-001` to `DIM-ML-005` |
+| `medical-profile` | PHI not reaching the event stream, audit metadata, and clinical risk classification | `DIM-MED-001` to `DIM-MED-005` |
+
+Both are implemented in the conformance suite's `dimensions` module.
+
+### 9.7.2 Claiming a dimension
+
+To claim a dimension, an implementation MUST pass every check in it that is marked as an error. A check marked as a warning is reported and does not prevent the claim.
+
+An implementation MUST NOT claim a dimension that reported as not applicable. A dimension reports not applicable when the run did not exercise it at all: no event in a language other than English, for the multilingual dimension, or no event declaring the medical extension, for the medical profile. That is not a pass, and claiming it on the strength of one would make the label mean nothing.
+
+A dimension claim is **additive to a level claim and never replaces one.** "Multilingual conformant" on its own says nothing about whether confirmations work.
+
+### 9.7.3 What a dimension does not say
+
+Passing `multilingual` says an implementation does the mechanical things a multilingual deployment needs: it declares the language, it declares the direction, it carries the rate. It says nothing about whether the translations are any good, which no test can answer and a native speaker can.
+
+Passing `medical-profile` is not a statement about HIPAA compliance. Compliance is a property of a deployment, covering administrative and physical safeguards this protocol does not touch, and no conformance suite can establish it.
+
+### 9.7.4 Adding a dimension
+
+A new dimension is a Standards Track ACP, and it has to bring runnable checks with it. The proposal MUST state, for each check, what it examines, which severity it carries, and when the dimension reports not applicable. A dimension without those is a label.
+
+## 9.8 Conformance verification procedure
 
 To verify conformance, an implementer MUST
 1. **Install the conformance test suite.** Clone or install from [`conformance/`](../conformance/). The Python package is `aaep-conformance`.
@@ -222,7 +265,7 @@ To verify conformance, an implementer MUST
 
 The test suite is open source; results are reproducible by any party. An implementation that passes the test suite at a given level is conforming at that level for the test suite version used.
 
-## 9.8 Conformance claims
+## 9.9 Conformance claims
 
 Implementations claiming AAEP conformance SHOULD use the following format in public materials
 > "Implementation \[name\] is AAEP \[level\] conformant, verified by AAEP Conformance Suite version \[suite-version\] on \[date\]."
@@ -236,7 +279,7 @@ Implementations SHOULD NOT claim
 - "AAEP certified": the AAEP project does not certify; it verifies. Verification can be self-administered.
 - A higher level than the implementation passes: straightforward misrepresentation.
 
-## 9.9 Self-certification vs third-party verification
+## 9.10 Self-certification vs third-party verification
 
 AAEP supports both self-certification and third-party verification
 - **Self-certification:** The implementer runs the conformance suite, addresses failures, and publishes the resulting report. This is the primary mode and is sufficient for honest claims.
@@ -245,7 +288,7 @@ AAEP supports both self-certification and third-party verification
 
 Both modes use the same test suite. The integrity of conformance claims rests on the openness of the suite and the verifiability of the report, not on who runs the tests.
 
-## 9.10 Conformance disputes
+## 9.11 Conformance disputes
 
 If a party disputes another's conformance claim, the resolution process is
 1. **Reproduce the failure.** The disputing party SHOULD reproduce the conformance failure using the published suite version.
@@ -258,7 +301,7 @@ If a party disputes another's conformance claim, the resolution process is
 
 5. **Public disclosure.** Disputes and their resolution are recorded publicly so future implementers can learn from them.
 
-## 9.11 Maintaining conformance across versions
+## 9.12 Maintaining conformance across versions
 
 When the AAEP specification publishes a new version, implementations claiming conformance to the prior version remain valid claims; the conformance level is anchored to the test suite version listed in the claim. To claim conformance to a new specification version, the implementation re-runs the corresponding test suite and updates its claim.
 
@@ -267,7 +310,7 @@ Implementations SHOULD note in their claim which spec versions they conform to. 
 
 This format communicates that the implementation passes both the v1.0.0 and v1.1.0 test suites at Level 2.
 
-## 9.12 Where to go next
+## 9.13 Where to go next
 
 Readers should now proceed to [Chapter 10 (Security)](10-security.md), which specifies the threat model and security boundary of AAEP.
 

@@ -448,6 +448,13 @@ HUMAN_READABLE_FIELDS = (
     "action", "consequence", "question", "context",
     "chunk", "step_label", "error_message", "result_summary",
     "state_detail", "reason", "request_text",
+    # args_summary belongs here for both reasons this list exists. It is read
+    # aloud, because it is rendered into the confirmation's action text, so a
+    # speech rate for it is meaningful. And it is the field a secret or a
+    # patient identifier reaches first, so anything scanning for those has to
+    # look at it. Leaving it out meant the medical dimension's PHI scan did
+    # not look at the field most likely to carry an identifier.
+    "args_summary",
 )
 
 #: Bounds §3.4.5 sets on pace_wpm. A producer that computes a rate outside

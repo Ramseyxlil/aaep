@@ -104,6 +104,13 @@ class Report:
     metadata: dict[str, Any] = field(default_factory=dict)
     started_at: str = ""
     completed_at: str = ""
+    #: Optional conformance dimensions, Chapter 9 §9.7. A list of dicts from
+    #: DimensionResult.to_dict(). Empty when the run did not check any.
+    #:
+    #: Not typed as DimensionResult here, because reporter.py is imported by
+    #: dimensions.py and the cycle would not resolve. The report's job is to
+    #: carry and render them, not to compute them.
+    dimensions: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         from aaep_conformance import __version__, __aaep_spec_version__
@@ -185,6 +192,25 @@ class Report:
 
     # === Serialization ===
 
+    @property
+    def claim(self) -> str:
+        """
+        The conformance claim this run supports, as a sentence.
+
+        Only a passing run makes a claim at all. A failing run that still
+        listed its dimensions would read as a partial pass, and Chapter 9
+        §9.9 is explicit that a claim states a level.
+        """
+        if self.verdict is not Verdict.PASS:
+            return f"Not conformant at Level {self.conformance_level}"
+        claimed = sorted(
+            d["dimension"] for d in self.dimensions
+            if d.get("claimed") and not d.get("not_applicable")
+        )
+        if not claimed:
+            return f"Level {self.conformance_level}"
+        return f"Level {self.conformance_level}, " + ", ".join(claimed)
+
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable dict representation."""
         return {
@@ -202,6 +228,12 @@ class Report:
             "tests_skipped": self.tests_skipped,
             "pass_rate": round(self.pass_rate, 4),
             "metadata": self.metadata,
+            # Dimensions are listed alongside the level, not folded into it.
+            # Chapter 9 §9.7: they are labels, not a higher level, and a
+            # report that merged them would let a reader infer a ranking the
+            # specification does not define.
+            "dimensions": list(self.dimensions),
+            "claim": self.claim,
             "test_results": [r.to_dict() for r in self.test_results],
             "failures": [r.to_dict() for r in self.failures],
         }
@@ -220,6 +252,45 @@ class Report:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(self.to_html(), encoding="utf-8")
+
+    def _dimensions_html(self) -> str:
+        """
+        The optional dimensions, rendered as a list.
+
+        Each one says what it is and what it does not cover, because a reader
+        seeing "multilingual" next to a tick will otherwise read it as a
+        guarantee about the translations, which it is not: Chapter 9 §9.7.3.
+        """
+        if not self.dimensions:
+            return ""
+
+        rows = []
+        for entry in self.dimensions:
+            name = _escape(str(entry.get("dimension", "")))
+            if entry.get("not_applicable"):
+                status = "not exercised"
+                colour = "#6b7280"
+            elif entry.get("claimed"):
+                status = "claimed"
+                colour = "#0a7d27"
+            else:
+                status = "not claimed"
+                colour = "#c22020"
+            rows.append(
+                f'<li><strong>{name}</strong>: '
+                f'<span style="color: {colour};">{status}</span><br>'
+                f'<span style="color: #4b5563; font-size: 0.9375rem;">'
+                f'{_escape(str(entry.get("reason", "")))}</span></li>'
+            )
+
+        return (
+            '<div style="margin-bottom: 2rem;">'
+            '<h2 style="font-size: 1.1rem;">Optional dimensions</h2>'
+            '<p style="color: #4b5563; font-size: 0.9375rem;">'
+            'Labels, not levels. A dimension is additive to the level above '
+            'and says nothing about it. See Chapter 9 §9.7.</p>'
+            '<ul style="line-height: 1.7;">' + "".join(rows) + "</ul></div>"
+        )
 
     def to_html(self) -> str:
         """Render the report as a standalone HTML document."""
@@ -291,9 +362,13 @@ class Report:
   </div>
 
   <div class="verdict">{self.verdict.value}</div>
-  <div style="font-size: 1.1rem; margin-bottom: 2rem;">
+  <div style="font-size: 1.1rem; margin-bottom: 0.5rem;">
     Conformance Level <strong>{self.conformance_level}</strong>
   </div>
+  <div style="font-size: 1.1rem; margin-bottom: 2rem;">
+    Claim: <strong>{_escape(self.claim)}</strong>
+  </div>
+  {self._dimensions_html()}
 
   <div class="stats">
     <div class="stat">
