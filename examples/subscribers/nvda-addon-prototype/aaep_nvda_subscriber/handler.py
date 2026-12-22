@@ -81,7 +81,8 @@ class SpeechCallback(Protocol):
         text: str,
         priority: SpeechPriority,
         rate_wpm: int | None = None,
-    ) -> None: ...
+    ) -> None:
+        """Speak `text` at `priority`, at `rate_wpm` if the host can."""
 
 
 class ReplyCallback(Protocol):
@@ -92,7 +93,8 @@ class ReplyCallback(Protocol):
         reply_token: str,
         message_type: str,
         payload: dict[str, Any],
-    ) -> None: ...
+    ) -> None:
+        """Send one reply message back to the producer."""
 
 
 class AAEPEventHandler:

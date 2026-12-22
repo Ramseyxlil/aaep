@@ -180,7 +180,8 @@ class AuditSink(Protocol):
     audit mechanism, not an audit mechanism that can stop care.
     """
 
-    def record(self, entry: dict[str, Any]) -> None: ...
+    def record(self, entry: dict[str, Any]) -> None:
+        """Persist one audit record. Must not raise."""
 
 
 class NullAuditSink:

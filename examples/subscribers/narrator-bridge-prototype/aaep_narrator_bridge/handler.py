@@ -75,7 +75,8 @@ class AnnouncerCallback(Protocol):
         text: str,
         priority: AnnouncementPriority,
         rate_wpm: int | None = None,
-    ) -> None: ...
+    ) -> None:
+        """Speak `text` at `priority`, at `rate_wpm` if the host can."""
 
 
 class ReplyCallback(Protocol):
@@ -86,7 +87,8 @@ class ReplyCallback(Protocol):
         reply_token: str,
         message_type: str,
         payload: dict[str, Any],
-    ) -> None: ...
+    ) -> None:
+        """Send one reply message back to the producer."""
 
 
 class ConfirmCallback(Protocol):
@@ -97,7 +99,8 @@ class ConfirmCallback(Protocol):
         action: str,
         consequence: str,
         timeout_seconds: int,
-    ) -> str: ...  # returns "accept" or "reject"
+    ) -> str:
+        """Ask the user to confirm. Returns "accept" or "reject"."""
 
 
 class ClarifyCallback(Protocol):
@@ -123,7 +126,8 @@ class ClarifyCallback(Protocol):
         choices: list[tuple[str, str]],
         kinds: list[str],
         timeout_seconds: int,
-    ) -> str | None: ...
+    ) -> str | None:
+        """Ask the question. Returns the answer, or None if there was none."""
 
 
 def _parse_choices(event: dict[str, Any]) -> list[tuple[str, str]]:
