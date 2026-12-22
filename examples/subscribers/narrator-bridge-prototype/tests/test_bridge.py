@@ -35,9 +35,42 @@ def make_event(event_type="aaep:agent.session.started", **fields):
         "session_id": "sess_2c91a7b4d23f1e88",
         "sequence_number": 0,
         "timestamp": "2026-06-30T14:22:11.342Z",
+        # Required by the envelope schema, so required by the bridge's
+        # structural check. A fixture that omits it is not an AAEP event, and
+        # a test that passes one is not testing what the bridge receives.
+        "producer": {
+            "agent_id": "test-agent",
+            "agent_version": "1.0.0",
+            "agent_name": "Test Agent",
+        },
         "urgency": "normal",
         "summary_normal": "Something happened.",
     }
+    event.update(fields)
+    return event
+
+
+def make_confirmation(**fields):
+    """
+    A conforming agent.awaiting.confirmation.
+
+    The confirmation schema requires action, consequence, reply_token,
+    timeout_seconds and default_decision, and the reply token has to match
+    ^rpl_[A-Za-z0-9]{1,64}$. The bridge checks all of that before it will
+    present a confirmation, so a fixture that leaves any of it out is not
+    testing what the bridge receives.
+    """
+    event = make_event(
+        "aaep:agent.awaiting.confirmation",
+        urgency="critical",
+        action="Transfer 50000 NGN",
+        consequence="The money leaves your account.",
+        reply_token="rpl_abc123",
+        timeout_seconds=300,
+        default_decision="reject",
+        risk_level="high",
+        irreversible=True,
+    )
     event.update(fields)
     return event
 
@@ -233,12 +266,7 @@ class TestRunBridge:
             return httpx.Response(
                 200,
                 text=sse(
-                    make_event(
-                        "aaep:agent.awaiting.confirmation",
-                        reply_token="rt_abc123",
-                        action="Transfer 50000 NGN",
-                        consequence="The money leaves your account.",
-                    )
+                    make_confirmation()
                 ),
             )
 
@@ -255,7 +283,7 @@ class TestRunBridge:
         assert len(posted) == 1
         assert posted[0]["type"] == "confirmation.reply"
         assert posted[0]["decision"] == "reject"
-        assert posted[0]["reply_token"] == "rt_abc123"
+        assert posted[0]["reply_token"] == "rpl_abc123"
 
     async def test_an_unattended_bridge_rejects_rather_than_accepts(
         self, monkeypatch
@@ -270,9 +298,7 @@ class TestRunBridge:
             return httpx.Response(
                 200,
                 text=sse(
-                    make_event(
-                        "aaep:agent.awaiting.confirmation", reply_token="rt_abc123"
-                    )
+                    make_confirmation()
                 ),
             )
 
@@ -298,9 +324,7 @@ class TestRunBridge:
             return httpx.Response(
                 200,
                 text=sse(
-                    make_event(
-                        "aaep:agent.awaiting.confirmation", reply_token="rt_abc123"
-                    )
+                    make_confirmation()
                 ),
             )
 
@@ -410,7 +434,7 @@ class TestSendReply:
         ) as client:
             await bridge_module._send_reply(
                 endpoint="http://localhost:8080",
-                reply_token="rt_abc123",
+                reply_token="rpl_abc123",
                 message_type="confirmation.reply",
                 payload={"decision": "reject"},
                 client=client,
@@ -427,7 +451,7 @@ class TestSendReply:
         ) as client:
             await bridge_module._send_reply(
                 endpoint="http://localhost:8080",
-                reply_token="rt_abc123",
+                reply_token="rpl_abc123",
                 message_type="confirmation.reply",
                 payload={"decision": "reject"},
                 client=client,

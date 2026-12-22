@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { checkEvent, parsePayload } from "./inbound.js";
 import type {
   AAEPEvent,
   ConnectionStatus,
@@ -135,9 +136,29 @@ export function useAAEPEvents(
 
     source.onmessage = (msgEvent) => {
       try {
-        const parsed: unknown = JSON.parse(msgEvent.data);
-        if (typeof parsed !== "object" || parsed === null) return;
-        const event = parsed as AAEPEvent;
+        // Bounded, and refused without parsing when it is too large. A page
+        // that stops is a screen reader user who hears nothing.
+        const parsed = parsePayload(String(msgEvent.data));
+        if (!parsed.ok) {
+          optionsRef.current.onError?.(
+            new Error(`Discarded a frame: ${parsed.reason}`),
+          );
+          return;
+        }
+
+        // Checked before anything renders it. A confirmation reaches an
+        // assertive live region and asks somebody to approve an action, so an
+        // event that cannot carry the answer back must not be rendered as a
+        // question with buttons.
+        const structural = checkEvent(parsed.value);
+        if (structural !== null) {
+          optionsRef.current.onError?.(
+            new Error(`Discarded an event: ${structural}`),
+          );
+          return;
+        }
+
+        const event = parsed.value as unknown as AAEPEvent;
         setLatestEvent(event);
         setEvents((prev) => [...prev, event]);
         optionsRef.current.onEvent?.(event);

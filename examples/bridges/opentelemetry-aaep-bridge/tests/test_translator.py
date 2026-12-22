@@ -102,6 +102,14 @@ def make_event(event_type, **fields):
         "session_id": SESSION,
         "sequence_number": 0,
         "timestamp": "2026-06-30T14:22:11.342Z",
+        # Required by the envelope schema, so required by the structural
+        # check every subscriber now runs before dispatch. A fixture that
+        # omits it is not an AAEP event.
+        "producer": {
+            "agent_id": "test-agent",
+            "agent_version": "1.0.0",
+            "agent_name": "Test Agent",
+        },
         "urgency": "normal",
         "summary_normal": "Something happened.",
     }

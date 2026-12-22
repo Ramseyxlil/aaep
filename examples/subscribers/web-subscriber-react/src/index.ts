@@ -41,6 +41,18 @@ export {
   isCriticalEvent,
 } from "./types.js";
 
+// Exported so an application that consumes AAEP events over its own transport,
+// rather than through useAAEPEvents, can run the same checks before rendering
+// them. The hook runs them already.
+export {
+  CORE_EVENT_TYPES,
+  MAX_EVENT_CHARS,
+  MAX_JSON_DEPTH,
+  MAX_JSON_WIDTH,
+  checkEvent,
+  parsePayload,
+} from "./inbound.js";
+
 
 /** Package metadata for runtime version checks. */
 export const VERSION = "1.0.0";

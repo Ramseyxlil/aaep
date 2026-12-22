@@ -49,6 +49,15 @@ function makeEvent(overrides: Record<string, unknown> = {}) {
     session_id: "sess_2c91a7b4d23f1e88",
     sequence_number: 0,
     timestamp: "2026-06-30T14:22:11.342Z",
+    // Required by the envelope schema, so required by the structural check
+    // the hook now runs before anything renders. A fixture that omits it is
+    // not an AAEP event, and a test that passes one is not testing what the
+    // subscriber receives.
+    producer: {
+      agent_id: "test-agent",
+      agent_version: "1.0.0",
+      agent_name: "Test Agent",
+    },
     urgency: "normal",
     summary_normal: "Something happened.",
     ...overrides,
@@ -58,7 +67,7 @@ function makeEvent(overrides: Record<string, unknown> = {}) {
 function confirmation(overrides: Record<string, unknown> = {}) {
   return makeEvent({
     type: "aaep:agent.awaiting.confirmation",
-    reply_token: "rt_abc123",
+    reply_token: "rpl_abc123",
     action: "Transfer 50000 NGN to Ade Bello",
     consequence: "The money leaves your account immediately.",
     risk_level: "high",
@@ -74,9 +83,10 @@ function confirmation(overrides: Record<string, unknown> = {}) {
 function clarification(overrides: Record<string, unknown> = {}) {
   return makeEvent({
     type: "aaep:agent.awaiting.clarification",
-    reply_token: "rt_abc123",
+    reply_token: "rpl_abc123",
     question: "Which account should I use?",
     options: ["Savings", "Current"],
+    timeout_seconds: 120,
     summary_normal: "Clarification required.",
     urgency: "critical",
     ...overrides,
@@ -249,12 +259,15 @@ describe("the confirmation dialog", () => {
     );
   });
 
-  it("falls back to a description when the producer sent no consequence", () => {
+  it("does not present a confirmation that has no consequence", () => {
+    // consequence is required by the confirmation schema. A confirmation that
+    // does not say what happens if the action proceeds is not a question
+    // anybody can answer, so the structural check discards it rather than
+    // rendering a dialog with a generic description standing in for the one
+    // thing the user needs to know.
     render(<AAEPSubscriber endpoint="http://localhost:8080" />);
     deliver(confirmation({ consequence: undefined }));
-    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
-      /This action will be performed/,
-    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("announces the action and consequence assertively as well", () => {
@@ -316,7 +329,7 @@ describe("answering a confirmation", () => {
     expect(init.method).toBe("POST");
     const body = JSON.parse(init.body);
     expect(body.type).toBe("confirmation.reply");
-    expect(body.reply_token).toBe("rt_abc123");
+    expect(body.reply_token).toBe("rpl_abc123");
     expect(body.decision).toBe("accept");
   });
 
@@ -441,15 +454,15 @@ describe("answering a confirmation", () => {
   it("answers the newest confirmation, not the first", async () => {
     const user = userEvent.setup();
     render(<AAEPSubscriber endpoint="http://localhost:8080" />);
-    deliver(confirmation({ reply_token: "rt_first", action: "First action" }));
+    deliver(confirmation({ reply_token: "rpl_first", action: "First action" }));
     act(() =>
       FakeEventSource.latest.emit(
-        confirmation({ reply_token: "rt_second", action: "Second action" }),
+        confirmation({ reply_token: "rpl_second", action: "Second action" }),
       ),
     );
     await user.click(screen.getByRole("button", { name: "Accept this action" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body).reply_token).toBe("rt_second");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).reply_token).toBe("rpl_second");
   });
 
   it("stamps the reply with an ISO timestamp", async () => {

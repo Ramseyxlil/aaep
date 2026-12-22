@@ -27,6 +27,17 @@ except ImportError as e:
     sys.exit(2)
 
 from aaep_narrator_bridge.announcer import NarratorAnnouncer
+from aaep_narrator_bridge.inbound import (
+    MAX_EVENT_BYTES,
+    EventTooLarge,
+    check_event,
+    check_payload_size,
+)
+
+#: Characters the SSE buffer may hold before the next message boundary. Four
+#: times the single-event limit, so a producer sending events at the maximum
+#: size and a little framing still fits comfortably.
+MAX_BUFFERED_CHARS = MAX_EVENT_BYTES * 4
 from aaep_narrator_bridge.handler import (
     AnnouncementPriority,
     Configuration,
@@ -131,11 +142,38 @@ async def _run_bridge(
                     if cancel_event.is_set():
                         break
                     buffer += chunk
+
+                    # An SSE message ends at a blank line. A producer that
+                    # never sends one grows this buffer until the process
+                    # dies, taking the bridge, and the user's only channel to
+                    # the agent, with it.
+                    if len(buffer) > MAX_BUFFERED_CHARS:
+                        logger.error(
+                            "Producer sent %d characters with no message "
+                            "boundary; disconnecting.", len(buffer),
+                        )
+                        announcer.announce(
+                            "AAEP bridge disconnected: the producer sent a "
+                            "message that will not end.",
+                            AnnouncementPriority.ASSERTIVE,
+                        )
+                        return 1
+
                     while "\n\n" in buffer:
                         message, buffer = buffer.split("\n\n", 1)
                         event = _parse_sse_message(message)
                         if event is None:
                             continue
+
+                        # Checked before the handler sees it. The handler
+                        # speaks events aloud and raises confirmation dialogs,
+                        # so an event that cannot carry an answer back must
+                        # not become a question the user is asked.
+                        structural = check_event(event)
+                        if structural is not None:
+                            logger.warning("Discarded an event: %s", structural)
+                            continue
+
                         handler.handle(event)
                         events_processed += 1
 
@@ -166,6 +204,12 @@ async def _run_bridge(
 
 
 def _parse_sse_message(message: str) -> dict[str, Any] | None:
+    """
+    Extract the data field from an SSE message and parse it as JSON.
+
+    Returns None for anything that is not a JSON object, including a payload
+    past the size limit, which is refused without being parsed.
+    """
     data_parts: list[str] = []
     for line in message.split("\n"):
         if line.startswith("data:"):
@@ -174,8 +218,16 @@ def _parse_sse_message(message: str) -> dict[str, Any] | None:
             continue
     if not data_parts:
         return None
+
+    payload = "\n".join(data_parts)
     try:
-        result = json.loads("\n".join(data_parts))
+        check_payload_size(payload)
+    except EventTooLarge as exc:
+        logger.warning("Discarded an event: %s", exc)
+        return None
+
+    try:
+        result = json.loads(payload)
         return result if isinstance(result, dict) else None
     except json.JSONDecodeError:
         return None
