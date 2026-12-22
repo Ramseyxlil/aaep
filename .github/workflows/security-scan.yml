@@ -242,7 +242,19 @@ jobs:
           find "${RUNNER_TEMP}/osv-pyproject" -name requirements.txt | sort
 
       - name: Scan what every pyproject.toml admits
-        run: /tmp/osv-scanner scan source --recursive "${RUNNER_TEMP}/osv-pyproject"
+        # The transitive dependency enricher is off for these. The lists were
+        # resolved by pip in the step above, so every version in them is already
+        # concrete and resolving them again adds nothing. It also fails: the
+        # enricher resolves against deps.dev, which does not always carry a
+        # version published in the last few days, and a package too new to be
+        # indexed there ended the job with exit 127 and no finding. A scanner
+        # that fails for a reason unrelated to security teaches people to
+        # ignore it.
+        run: |
+          /tmp/osv-scanner scan source \
+            --recursive \
+            --x-disable-plugins=transitivedependency/requirements \
+            "${RUNNER_TEMP}/osv-pyproject"
 
   zizmor:
     name: Workflow audit
