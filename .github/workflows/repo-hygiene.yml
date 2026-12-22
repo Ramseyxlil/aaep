@@ -132,6 +132,14 @@ jobs:
         # be moved afterwards.
         run: ./scripts/check-classifiers
 
+      - name: Check every declared dependency name is registered
+        # A dependency naming a project nobody has registered fails the install
+        # for anybody who asks for it, and leaves the name available to
+        # whoever registers it next, who then decides what pip puts on their
+        # machine. Published metadata keeps that name reserved for as long as
+        # the release is on PyPI.
+        run: ./scripts/check-dependency-names
+
   generated-files:
     name: No generated files tracked in git
     runs-on: ubuntu-latest

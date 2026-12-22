@@ -8,7 +8,7 @@ If you're building agents with Microsoft's stack and want AAEP support, especial
 
 ## What this example demonstrates
 
-- Direct integration with `microsoft.agents` and the MAF agent lifecycle
+- Direct integration with `agent_framework` and the MAF agent lifecycle
 - Native handling of MAF's tool/function calling system
 - MAF middleware pattern for intercepting agent steps
 - Streaming output via MAF's async response iterators
@@ -41,7 +41,9 @@ cd examples/producers/python-microsoft-agent-framework
 pip install -e .
 ```
 
-You'll need Microsoft Agent Framework installed (the `microsoft-agents` package or compatible). For Azure model access
+You'll need Microsoft Agent Framework installed. The distribution is
+`agent-framework`, which installs the `agent_framework` module, and
+`pip install -e '.[maf]'` brings it in. For Azure model access:
 ```bash
 export AZURE_OPENAI_ENDPOINT="https://your-resource.openai.azure.com"
 export AZURE_OPENAI_API_KEY="..."
@@ -56,14 +58,11 @@ Requires Python 3.10 or newer.
 ## Quick start
 
 ```python
-from microsoft.agents import Agent, AgentBuilder
 from aaep_maf import MAFAAEPMiddleware
 
-# Step 1: build your MAF agent normally
-agent = (AgentBuilder()
-    .with_model("gpt-4o")
-    .with_tools(your_tools)
-    .build())
+# Step 1: build your MAF agent as Microsoft's documentation describes.
+# agent_framework's construction API is theirs and changes with their
+# releases, so this example does not restate it.
 
 # Step 2: create the AAEP middleware
 def my_transport(event):
@@ -72,11 +71,12 @@ def my_transport(event):
 
 middleware = MAFAAEPMiddleware(send_event=my_transport)
 
-# Step 3: attach the middleware to your agent
-agent.add_middleware(middleware)
+# Step 3: attach the middleware to your agent, through whichever hook your
+# agent_framework version exposes. MAFAAEPMiddleware subclasses
+# agent_framework.AgentMiddleware when the framework is installed, so it goes
+# wherever that class goes.
 
 # Step 4: run sessions normally: AAEP events emit automatically
-result = await agent.invoke("What's my Azure budget status?")
 ```
 
 The middleware observes agent execution and emits AAEP events without modifying the agent's behavior. Pure addition, no friction.
