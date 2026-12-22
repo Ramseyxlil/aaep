@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Abdulrafiu Izuafa
+"""
+Check the GitHub Actions workflow commands in every workflow and script.
+
+A workflow command has to be written with double colons:
+
+    echo "::error::Something is wrong"     raises an annotation
+    echo ":error:Something is wrong"       prints a line and nothing else
+
+The single-colon form is not an error anywhere. The shell prints it, the step
+carries on, and the run looks the same except that the annotation never
+appears. One of these survived in publish-website.yml for four months after a
+find-and-replace collapsed the separator, and the only reason the check it
+guarded still worked is that an `exit 1` happened to follow it.
+
+Run from the repository root:
+
+    scripts/check-workflow-commands
+
+Exit codes:
+  0  every workflow command is well formed
+  1  at least one is not
+  2  the check could not run
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+# The commands GitHub recognises. A colon-wrapped word that is not one of
+# these is ordinary text and is left alone.
+COMMANDS = (
+    "error", "warning", "notice", "debug",
+    "group", "endgroup",
+    "add-mask", "add-matcher", "remove-matcher",
+    "set-output", "save-state", "add-path", "set-env",
+    "stop-commands", "echo",
+)
+
+SEARCH_DIRS = (".github/workflows", "scripts", "website")
+
+#: This file, which has to spell the malformed form out to explain it. Named
+#: individually rather than skipping scripts/ as a whole, which would stop the
+#: check covering every other script in that directory.
+SELF = "scripts/check-workflow-commands"
+SEARCH_SUFFIXES = {".yml", ".yaml", ".sh", ".py", ""}
+SKIP_DIRS = {".git", "node_modules", "__pycache__", "dist"}
+
+#: A single-colon workflow command: ":error:" where "::error::" was meant.
+#: Anchored on a quote or start of token so that prose such as "see :error:"
+#: in a sentence is not matched, and URLs and time stamps cannot match.
+SINGLE = re.compile(
+    r'(?<![:\w])(?P<q>["\'`]?):(?P<cmd>' + "|".join(COMMANDS) + r'):(?!:)'
+)
+
+
+def main() -> int:
+    root = pathlib.Path(".")
+    if not (root / ".github" / "workflows").is_dir():
+        print("No .github/workflows directory. Run this from the repository "
+              "root.", file=sys.stderr)
+        return 2
+
+    problems: list[str] = []
+    checked = 0
+    found_ok = 0
+
+    paths: list[pathlib.Path] = []
+    for d in SEARCH_DIRS:
+        base = root / d
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*")):
+            if not p.is_file() or any(s in p.parts for s in SKIP_DIRS):
+                continue
+            if p.as_posix() == SELF:
+                continue
+            if p.suffix in SEARCH_SUFFIXES:
+                paths.append(p)
+
+    for path in paths:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        checked += 1
+        found_ok += len(re.findall(r"::(?:" + "|".join(COMMANDS) + r")::", text))
+        for number, line in enumerate(text.splitlines(), 1):
+            for match in SINGLE.finditer(line):
+                cmd = match.group("cmd")
+                problems.append(
+                    f"{path.as_posix()}:{number}\n"
+                    f"      {line.strip()[:100]}\n"
+                    f"      ':{cmd}:' should be '::{cmd}::'"
+                )
+
+    print(f"Checked {checked} file(s); found {found_ok} well-formed "
+          f"workflow command(s).")
+
+    if problems:
+        print(f"\n{len(problems)} malformed workflow command(s):\n",
+              file=sys.stderr)
+        for problem in problems:
+            print(f"  {problem}", file=sys.stderr)
+        print(
+            "\nA single-colon workflow command prints as plain text and "
+            "raises no annotation, so the step looks like it passed.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print("Every workflow command is well formed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

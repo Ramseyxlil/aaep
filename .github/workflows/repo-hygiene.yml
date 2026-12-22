@@ -64,6 +64,33 @@ jobs:
             echo "and commit the result."
           } >> "$GITHUB_STEP_SUMMARY"
 
+  separator-collapse:
+    name: No collapsed separators
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The check compares against a commit from before the cleanup, so it
+          # needs the history to compare against.
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Compare every file against its pre-cleanup state
+        # A find-and-replace once shortened " :: " to ": " across this
+        # repository, which invalidated 51 PyPI classifiers and broke a
+        # workflow annotation. Nothing failed until an upload was rejected
+        # four months later. This asks, for every file that existed before
+        # that commit, whether any line differs from its old self only by a
+        # shortened separator.
+        run: ./scripts/check-separator-collapse
+
   metadata:
     name: Citation and project metadata
     runs-on: ubuntu-latest
@@ -121,3 +148,9 @@ jobs:
 
       - name: Check for tracked build output and binaries
         run: ./scripts/check-no-generated-files
+
+      - name: Check GitHub Actions workflow commands
+        # A workflow command needs double colons to raise an annotation.
+        # With single ones the shell prints a line and the step carries on,
+        # so a collapsed separator is invisible rather than failing.
+        run: ./scripts/check-workflow-commands
