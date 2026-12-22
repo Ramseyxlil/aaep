@@ -15,6 +15,7 @@ import * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAAEPEvents } from "./useAAEPEvents.js";
 import type {
+  AAEPChoice,
   AAEPClarificationEvent,
   AAEPConfirmationEvent,
   AAEPEvent,
@@ -102,14 +103,24 @@ export function AAEPSubscriber(props: AAEPSubscriberProps): React.ReactElement {
 
       if (isClarificationEvent(event)) {
         setPendingReply({ event, type: "clarification" });
-        const optionsText = (event.options ?? [])
-          .map((opt, i) => `${i + 1}: ${opt}`)
+        // The question, then the choices numbered, then what kind of answer
+        // is wanted. Somebody hearing "Which account?" and nothing else has
+        // to go looking for the dialog to find out what the options are, and
+        // the numbers are what lets them match what they heard to what they
+        // then tab through.
+        const choices = readChoices(event);
+        const numbered = choices
+          .map((choice, index) => `${index + 1}: ${choice.label}`)
           .join(", ");
-        setAssertiveText(
-          optionsText
-            ? `${event.question} Options: ${optionsText}.`
-           : event.question,
-        );
+        const kinds = event.accepted_response_kinds ?? [];
+        const howToAnswer = numbered
+          ? `Choices: ${numbered}.`
+          : kinds.includes("yes_no")
+            ? "Answer yes or no."
+            : kinds.includes("numeric")
+              ? "Answer with a number."
+              : "Type an answer.";
+        setAssertiveText(`${event.question} ${howToAnswer}`);
         return;
       }
 
@@ -180,14 +191,20 @@ export function AAEPSubscriber(props: AAEPSubscriberProps): React.ReactElement {
     });
   }, [pendingReply, sendReply]);
 
-  const handleClarificationOption = useCallback(
-    async (option: string) => {
+  const handleClarificationAnswer = useCallback(
+    async (answer: string) => {
       if (pendingReply === null || pendingReply.type !== "clarification") return;
       const event = pendingReply.event as AAEPClarificationEvent;
       setPendingReply(null);
-      setAssertiveText(`Selected: ${option}`);
+
+      // Confirmed back by label where there is one. A producer's value may be
+      // "acct_7821" where the label was "Current account", and reading the
+      // value back tells the user nothing about what they just chose.
+      const choice = readChoices(event).find((c) => c.value === answer);
+      setAssertiveText(`Answer sent: ${choice?.label ?? answer}`);
+
       await sendReply(event.reply_token, "clarification.reply", {
-        response: option,
+        response: answer,
       });
     },
     [pendingReply, sendReply],
@@ -259,7 +276,7 @@ export function AAEPSubscriber(props: AAEPSubscriberProps): React.ReactElement {
       {pendingReply !== null && pendingReply.type === "clarification" && (
         <ClarificationDialog
           event={pendingReply.event as AAEPClarificationEvent}
-          onSelect={handleClarificationOption}
+          onAnswer={handleClarificationAnswer}
         />
       )}
 
@@ -353,40 +370,200 @@ function ConfirmationDialog({
 }
 
 
+/**
+ * Read the choices a clarification event offers, as {value, label}.
+ *
+ * `choices` is AAEP's field. `options`, a string[], is not: this component
+ * used to read only that, so the choices a conforming producer sent were
+ * never displayed. It is still read as a fallback, because somebody may have
+ * built against this component rather than the specification, and a silent
+ * change would break them with no message.
+ *
+ * A choice missing either half is dropped. A button with no label is a button
+ * nobody can identify, and a choice with no value has nothing to send.
+ */
+function readChoices(event: AAEPClarificationEvent): AAEPChoice[] {
+  if (Array.isArray(event.choices)) {
+    return event.choices.filter(
+      (choice): choice is AAEPChoice =>
+        typeof choice === "object"
+        && choice !== null
+        && typeof (choice as AAEPChoice).value === "string"
+        && (choice as AAEPChoice).value.length > 0
+        && typeof (choice as AAEPChoice).label === "string"
+        && (choice as AAEPChoice).label.length > 0,
+    );
+  }
+  if (Array.isArray(event.options)) {
+    // The deprecated shape. The string is both the value and the label.
+    return event.options
+      .filter((option): option is string => typeof option === "string" && option.length > 0)
+      .map((option) => ({ value: option, label: option }));
+  }
+  return [];
+}
+
+/** Whether the producer will take a free-form answer. */
+function acceptsFreeText(
+  event: AAEPClarificationEvent,
+  choices: AAEPChoice[],
+): boolean {
+  const kinds = event.accepted_response_kinds;
+  if (Array.isArray(kinds) && kinds.length > 0) {
+    return kinds.includes("freetext") || kinds.includes("numeric");
+  }
+  // No kinds declared. With no choices there is nothing else a user could
+  // answer with, so the field is offered rather than leaving them stuck in
+  // front of a question with no way to answer it.
+  return choices.length === 0;
+}
+
+
 function ClarificationDialog({
   event,
-  onSelect,
+  onAnswer,
 }: {
   event: AAEPClarificationEvent;
-  onSelect: (option: string) => void;
+  onAnswer: (answer: string) => void;
 }): React.ReactElement {
+  const choices = readChoices(event);
+  const freeText = acceptsFreeText(event, choices);
+  const kinds = event.accepted_response_kinds ?? [];
+  const yesNo = kinds.includes("yes_no");
+  const numeric = kinds.includes("numeric") && !kinds.includes("freetext");
+
+  const [draft, setDraft] = useState("");
+  const firstControlRef = useRef<HTMLButtonElement | HTMLInputElement | null>(null);
+
+  // Focus moves to the first control when the question appears. A keyboard
+  // user who has to go looking for the dialog is a keyboard user who misses
+  // the timeout, and a screen reader user gets the dialog's label read on
+  // focus whether or not the live region announcement reached them.
+  useEffect(() => {
+    firstControlRef.current?.focus();
+  }, [event.event_id]);
+
+  const submitDraft = useCallback(() => {
+    const answer = draft.trim();
+    if (answer.length === 0) return;
+    onAnswer(answer);
+  }, [draft, onAnswer]);
+
+  const describedBy = event.context
+    ? "aaep-clarification-context"
+    : undefined;
+
   return (
     <div
       className="aaep-dialog aaep-clarification"
       role="dialog"
       aria-modal="true"
       aria-labelledby="aaep-clarification-title"
+      aria-describedby={describedBy}
     >
       <h2 id="aaep-clarification-title" className="aaep-dialog-title">
         {event.question}
       </h2>
-      {(event.options ?? []).length > 0 ? (
+
+      {event.context ? (
+        <p id="aaep-clarification-context" className="aaep-dialog-body">
+          {event.context}
+        </p>
+      ) : null}
+
+      {choices.length > 0 ? (
         <ul className="aaep-options-list">
-          {(event.options ?? []).map((option, i) => (
-            <li key={i}>
+          {choices.map((choice, index) => (
+            <li key={choice.value}>
               <button
-                onClick={() => onSelect(option)}
+                ref={index === 0 ? (firstControlRef as React.Ref<HTMLButtonElement>) : undefined}
+                type="button"
+                onClick={() => onAnswer(choice.value)}
                 className="aaep-button aaep-button-option"
-                aria-label={`Option ${i + 1}: ${option}`}
+                // No aria-label. The visible text is "1. Savings", and that
+                // is exactly what the accessible name should be: the
+                // announcement just said "Choices: 1: Savings", and an
+                // aria-label of "Savings" alone would take away the number
+                // the user needs to match the two.
               >
-                {i + 1}. {option}
+                {index + 1}. {choice.label}
               </button>
             </li>
           ))}
         </ul>
-      ): (
-        <p>(Awaiting clarification: free-form input is not yet implemented)</p>
-      )}
+      ) : null}
+
+      {yesNo && choices.length === 0 ? (
+        <div className="aaep-dialog-actions">
+          <button
+            ref={firstControlRef as React.Ref<HTMLButtonElement>}
+            type="button"
+            onClick={() => onAnswer("yes")}
+            className="aaep-button aaep-button-option"
+          >
+            Yes
+          </button>
+          <button
+            type="button"
+            onClick={() => onAnswer("no")}
+            className="aaep-button aaep-button-option"
+          >
+            No
+          </button>
+        </div>
+      ) : null}
+
+      {freeText ? (
+        <div className="aaep-clarification-freetext">
+          <label
+            htmlFor="aaep-clarification-input"
+            className="aaep-clarification-label"
+          >
+            {choices.length > 0 ? "Or type an answer" : "Your answer"}
+          </label>
+          <input
+            ref={
+              choices.length === 0 && !yesNo
+                ? (firstControlRef as React.Ref<HTMLInputElement>)
+                : undefined
+            }
+            id="aaep-clarification-input"
+            // inputMode rather than type="number": a number input swallows
+            // arrow keys and offers spinners that are awkward with a screen
+            // reader, and the producer wants a string back either way.
+            inputMode={numeric ? "numeric" : "text"}
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                submitDraft();
+              }
+            }}
+            className="aaep-clarification-input"
+            autoComplete="off"
+          />
+          <button
+            type="button"
+            onClick={submitDraft}
+            disabled={draft.trim().length === 0}
+            className="aaep-button aaep-button-accept"
+          >
+            Send answer
+          </button>
+        </div>
+      ) : null}
+
+      {choices.length === 0 && !freeText && !yesNo ? (
+        <p className="aaep-dialog-body">
+          {/* A producer that accepts only multiple_choice and offers no
+              choices has asked a question nobody can answer. Saying so beats
+              an empty dialog. */}
+          This question offers no way to answer it. The agent will use its own
+          default{event.default_response ? `, ${event.default_response}` : ""}.
+        </p>
+      ) : null}
     </div>
   );
 }

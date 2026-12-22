@@ -68,6 +68,15 @@ jobs:
           python-version: "3.11"
           cache: pip
 
+      - name: Set up Node 22
+        # The demo page at /demo/ is a React bundle, so the site build needs
+        # Node as well as Python.
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: examples/subscribers/web-subscriber-react/package-lock.json
+
       - name: Install build dependencies
         run: pip install --require-hashes -r requirements/website-build.txt
 
@@ -139,9 +148,13 @@ jobs:
           cache: pip
 
       - name: Set up Node 22
+        # For pa11y's headless browser, and for the demo page's bundle: the
+        # site build needs Node as well as Python now.
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: examples/subscribers/web-subscriber-react/package-lock.json
 
       - name: Install build dependencies
         run: pip install --require-hashes -r requirements/website-build.txt

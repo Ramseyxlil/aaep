@@ -118,10 +118,76 @@ async def _run_bridge(
         )
         return "reject"
 
+    def clarify_dialog(
+        question: str,
+        choices: list[tuple[str, str]],
+        kinds: list[str],
+        timeout_seconds: int,
+    ) -> str | None:
+        """
+        Ask the user the producer's question, on the terminal.
+
+        A terminal is not where a Narrator user wants to answer a question,
+        and it is where this bridge can actually ask one. The handler
+        announces the question through Narrator before this is called, so
+        somebody using a screen reader hears it; this reads the answer.
+
+        A Windows build would open a dialog here. What matters is that the
+        answer gets back, and a terminal prompt does that today where a dialog
+        that does not exist does not. See guides/SUBSCRIBERS_GUIDE.md.
+
+        Returns None when the user declines, which the producer's
+        default_response covers and is not a failure.
+        """
+        if not sys.stdin.isatty():
+            # Unattended. Answering on the user's behalf would mean the
+            # producer acting on something nobody said.
+            logger.warning(
+                "No terminal to ask on; sending no clarification answer. The "
+                "producer's default applies after %ss.", timeout_seconds,
+            )
+            return None
+
+        print(file=sys.stderr)
+        print(f"  {question}", file=sys.stderr)
+        for index, (_, label) in enumerate(choices, 1):
+            print(f"    {index}. {label}", file=sys.stderr)
+        if choices:
+            prompt = f"  Answer (1-{len(choices)}, or type one), blank to skip: "
+        elif "yes_no" in kinds:
+            prompt = "  Answer (yes/no), blank to skip: "
+        elif "numeric" in kinds:
+            prompt = "  Answer (a number), blank to skip: "
+        else:
+            prompt = "  Answer, blank to skip: "
+        print(prompt, end="", file=sys.stderr, flush=True)
+
+        try:
+            raw = input().strip()
+        except (EOFError, KeyboardInterrupt):
+            print(file=sys.stderr)
+            return None
+
+        if not raw:
+            return None
+
+        # A number picks a choice by position, which is how the question was
+        # read out. Anything else goes back as typed.
+        if choices and raw.isdigit():
+            position = int(raw)
+            if 1 <= position <= len(choices):
+                return choices[position - 1][0]
+            logger.warning(
+                "%s is not one of the %d choices; sending it as typed.",
+                position, len(choices),
+            )
+        return raw
+
     handler = NarratorEventHandler(
         announce=announce,
         reply=queue_reply,
         confirm_dialog=confirm_dialog,
+        clarify_dialog=clarify_dialog,
         config=config,
     )
 

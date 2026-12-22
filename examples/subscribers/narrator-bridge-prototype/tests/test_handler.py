@@ -67,13 +67,31 @@ def recorder():
     return Recorder()
 
 
-def build(recorder, *, confirm=None, **config_kwargs):
+def build(recorder, *, confirm=None, clarify=None, **config_kwargs):
     return NarratorEventHandler(
         announce=recorder.announce,
         reply=recorder.reply,
         confirm_dialog=confirm,
+        clarify_dialog=clarify,
         config=Configuration(**config_kwargs),
     )
+
+
+class ClarifyRecorder:
+    """
+    Stands in for a clarification dialog, recording what it was asked.
+
+    `answer` is what it returns. None means the user gave no answer, which the
+    producer's default_response covers and is not a failure.
+    """
+
+    def __init__(self, answer: str | None = "savings"):
+        self.answer = answer
+        self.calls: list[tuple[str, list, list, int]] = []
+
+    def __call__(self, question, choices, kinds, timeout_seconds):
+        self.calls.append((question, choices, kinds, timeout_seconds))
+        return self.answer
 
 
 def make_event(event_type, **fields):
@@ -504,22 +522,226 @@ class TestClarification:
         )
         assert "Please clarify." in recorder.text
 
-    def test_the_user_is_told_the_reply_path_is_missing(self, recorder):
-        # This prototype announces the question but has no way to send an
-        # answer, so it says so rather than leaving the user waiting for a
-        # dialog that never opens. Tracked as a gap, not a design choice.
-        handler = build(recorder)
-        handler.handle(make_event("aaep:agent.awaiting.clarification"))
-        assert "not yet implemented" in recorder.text
+    def test_an_answer_goes_back_to_the_producer(self, recorder):
+        dialog = ClarifyRecorder(answer="savings")
+        handler = build(recorder, clarify=dialog)
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+            timeout_seconds=120,
+        ))
+        assert recorder.replies == [
+            ("rpl_abc123", "clarification.reply", {"response": "savings"}),
+        ]
 
-    def test_no_reply_is_sent_for_a_clarification(self, recorder):
-        # Documents the gap above. When the clarification dialog lands, this
-        # test should be replaced by one that asserts a reply is sent.
-        handler = build(recorder)
-        handler.handle(
-            make_event("aaep:agent.awaiting.clarification", reply_token="rt_abc123")
-        )
+    def test_the_dialog_is_asked_the_producers_question(self, recorder):
+        dialog = ClarifyRecorder()
+        handler = build(recorder, clarify=dialog)
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account should I use?",
+            reply_token="rpl_abc123",
+            timeout_seconds=90,
+        ))
+        question, choices, kinds, timeout = dialog.calls[0]
+        assert question == "Which account should I use?"
+        assert timeout == 90
+
+    def test_the_choices_reach_the_dialog_as_value_and_label(self, recorder):
+        dialog = ClarifyRecorder(answer="acct_7821")
+        handler = build(recorder, clarify=dialog)
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+            accepted_response_kinds=["multiple_choice"],
+            choices=[
+                {"value": "acct_7821", "label": "Current account"},
+                {"value": "acct_3344", "label": "Savings"},
+            ],
+        ))
+        _, choices, kinds, _ = dialog.calls[0]
+        assert choices == [
+            ("acct_7821", "Current account"),
+            ("acct_3344", "Savings"),
+        ]
+        assert kinds == ["multiple_choice"]
+
+    def test_the_choices_are_read_out_numbered(self, recorder):
+        # A screen reader user hearing "Which account?" and nothing else has
+        # to go looking for the dialog to find out what the options are.
+        handler = build(recorder, clarify=ClarifyRecorder())
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+            choices=[
+                {"value": "acct_7821", "label": "Current account"},
+                {"value": "acct_3344", "label": "Savings"},
+            ],
+        ))
+        assert "1: Current account" in recorder.text
+        assert "2: Savings" in recorder.text
+
+    def test_the_answer_is_confirmed_back_by_label_not_value(self, recorder):
+        # The producer's value may be acct_7821 where the label was "Current
+        # account". Reading the value back tells the user nothing about what
+        # they just chose.
+        handler = build(recorder, clarify=ClarifyRecorder(answer="acct_7821"))
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+            choices=[{"value": "acct_7821", "label": "Current account"}],
+        ))
+        assert "Current account" in recorder.text
+        assert "acct_7821" not in recorder.text
+
+    def test_a_free_form_answer_is_confirmed_back_as_itself(self, recorder):
+        handler = build(recorder, clarify=ClarifyRecorder(answer="the blue one"))
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which one?",
+            reply_token="rpl_abc123",
+        ))
+        assert "the blue one" in recorder.text
+
+    def test_the_user_is_told_the_answer_was_sent(self, recorder):
+        # A reply that silently went nowhere is indistinguishable from one
+        # that was never sent, and for somebody who cannot see the screen that
+        # is the whole difference.
+        handler = build(recorder, clarify=ClarifyRecorder(answer="savings"))
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+        ))
+        assert "Answer sent" in recorder.text
+
+    def test_declining_to_answer_sends_nothing(self, recorder):
+        # Not a failure. The producer advertised a timeout and a
+        # default_response, and a user who declines is exercising that.
+        handler = build(recorder, clarify=ClarifyRecorder(answer=None))
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+        ))
         assert recorder.replies == []
+        assert "default" in recorder.text.lower()
+
+    def test_with_no_dialog_the_question_is_still_announced(self, recorder):
+        handler = build(recorder)
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+        ))
+        assert "Which account?" in recorder.text
+
+    def test_with_no_dialog_no_answer_is_invented(self, recorder):
+        # Sending something would be worse than sending nothing: the producer
+        # would act on an answer the user never gave.
+        handler = build(recorder)
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+        ))
+        assert recorder.replies == []
+
+    def test_with_no_dialog_the_producers_default_is_named(self, recorder):
+        handler = build(recorder)
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+            default_response="savings",
+            timeout_seconds=90,
+        ))
+        assert "savings" in recorder.text
+        assert "90" in recorder.text
+
+    def test_a_clarification_with_no_reply_token_is_still_announced(self, recorder):
+        # A user hearing a question with no way to answer is better informed
+        # than a user hearing silence, and the producer is at fault.
+        handler = build(recorder, clarify=ClarifyRecorder())
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+        ))
+        assert "Which account?" in recorder.text
+        assert recorder.replies == []
+
+    def test_a_choice_with_no_label_is_dropped(self, recorder):
+        # A button with nothing to read out is a button nobody can identify.
+        dialog = ClarifyRecorder()
+        handler = build(recorder, clarify=dialog)
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which?",
+            reply_token="rpl_abc123",
+            choices=[
+                {"value": "a", "label": "Account A"},
+                {"value": "b"},
+            ],
+        ))
+        _, choices, _, _ = dialog.calls[0]
+        assert choices == [("a", "Account A")]
+
+    def test_a_response_kind_the_host_does_not_know_is_dropped(self, recorder):
+        # Forward compatibility: a host cannot offer an input method it does
+        # not have, and guessing would mean offering the wrong one.
+        dialog = ClarifyRecorder()
+        handler = build(recorder, clarify=dialog)
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which?",
+            reply_token="rpl_abc123",
+            accepted_response_kinds=["freetext", "telepathy"],
+        ))
+        _, _, kinds, _ = dialog.calls[0]
+        assert kinds == ["freetext"]
+
+    def test_a_yes_no_question_says_so(self, recorder):
+        handler = build(recorder, clarify=ClarifyRecorder(answer="yes"))
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Proceed?",
+            reply_token="rpl_abc123",
+            accepted_response_kinds=["yes_no"],
+        ))
+        assert "yes or no" in recorder.text
+
+    def test_a_numeric_question_says_so(self, recorder):
+        handler = build(recorder, clarify=ClarifyRecorder(answer="7"))
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="How many?",
+            reply_token="rpl_abc123",
+            accepted_response_kinds=["numeric"],
+        ))
+        assert "a number" in recorder.text
+
+    def test_the_question_is_announced_before_the_dialog_opens(self, recorder):
+        # Narrator has to surface the question whether or not the dialog gets
+        # focus. Checked by recording what had been announced at the moment
+        # the dialog was asked.
+        announced_when_asked: list[str] = []
+
+        class Watching(ClarifyRecorder):
+            def __call__(self, question, choices, kinds, timeout_seconds):
+                announced_when_asked.append(recorder.text)
+                return super().__call__(question, choices, kinds, timeout_seconds)
+
+        handler = build(recorder, clarify=Watching())
+        handler.handle(make_event(
+            "aaep:agent.awaiting.clarification",
+            question="Which account?",
+            reply_token="rpl_abc123",
+        ))
+        assert "Which account?" in announced_when_asked[0]
 
 
 # === Handoff ===

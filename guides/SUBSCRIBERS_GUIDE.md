@@ -505,6 +505,7 @@ If you find a producer claiming AAEP conformance whose behavior is non-conformin
 
 ## Where to go from here
 
+- Before you ship, work through [Testing AAEP by hand with a screen reader](MANUAL_AT_TESTING.md). Everything in this repository is tested automatically, and the automated tests cannot tell you whether a person can follow what an agent is doing and answer it in time.
 - For the precise normative rules, return to the [specification](../spec/SPEC.md).
 - For implementing the **producer** side, read the [Implementer's Guide](IMPLEMENTERS_GUIDE.md).
 - For domain-specific extensions, read the [Extensions Guide](EXTENSIONS_GUIDE.md).

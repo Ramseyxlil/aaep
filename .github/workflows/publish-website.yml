@@ -50,6 +50,16 @@ jobs:
           python-version: "3.11"
           cache: pip
 
+      - name: Set up Node 22
+        # The demo page at /demo/ is a React bundle, so the site build needs
+        # Node as well as Python. Without it website/build.sh fails rather
+        # than publishing a site with a dead link from its own front page.
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: examples/subscribers/web-subscriber-react/package-lock.json
+
       - name: Install build dependencies
         # Pinned to exact versions with hashes. Library dependency ranges live
         # in pyproject.toml and package.json; CI tool installs are pinned so a

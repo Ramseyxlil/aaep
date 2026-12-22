@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AAEP Web Subscriber Demo</title>
+  <meta name="description" content="A running AAEP subscriber. Plays a recorded agent session through real ARIA live regions, so you can hear what a screen reader hears." />
+  <!--
+    A subscriber page renders text an agent produced, which is text the
+    agent's tools and its model produced, and not text this page's author
+    wrote. The policy says what the page may do with it.
+
+    connect-src 'none' is the one worth explaining. This page replays a
+    recording and never connects to anything, and the policy says so, so a
+    change that made it start connecting fails loudly rather than quietly
+    gaining the ability to reach somebody's loopback agent. That is the shape
+    of the vulnerability AAEP fixed in 1.1.0.
+
+    frame-ancestors is not here, because a browser ignores that directive in a
+    meta tag. Whoever serves the page is the only party who can set it, and
+    GitHub Pages does not, so it is named in the deployment notes instead of
+    being listed here where it would read as if it worked.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+  <link rel="stylesheet" href="./demo.css" />
+  <link rel="stylesheet" href="./subscriber.css" />
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="./main.tsx"></script>
+</body>
+</html>

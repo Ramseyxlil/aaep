@@ -100,6 +100,114 @@ class ConfirmCallback(Protocol):
     ) -> str: ...  # returns "accept" or "reject"
 
 
+class ClarifyCallback(Protocol):
+    """
+    Interface for asking the user a clarification question and getting an answer.
+
+    Returns the answer, or None if the user gave none. Returning None is not a
+    failure: the producer advertised a timeout and a default_response, and a
+    user who declines to answer is exercising that, not breaking anything.
+
+    `choices` is the structured list from the event, as `(value, label)` pairs.
+    The label is what a person reads or hears; the value is what goes back to
+    the producer. An empty list means the question is free-form.
+
+    `kinds` is the event's accepted_response_kinds, so a host can offer the
+    right input: a text field for freetext, two buttons for yes_no, a list for
+    multiple_choice, a number box for numeric.
+    """
+
+    def __call__(
+        self,
+        question: str,
+        choices: list[tuple[str, str]],
+        kinds: list[str],
+        timeout_seconds: int,
+    ) -> str | None: ...
+
+
+def _parse_choices(event: dict[str, Any]) -> list[tuple[str, str]]:
+    """
+    The event's choices as (value, label) pairs.
+
+    The label is what a person reads or hears; the value is what goes back to
+    the producer. A choice missing either is dropped rather than guessed at: a
+    button with no label is a button nobody can identify, and a choice with no
+    value has nothing to send.
+    """
+    raw = event.get("choices")
+    if not isinstance(raw, list):
+        return []
+    pairs: list[tuple[str, str]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        value = item.get("value")
+        label = item.get("label")
+        if isinstance(value, str) and value and isinstance(label, str) and label:
+            pairs.append((value, label))
+    return pairs
+
+
+def _parse_response_kinds(event: dict[str, Any]) -> list[str]:
+    """
+    The kinds of answer the producer says it can process.
+
+    An unknown kind is dropped: a host cannot offer an input method it does
+    not have, and guessing would mean offering the wrong one.
+    """
+    raw = event.get("accepted_response_kinds")
+    if not isinstance(raw, list):
+        return []
+    known = ("freetext", "yes_no", "multiple_choice", "numeric")
+    return [k for k in raw if isinstance(k, str) and k in known]
+
+
+def _clarification_announcement(
+    question: str,
+    choices: list[tuple[str, str]],
+    kinds: list[str],
+) -> str:
+    """
+    What Narrator says when a clarification arrives.
+
+    The question first, then what kind of answer is wanted, then the choices
+    numbered so somebody listening can refer to one. A screen reader user
+    hearing "Which account?" and nothing else has to go looking for the
+    dialog to find out what the options are.
+    """
+    parts = [question]
+
+    if choices:
+        numbered = ", ".join(
+            f"{index}: {label}" for index, (_, label) in enumerate(choices, 1)
+        )
+        parts.append(f"Choices: {numbered}.")
+    elif "yes_no" in kinds:
+        parts.append("Answer yes or no.")
+    elif "numeric" in kinds:
+        parts.append("Answer with a number.")
+    else:
+        parts.append("Type an answer.")
+
+    return " ".join(parts)
+
+
+def _label_for(choices: list[tuple[str, str]], answer: str) -> str:
+    """
+    The label matching an answer, or the answer itself.
+
+    Confirming back with the label rather than the value is what makes the
+    confirmation useful: a producer's value may be "acct_7821" where the label
+    was "Current account", and reading the value back tells the user nothing
+    about what they just chose.
+    """
+    for value, label in choices:
+        if value == answer:
+            return label
+    return answer
+
+
 class NarratorEventHandler:
     """
     Translates AAEP events into announcement requests and confirmation
@@ -117,12 +225,14 @@ class NarratorEventHandler:
         announce: AnnouncerCallback,
         reply: ReplyCallback,
         confirm_dialog: ConfirmCallback | None = None,
+        clarify_dialog: ClarifyCallback | None = None,
         config: Configuration | None = None,
     ):
         self.config = config or Configuration()
         self._announce_callback = announce
         self._reply = reply
         self._confirm_dialog = confirm_dialog
+        self._clarify_dialog = clarify_dialog
         #: Rate for the event currently being handled, set by handle().
         self._rate_wpm: int | None = None
 
@@ -248,14 +358,81 @@ class NarratorEventHandler:
         )
 
     def _on_awaiting_clarification(self, event, text, priority) -> None:
+        """
+        Ask the user the producer's question and send the answer back.
+
+        The shape mirrors _on_awaiting_confirmation, because the two are the
+        same problem: the agent has stopped and is waiting for a person. The
+        differences are that the answer is text rather than a decision, and
+        that declining to answer is a legitimate outcome rather than a
+        rejection, because the producer advertised a default_response.
+        """
         question = event.get("question", text or "Clarification needed.")
-        # For the prototype, we don't implement a full clarification dialog.
-        # We announce the question and let the user respond through whatever
-        # configured input channel exists. Future versions: open a text-input
-        # dialog with options as buttons.
+        reply_token = event.get("reply_token", "")
+        timeout = event.get("timeout_seconds", 300)
+
+        if not reply_token:
+            # Nothing to answer with. Announced anyway, because a user hearing
+            # a question with no way to answer is still better informed than a
+            # user hearing silence, and the producer is the one at fault.
+            logger.warning(
+                "awaiting.clarification without reply_token; announcing the "
+                "question but no answer can be sent"
+            )
+            self._announce(
+                f"{question} The producer sent no reply token, so an answer "
+                "cannot be sent back.",
+                AnnouncementPriority.ASSERTIVE,
+            )
+            return
+
+        choices = _parse_choices(event)
+        kinds = _parse_response_kinds(event)
+
+        # Announced before the dialog opens, so Narrator surfaces the question
+        # whether or not the dialog gets focus.
         self._announce(
-            f"{question} (A clarification reply is not yet implemented.)",
+            _clarification_announcement(question, choices, kinds),
             AnnouncementPriority.ASSERTIVE,
+        )
+
+        if self._clarify_dialog is None:
+            # No way to ask. The producer's default_response applies on
+            # timeout, so the honest thing is to say nothing back and let that
+            # happen, rather than inventing an answer.
+            default = event.get("default_response")
+            logger.warning(
+                "No clarification dialog available; sending no answer. The "
+                "producer's default_response (%r) applies after %ss.",
+                default, timeout,
+            )
+            self._announce(
+                "No way to answer is configured. The agent will use its own "
+                + (f"default, {default}, " if default else "default ")
+                + f"after {timeout} seconds.",
+                AnnouncementPriority.POLITE,
+            )
+            return
+
+        answer = self._clarify_dialog(question, choices, kinds, timeout)
+
+        if answer is None:
+            logger.info("User gave no clarification answer; sending none")
+            self._announce(
+                "No answer sent. The agent will use its own default.",
+                AnnouncementPriority.POLITE,
+            )
+            return
+
+        self._reply(reply_token, "clarification.reply", {"response": answer})
+
+        # Confirmed back to the user. A reply that silently went nowhere is
+        # indistinguishable from one that was never sent, and for somebody who
+        # cannot see the screen that is the whole difference.
+        label = _label_for(choices, answer)
+        self._announce(
+            f"Answer sent: {label}.",
+            AnnouncementPriority.POLITE,
         )
 
     def _on_handoff_requested(self, event, text, priority) -> None:

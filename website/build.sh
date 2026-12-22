@@ -15,9 +15,11 @@ warn() { echo "[warn]  $1"; }
 err() { echo "[err]   $1" >&2; }
 
 CLEAN=0
+NO_DEMO=0
 for arg in "$@"; do
   case "$arg" in
     --clean) CLEAN=1 ;;
+    --no-demo) NO_DEMO=1 ;;
   esac
 done
 
@@ -35,6 +37,34 @@ if [[ "$CLEAN" -eq 1 ]]; then
 fi
 
 mkdir -p "$DIST"
+
+# The demo page is a React bundle, so it needs Node where the rest of this
+# script needs Python. It is built here, after any --clean and before anything
+# else writes into dist, because its bundler empties its own output directory.
+#
+# --no-demo is for a docs-only local build. It is not for CI: a site that
+# ships without the demo ships a dead link from the front page, and
+# scripts/check-site-links would catch that only if somebody ran it.
+DEMO_SRC="$ROOT/examples/subscribers/web-subscriber-react"
+if [[ "$NO_DEMO" -eq 1 ]]; then
+  warn "Skipping the demo page (--no-demo). The site will have a dead link to /demo/."
+elif ! command -v npm >/dev/null 2>&1; then
+  err "npm is required to build the demo page at /demo/."
+  err "Install Node, or pass --no-demo for a docs-only build."
+  exit 1
+else
+  log "Building the subscriber demo page"
+  if [[ ! -d "$DEMO_SRC/node_modules" ]]; then
+    log "  installing the subscriber's dependencies"
+    ( cd "$DEMO_SRC" && npm ci --silent )
+  fi
+  ( cd "$DEMO_SRC" && npm run build:demo --silent )
+  if [[ ! -f "$DIST/demo/index.html" ]]; then
+    err "The demo build reported success but wrote no $DIST/demo/index.html."
+    exit 1
+  fi
+  log "  ✓ demo/index.html"
+fi
 
 log "Copying static assets"
 mkdir -p "$DIST/styles"

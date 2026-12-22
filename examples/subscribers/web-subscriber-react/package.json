@@ -24,14 +24,12 @@
     "agent"
   ],
   "type": "module",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.mjs",
+  "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
+      "import": "./dist/index.js"
     },
     "./styles.css": "./dist/styles.css"
   },
@@ -42,11 +40,12 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-styles.mjs",
     "dev": "vite",
     "test": "vitest run",
     "lint": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:demo": "vite build --config vite.demo.config.ts"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",
