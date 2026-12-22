@@ -26,7 +26,10 @@ from typing import Any, Iterator, TextIO
 
 try:
     from jsonschema import Draft202012Validator, RefResolver
-    from jsonschema.exceptions import ValidationError
+    # Imported for the side effect of proving it is there. A jsonschema whose
+    # exceptions module will not load should fail on this line, with the
+    # message below, rather than part way through the first validation.
+    from jsonschema.exceptions import ValidationError  # noqa: F401
 except ImportError as e:
     print(f"jsonschema is required: pip install jsonschema (got: {e})", file=sys.stderr)
     sys.exit(2)

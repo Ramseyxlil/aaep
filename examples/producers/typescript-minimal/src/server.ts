@@ -118,6 +118,52 @@ const ALLOWED_ORIGINS: ReadonlySet<string> = new Set(
         .filter((o) => o.length > 0),
 );
 
+/**
+ * Longest an untrusted value is allowed to be in one log line. An Origin is a
+ * scheme, a host and a port; anything longer is either a mistake or an attempt
+ * to push other lines out of view.
+ */
+const MAX_LOGGED_CHARS = 128;
+
+/**
+ * Render an inbound value so it cannot forge a log line.
+ *
+ * A refused request is logged with the Origin it sent, which the sender
+ * chooses. A value carrying a newline writes a second line into the output,
+ * and a reader or a log shipper has no way to tell it from a line this server
+ * wrote. Unprintable characters, which includes the bidirectional overrides,
+ * are named rather than emitted, and the result is truncated.
+ *
+ * Kept in step with safe_for_log in http_safety.py.
+ */
+function safeForLog(value: string | undefined): string {
+    if (value === undefined) return "<none>";
+    let cleaned = "";
+    for (const char of value) {
+        const point = char.codePointAt(0) ?? 0;
+        // Control characters, the C1 range, and the format characters that
+        // reorder text. Everything else goes through unchanged, so a host name
+        // in any script still reads as itself.
+        const unprintable =
+            point < 0x20
+            || (point >= 0x7f && point <= 0x9f)
+            || (point >= 0x200e && point <= 0x200f)
+            || (point >= 0x202a && point <= 0x202e)
+            || (point >= 0x2066 && point <= 0x2069);
+        if (!unprintable) {
+            cleaned += char;
+        } else if (point <= 0xff) {
+            cleaned += `\\x${point.toString(16).padStart(2, "0")}`;
+        } else {
+            cleaned += `\\u${point.toString(16).padStart(4, "0")}`;
+        }
+    }
+    if (cleaned.length > MAX_LOGGED_CHARS) {
+        cleaned = `${cleaned.slice(0, MAX_LOGGED_CHARS)}... (${value.length} characters)`;
+    }
+    return cleaned;
+}
+
 function originAllowed(origin: string | undefined): boolean {
     if (origin === undefined) return true;
     return ALLOWED_ORIGINS.has(origin.replace(/\/$/, ""));
@@ -159,8 +205,8 @@ async function main(): Promise<void> {
             // 403 rather than a quiet CORS failure, so the refusal shows up
             // in this server's own output and not only in a browser console.
             console.error(
-                `Refused a request from origin ${origin}. ` +
-                "Set AAEP_ALLOW_ORIGIN to permit it.",
+                `Refused a request from origin ${safeForLog(origin)} to ` +
+                `${safeForLog(req.url)}. Set AAEP_ALLOW_ORIGIN to permit it.`,
             );
             res.writeHead(403, {
                 "Content-Type": "application/json",
@@ -261,6 +307,30 @@ async function main(): Promise<void> {
 
                 const msgType = body.type;
 
+                // When the reply names a session, it is checked against the
+                // session the confirmation was raised in. A reply that names
+                // the wrong one is not an answer to this question.
+                const sessionId = typeof body.session_id === "string"
+                    ? body.session_id
+                    : undefined;
+
+                // 409 rather than 200. submitReply refuses an unknown token, a
+                // token whose window has closed, a second reply to a question
+                // already answered, and a reply naming a different session.
+                // Reporting every one of those as "received" told a subscriber
+                // its answer had been recorded when it had not, and left the
+                // user believing they had approved or refused something.
+                const refuse = (): void => {
+                    res.writeHead(409, {
+                        ...corsHeaders(origin),
+                        "Content-Type": "application/json",
+                    });
+                    res.end(JSON.stringify({
+                        error: "reply_token is unknown, expired, already "
+                            + "answered, or belongs to another session",
+                    }));
+                };
+
                 if (msgType === "confirmation.reply") {
                     const decision = body.decision;
                     if (decision !== "accept" && decision !== "reject") {
@@ -271,7 +341,10 @@ async function main(): Promise<void> {
                         res.end(JSON.stringify({ error: "decision must be accept or reject" }));
                         return;
                     }
-                    emitter.submitReply(replyToken, decision);
+                    if (!emitter.submitReply(replyToken, decision, sessionId)) {
+                        refuse();
+                        return;
+                    }
                     res.writeHead(200, {
                         ...corsHeaders(origin),
                         "Content-Type": "application/json",
@@ -282,15 +355,20 @@ async function main(): Promise<void> {
 
                 if (msgType === "clarification.reply") {
                     const response = body.response;
-                    if (response === undefined) {
+                    if (typeof response !== "string") {
                         res.writeHead(400, {
                             ...corsHeaders(origin),
                             "Content-Type": "application/json",
                         });
-                        res.end(JSON.stringify({ error: "response field required" }));
+                        res.end(JSON.stringify({
+                            error: "response must be a string",
+                        }));
                         return;
                     }
-                    emitter.submitReply(replyToken, String(response));
+                    if (!emitter.submitReply(replyToken, response, sessionId)) {
+                        refuse();
+                        return;
+                    }
                     res.writeHead(200, {
                         ...corsHeaders(origin),
                         "Content-Type": "application/json",

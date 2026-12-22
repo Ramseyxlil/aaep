@@ -37,7 +37,7 @@ from aaep_minimal_producer.emitter import (
     safe_args_summary,
 )
 
-from aaep_mcp_bridge.risk import RiskAssessment, RiskConfig
+from aaep_mcp_bridge.risk import RiskConfig
 
 
 logger = logging.getLogger("aaep_mcp_bridge.bridge")

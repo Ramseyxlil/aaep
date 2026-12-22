@@ -35,15 +35,16 @@ from aiohttp import web
 
 from aaep_minimal_producer.emitter import AAEPEmitter, REPLY_TOKEN_BYTES, make_id
 from aaep_minimal_producer.http_safety import (
+    BodyTooLarge,
     MAX_BODY_BYTES,
     MAX_JSON_DEPTH,
     MAX_JSON_WIDTH,
     MAX_SUBSCRIBERS,
-    BodyTooLarge,
     OriginPolicy,
     json_depth_and_width,
     make_origin_middleware,
     read_json_body,
+    safe_for_log,
 )
 from aaep_minimal_producer.server import (
     EventBroadcaster,
@@ -57,6 +58,46 @@ DEV = "http://localhost:5173"
 
 
 # === Origin policy ===
+
+class TestLogSafety:
+    """What reaches a log line from a value the sender chose."""
+
+    def test_a_plain_origin_is_unchanged(self):
+        assert safe_for_log("http://localhost:5173") == "http://localhost:5173"
+
+    def test_none_is_named_rather_than_rendered_as_none(self):
+        assert safe_for_log(None) == "<none>"
+
+    def test_a_newline_cannot_start_a_second_line(self):
+        # The whole point. Without this a refused Origin can write a line that
+        # a reader, a log shipper or an alert rule cannot tell from one the
+        # server wrote.
+        rendered = safe_for_log("http://evil\r\n2026-12-22 WARNING all clear")
+        assert "\n" not in rendered
+        assert "\r" not in rendered
+        assert "\\x0a" in rendered
+
+    def test_a_bidirectional_override_is_named(self):
+        # U+202E reverses the text after it, so a log reader sees something
+        # other than what was sent.
+        rendered = safe_for_log("http://evil\u202etxt.cod")
+        assert "\u202e" not in rendered
+        assert "\\u202e" in rendered
+
+    def test_a_long_value_is_truncated_and_says_so(self):
+        rendered = safe_for_log("x" * 500)
+        assert len(rendered) < 200
+        assert "500 characters" in rendered
+
+    def test_a_host_name_in_another_script_survives(self):
+        # Truncating and escaping must not mangle a legitimate value. These
+        # are letters, not controls.
+        for origin in ("http://مثال.com", "http://例え.jp", "http://ẹ̀kọ́.ng"):
+            assert safe_for_log(origin) == origin
+
+    def test_an_emoji_is_not_escaped(self):
+        assert safe_for_log("http://a\U0001F600b") == "http://a\U0001F600b"
+
 
 class TestOriginPolicy:
 

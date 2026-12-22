@@ -25,7 +25,6 @@ import pytest
 from aaep_anthropic_sdk.adapter import (
     HIGH_RISK_TOOLS,
     AnthropicAAEPAdapter,
-    ToolHandler,
     make_adapter,
 )
 

@@ -34,7 +34,6 @@ try:
     import speech
     import addonHandler
     import ui
-    import gui
     from scriptHandler import script
     from logHandler import log as nvda_log
     HAS_NVDA = True
@@ -231,7 +230,6 @@ class GlobalPlugin(_BASE_CLASS):
         if HAS_NVDA:
             # In a real NVDA integration this would open a dialog; for the
             # prototype we use a stub.
-            from gui.message import messageBox
             ui.message("The clarification dialog is not yet implemented.")
 
     @script(

@@ -14,7 +14,7 @@
  * language features.
  */
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import type {
     AAEPEvent,
 
@@ -34,13 +34,73 @@ import {
 
 const ID_PREFIX_PATTERN = /^[a-z]+$/;
 
+/**
+ * Random bytes behind a reply token.
+ *
+ * An event id only has to be unique. A reply token is the thing standing
+ * between a high-risk irreversible tool call and its execution, so it has to
+ * be unguessable as well, and it is issued with twice the entropy of an id.
+ *
+ * Kept in step with REPLY_TOKEN_BYTES in emitter.py.
+ */
+const REPLY_TOKEN_BYTES = 16;
+
 export function makeId(prefix: string): string {
     if (!ID_PREFIX_PATTERN.test(prefix)) {
         throw new Error(
             `ID prefix must be lowercase letters only, got ${JSON.stringify(prefix)}`,
         );
     }
-    return `${prefix}_${randomBytes(8).toString("hex")}`;
+    const bytes = prefix === "rpl" ? REPLY_TOKEN_BYTES: 8;
+    return `${prefix}_${randomBytes(bytes).toString("hex")}`;
+}
+
+/**
+ * Compare two tokens without letting the time taken say how much matched.
+ *
+ * timingSafeEqual throws when the lengths differ, which is itself a length
+ * oracle, so both sides are hashed to a fixed width first. The lengths of
+ * these tokens are not secret, but the comparison should not depend on the
+ * content either.
+ */
+function tokensMatch(a: string, b: string): boolean {
+    if (typeof a !== "string" || typeof b !== "string") return false;
+    const left = Buffer.from(a, "utf8");
+    const right = Buffer.from(b, "utf8");
+    if (left.length !== right.length) {
+        // Still compare, so the refusal costs the same as a mismatch.
+        timingSafeEqual(left, left);
+        return false;
+    }
+    return timingSafeEqual(left, right);
+}
+
+/**
+ * One outstanding confirmation or clarification, and what answers it.
+ *
+ * A reply token is only meaningful alongside what it was issued for. Holding
+ * the session, the event and the deadline next to the token is what lets
+ * submitReply refuse a reply that names the wrong session, arrives after the
+ * window the producer advertised, or is the second reply to a question that
+ * has already been answered.
+ *
+ * Kept in step with PendingReply in emitter.py.
+ */
+interface PendingReply {
+    /** The session the confirmation was raised in. */
+    sessionId: string;
+    /** The event that carried the token, so a reply can be traced to it. */
+    eventId: string;
+    /** Deadline in milliseconds since the epoch, from Date.now(). */
+    expiresAt: number;
+    /** Set once a decision arrives. First writer wins. */
+    decision: string | null;
+    /** Resolves the promise waitForDecision is awaiting. */
+    resolve: (decision: string) => void;
+    /** Rejects it, when the window closes with no answer. */
+    reject: (reason: Error) => void;
+    /** The promise itself, so waitForDecision can be called more than once. */
+    promise: Promise<string>;
 }
 
 
@@ -331,7 +391,7 @@ export class AAEPEmitter {
     private readonly sendEvent: (event: AAEPEvent) => void | Promise<void>;
     private readonly producerInfo: Producer;
     private readonly sequenceNumbers: Map<string, number> = new Map();
-    private readonly replyResolvers: Map<string, (decision: string) => void> = new Map();
+    private readonly pending: Map<string, PendingReply> = new Map();
 
     constructor(options: AAEPEmitterOptions) {
         this.sendEvent = options.sendEvent;
@@ -590,17 +650,18 @@ export class AAEPEmitter {
         }
 
         const replyToken = makeId("rpl");
-        const promise = new Promise<string>((resolve) => {
-            this.replyResolvers.set(replyToken, resolve);
+        const timeoutSeconds = opts.timeoutSeconds ?? 300;
+        const eventId = makeId("evt");
+        this.registerPending(replyToken, {
+            sessionId: opts.sessionId,
+            eventId,
+            timeoutSeconds,
         });
-        // Store the promise via the resolver map; expose waitForDecision separately
-        (this as any)._pendingReplies = (this as any)._pendingReplies ?? new Map();
-        (this as any)._pendingReplies.set(replyToken, promise);
 
         this.emit({
             "@context": AAEP_CONTEXT_URL,
             type: "aaep:agent.awaiting.confirmation",
-            event_id: makeId("evt"),
+            event_id: eventId,
             session_id: opts.sessionId,
             sequence_number: this.nextSeq(opts.sessionId),
             timestamp: nowIso(),
@@ -609,7 +670,7 @@ export class AAEPEmitter {
             action: opts.action,
             consequence: opts.consequence,
             reply_token: replyToken,
-            timeout_seconds: opts.timeoutSeconds ?? 300,
+            timeout_seconds: timeoutSeconds,
             default_decision: defaultDecision,
             risk_level: riskLevel,
             irreversible: irreversible,
@@ -619,24 +680,131 @@ export class AAEPEmitter {
         return replyToken;
     }
 
-    submitReply(replyToken: string, decision: string): boolean {
-        const resolver = this.replyResolvers.get(replyToken);
-        if (!resolver) return false;
-        resolver(decision);
-        this.replyResolvers.delete(replyToken);
+    /** Tokens with an open window and no answer yet. For tests and transports. */
+    pendingReplyTokens(): string[] {
+        this.expirePending();
+        return [...this.pending.keys()];
+    }
+
+    /** The session a token was issued in, or undefined if it is not current. */
+    pendingReplySession(replyToken: string): string | undefined {
+        this.expirePending();
+        return this.lookupPending(replyToken)?.[1].sessionId;
+    }
+
+    private registerPending(
+        replyToken: string,
+        opts: { sessionId: string; eventId: string; timeoutSeconds: number },
+    ): void {
+        this.expirePending();
+        let resolve!: (decision: string) => void;
+        let reject!: (reason: Error) => void;
+        const promise = new Promise<string>((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        // Nothing awaits this promise until waitForDecision is called, and an
+        // unhandled rejection would take the process down in the meantime.
+        promise.catch(() => undefined);
+        this.pending.set(replyToken, {
+            sessionId: opts.sessionId,
+            eventId: opts.eventId,
+            expiresAt: Date.now() + opts.timeoutSeconds * 1000,
+            decision: null,
+            resolve,
+            reject,
+            promise,
+        });
+    }
+
+    /** Drop every token whose advertised window has closed. */
+    private expirePending(): void {
+        const now = Date.now();
+        for (const [token, record] of [...this.pending]) {
+            if (record.expiresAt <= now && record.decision === null) {
+                this.pending.delete(token);
+                record.reject(new Error(
+                    "The confirmation window closed with no reply; the "
+                    + "default decision applies.",
+                ));
+            }
+        }
+    }
+
+    /**
+     * Find the record for a token, comparing in constant time.
+     *
+     * A Map lookup would be faster. It also compares the caller's string
+     * against stored keys in a way whose timing depends on how much of the
+     * token matched, and this token is the thing standing between a high-risk
+     * irreversible call and its execution.
+     */
+    private lookupPending(replyToken: string): [string, PendingReply] | undefined {
+        if (typeof replyToken !== "string" || replyToken.length === 0) {
+            return undefined;
+        }
+        for (const [known, record] of this.pending) {
+            if (tokensMatch(known, replyToken)) {
+                return [known, record];
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * Record a decision against an outstanding reply token.
+     *
+     * Returns true when the decision was accepted and false when it was not,
+     * so a transport can answer the subscriber honestly rather than always
+     * reporting success.
+     *
+     * A reply is refused when the token is unknown, when its window has
+     * closed, when it has already been answered, or when sessionId is given
+     * and names a different session from the one the confirmation was raised
+     * in. The first accepted reply wins.
+     *
+     * Kept in step with submit_reply in emitter.py.
+     */
+    submitReply(replyToken: string, decision: string, sessionId?: string): boolean {
+        this.expirePending();
+        const found = this.lookupPending(replyToken);
+        if (found === undefined) {
+            console.warn("Reply refused: unknown or expired reply token.");
+            return false;
+        }
+        const [, record] = found;
+
+        if (sessionId !== undefined && !tokensMatch(record.sessionId, sessionId)) {
+            console.warn(
+                "Reply refused: the reply names a different session from the "
+                + "confirmation it claims to answer.",
+            );
+            return false;
+        }
+
+        if (record.decision !== null) {
+            console.warn("Reply refused: this confirmation has already been answered.");
+            return false;
+        }
+
+        record.decision = decision;
+        record.resolve(decision);
         return true;
     }
 
     async waitForDecision(replyToken: string): Promise<string> {
-        const pending = (this as any)._pendingReplies as Map<string, Promise<string>>;
-        const promise = pending?.get(replyToken);
-        if (!promise) {
-            throw new Error(`Unknown reply_token: ${replyToken}`);
+        this.expirePending();
+        const found = this.lookupPending(replyToken);
+        if (found === undefined) {
+            throw new Error("Unknown or expired reply_token.");
         }
+        const [token, record] = found;
         try {
-            return await promise;
+            return await record.promise;
         } finally {
-            pending.delete(replyToken);
+            // Single use. The token is spent whether the answer arrived or the
+            // window closed, so a replay of the same token finds nothing.
+            this.pending.delete(token);
         }
     }
 
