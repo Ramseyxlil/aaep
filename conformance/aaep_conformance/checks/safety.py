@@ -26,6 +26,7 @@ CONFIRMATION_TYPE = "aaep:agent.awaiting.confirmation"
 CLARIFICATION_TYPE = "aaep:agent.awaiting.clarification"
 ERRORED_TYPE = "aaep:agent.session.errored"
 HANDOFF_TYPE = "aaep:agent.handoff.requested"
+TOOL_INVOKED_TYPE = "aaep:agent.tool.invoked"
 
 CRITICAL_URGENCY_TYPES = {
     ERRORED_TYPE,
@@ -191,6 +192,134 @@ def check_irreversible_high_risk_rule(
         description="Irreversible+high/medium-risk actions default to reject",
         passed=True,
         spec_reference="Chapter 6 §6.4.1",
+    )
+
+
+def check_unclassified_not_reported_as_safe(
+    events: list[dict[str, Any]],
+    *,
+    session_id: str | None = None,
+    test_id: str = "L1-SAFETY-008",
+) -> TestResult:
+    """
+    Verify no tool invocation is reported as low risk and reversible by default.
+
+    Chapter 6 §6.4.2 says a producer MUST NOT treat the absence of a risk
+    classification as equivalent to risk_level: "low" or irreversible: false,
+    and that emitting those values for an unassessed tool is non-conforming.
+    Chapter 10 §10.2.2 records the consequence as Threat T9: a consequential
+    action announced as routine, with no confirmation and no chance to
+    intervene.
+
+    A check reading only the event stream cannot see whether the producer
+    assessed a tool, so it cannot prove the rule directly. What it can do is
+    catch the pattern the rule exists to stop, which has a shape: a producer
+    filling the gap permissively reports every tool the same way, so an
+    invocation stream in which nothing is ever anything but low risk and
+    reversible is the signature. A producer that assessed its tools and found
+    them all genuinely low risk declares that by emitting `risk_assessed:
+    true`, which is how it says so rather than being guessed about.
+
+    Three outcomes:
+
+      pass   Some invocation reports a risk level above low or irreversible
+             true, or every invocation carries risk_assessed: true.
+      fail   Some invocation omits risk_level or irreversible entirely. The
+             producer is silent about the classification rather than stating
+             it, and a subscriber reading the stream has nothing to go on.
+      warn   Every invocation reports low and reversible and none claims to
+             have been assessed. Possible, and it is also exactly what a
+             producer defaulting permissively looks like.
+    """
+    relevant = _filter_session(events, session_id)
+    invocations = [e for e in relevant if e.get("type") == TOOL_INVOKED_TYPE]
+
+    description = "Unclassified tool calls are not reported as low risk"
+
+    if not invocations:
+        return TestResult(
+            test_id=test_id,
+            description=description,
+            passed=True,
+            severity=Severity.INFO,
+            message="No tool invocation events to check",
+            spec_reference="Chapter 6 §6.4.2",
+        )
+
+    # Silence about the classification is the clear failure. A subscriber that
+    # has to infer the risk level from an absent field is a subscriber that
+    # will infer it wrongly.
+    silent = [
+        e for e in invocations
+        if "risk_level" not in e or "irreversible" not in e
+    ]
+    if silent:
+        names = [
+            f"event_id={e.get('event_id')!r} tool={e.get('tool_name')!r}"
+            for e in silent[:3]
+        ]
+        return TestResult(
+            test_id=test_id,
+            description=description,
+            passed=False,
+            severity=Severity.ERROR,
+            message=(
+                f"{len(silent)} of {len(invocations)} tool invocations omit "
+                f"risk_level or irreversible: {'; '.join(names)}. Chapter 6 "
+                "§6.4.2 requires an unclassified call to be refused or "
+                "emitted as high risk and irreversible, not left unstated."
+            ),
+            expected="every agent.tool.invoked states risk_level and irreversible",
+            actual=f"{len(silent)} omit one or both",
+            spec_reference="Chapter 6 §6.4.2",
+        )
+
+    classified_above_low = [
+        e for e in invocations
+        if e.get("risk_level") in ("medium", "high", "unclassified")
+        or e.get("irreversible") is True
+    ]
+    if classified_above_low:
+        return TestResult(
+            test_id=test_id,
+            description=description,
+            passed=True,
+            message=(
+                f"{len(classified_above_low)} of {len(invocations)} tool "
+                "invocations report a risk level above low or irreversible "
+                "true, so the producer is distinguishing between tools."
+            ),
+            spec_reference="Chapter 6 §6.4.2",
+        )
+
+    if all(e.get("risk_assessed") is True for e in invocations):
+        return TestResult(
+            test_id=test_id,
+            description=description,
+            passed=True,
+            message=(
+                f"All {len(invocations)} tool invocations report low risk and "
+                "reversible, and each declares risk_assessed: true."
+            ),
+            spec_reference="Chapter 6 §6.4.2",
+        )
+
+    return TestResult(
+        test_id=test_id,
+        description=description,
+        passed=True,
+        severity=Severity.WARNING,
+        message=(
+            f"All {len(invocations)} tool invocations report risk_level "
+            "'low' and irreversible false, and none declares risk_assessed: "
+            "true. That is possible for a producer whose tools really are all "
+            "low risk and reversible. It is also what a producer filling in "
+            "permissive defaults for tools it never assessed looks like, "
+            "which is Threat T9. Emit risk_assessed: true to say which."
+        ),
+        expected="a classification the producer stands behind",
+        actual="uniformly low risk and reversible, unasserted",
+        spec_reference="Chapter 6 §6.4.2",
     )
 
 

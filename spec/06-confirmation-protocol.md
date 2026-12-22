@@ -154,7 +154,21 @@ The `default_decision` field of an `agent.awaiting.confirmation` event determine
 
 A producer that emits a confirmation event with `default_decision: "accept"` for an irreversible high-risk action is non-conforming. Conformance test suites MUST detect this and flag it as a violation.
 
-### 6.4.2 Timeout duration recommendations
+### 6.4.2 Unclassified actions
+
+*Added in 1.1.0 by [ACP-0003](../governance/proposals/ACP-0003-fail-closed-classification.md).*
+
+A producer MUST NOT treat the absence of a risk classification as equivalent to `risk_level: "low"` or `irreversible: false`.
+
+Where a producer cannot determine a tool's risk level or reversibility, it MUST either refuse the invocation or emit `agent.awaiting.confirmation` with `risk_level: "high"`, `irreversible: true`, and `default_decision: "reject"`.
+
+A producer MAY offer a configuration option that disables this behaviour. Where it does, the option MUST be documented as disabling a safety control and SHOULD log a warning on each affected invocation.
+
+A producer that emits `agent.tool.invoked` with `risk_level: "low"` and `irreversible: false` is asserting that the tool was assessed and found to be low risk and reversible. Emitting those values as a fallback for an unassessed tool is non-conforming.
+
+The rule exists because §6.4.1 is keyed on `irreversible` and `risk_level` and is silent on their absence, and every producer that filled the gap filled it permissively. The result was that the confirmation safeguard never fired for the one category of call nobody had assessed, which is the category where it matters most. This is Threat T9 in Chapter 10 §10.2.2, and it needs no attacker: it happens whenever an agent is handed a tool the integrator did not classify, which is the normal case for tools discovered at runtime.
+
+### 6.4.3 Timeout duration recommendations
 
 The following are informative recommendations for `timeout_seconds`
 | Action type | Recommended timeout |
@@ -166,7 +180,7 @@ The following are informative recommendations for `timeout_seconds`
 
 Subscribers MAY request longer timeouts through extension capabilities (e.g., users with motor disabilities may need more time to respond). Producers SHOULD honor reasonable timeout extension requests.
 
-### 6.4.3 Timeout countdown visibility
+### 6.4.4 Timeout countdown visibility
 
 Producers SHOULD emit periodic `agent.progress.updated` events during long timeouts to keep the user aware of remaining time, especially for timeouts exceeding 60 seconds. The recommended cadence is one update at 50% of timeout remaining and one at 10% remaining.
 
