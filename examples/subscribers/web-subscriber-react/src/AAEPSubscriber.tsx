@@ -356,7 +356,7 @@ function ClarificationDialog({
           ))}
         </ul>
       ): (
-        <p>(Awaiting clarification: free-form input not yet implemented in v0.1)</p>
+        <p>(Awaiting clarification: free-form input is not yet implemented)</p>
       )}
     </div>
   );

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aaep-minimal-producer"
-version = "1.0.0"
+version = "1.0.1"
 description = "Reference AAEP producer example: minimal implementation in pure Python"
 readme = "README.md"
 requires-python = ">=3.10"

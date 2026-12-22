@@ -19,6 +19,39 @@ The process for proposing changes is documented in [governance/CONTRIBUTING.md](
 Changes prepared for the next release will be listed here. When a release is cut, this section is renamed to the new version number and a fresh `[Unreleased]` block is created above it.
 
 ### Added
+- *Nothing yet.*
+
+### Changed
+- *Nothing yet.*
+
+### Deprecated
+- *Nothing yet.*
+
+### Removed
+- *Nothing yet.*
+
+### Fixed
+- *Nothing yet.*
+
+### Security
+- *Nothing yet.*
+
+---
+
+## [1.0.1] - 2026-12-22
+
+A correctness and safety release. The specification, the schemas and the wire
+format are unchanged: every implementation that conformed to 1.0.0 still
+conforms. What changed is that several of the reference implementations did
+not do what 1.0.0 said they did.
+
+Two of those matter most. Unclassified tool calls were treated as safe rather
+than as unexamined, so the confirmation safeguard never saw the calls whose
+consequences nobody had assessed. And `aaep-validate`, installed from PyPI,
+could not validate anything at all, because the published wheel shipped
+without the schemas and the names it looked for did not exist.
+
+### Added
 - `governance/COMMUNITY_NORMS.md`, holding the accessibility-specific community
   norms and the confidentiality commitments that apply alongside the Code of
   Conduct. `CODE_OF_CONDUCT.md` is now the Contributor Covenant 2.1 with only
@@ -33,9 +66,38 @@ Changes prepared for the next release will be listed here. When a release is cut
   `scripts/sync-community-files`.
 - `codemeta.json`, matching `CITATION.cff`.
 - `website/src/.well-known/security.txt`, per RFC 9116.
+- Tests for the six packages that had none: the CLI debug subscriber, the
+  Narrator bridge, the NVDA add-on, the OpenTelemetry bridge, the multilingual
+  extension and the React web subscriber. 835 tests in all, covering which
+  ARIA live region a summary reaches, whether a confirmation gesture answers
+  the request the user was just read, and whether a Yoruba tone mark survives
+  on its way to a speech engine. None of them need NVDA, Narrator, Windows or
+  a screen reader running.
+- Tests for `aaep-validate`, which had none. One of them walks the schema map
+  and asserts every file it names exists, which is the check that was missing
+  when the broken map shipped.
+- Tests for `aaep-capture` and `aaep-replay`, which had none, including a
+  round trip that captures a live stream, validates it, replays it and
+  captures it again.
+- New CI workflow `Package Tests`, which runs every package's test suite.
+  Before it, CI ran two of the fourteen suites in the repository.
+- New CI job `Installed wheels carry the schemas`, which builds each wheel,
+  installs it in a clean environment outside the repository and runs the tools
+  from there. Run inside a checkout, both packages fall back to the
+  repository's `schemas/` directory, which is what hid the packaging bug.
+- `scripts/check-installed-wheels`, the script that job runs.
+- Documentation for `aaep-capture` and `aaep-replay`, which were listed as
+  released but never described.
 
 ### Changed
-- *Nothing yet.*
+- Every package version is now 1.0.1. `aaep-narrator-bridge` and the NVDA
+  add-on were still at 0.1.0, two versions behind the rest of the repository
+  and behind the protocol they implement.
+- The Node version in CI is now 22 rather than 20.
+- Library dependency ranges were raised across every package to clear all 54
+  open advisories. Both npm lockfiles were regenerated and now report no
+  vulnerabilities; the `npm audit` jobs no longer carry `continue-on-error`
+  and are required checks.
 
 ### Deprecated
 - *Nothing yet.*
@@ -44,6 +106,34 @@ Changes prepared for the next release will be listed here. When a release is cut
 - *Nothing yet.*
 
 ### Fixed
+- `aaep-validate` could not validate any event. All twelve entries in its
+  schema map named files that do not exist, such as
+  `agent_session_started.json` for a file called
+  `core/agent.session.started.schema.json`, so every validation ended in
+  `FileNotFoundError`. The map is now derived from the event type names, and
+  the envelope `$ref` resolves, so envelope-level fields are checked instead
+  of being reported as unresolvable.
+- The `aaep-tools` and `aaep-conformance` wheels shipped without a single
+  schema. `package-data` declared `schemas/*.json` for a directory that was
+  never created, and both packages fall back to the repository's `schemas/`
+  directory, so every test and every local run found the schemas through the
+  fallback. Installed from PyPI, with no checkout above it, neither package
+  could load the envelope schema. Both now copy the repository schemas into
+  the package at build time, from the one committed copy.
+- The React subscriber's confirmation dialog said "Auto-rejects in 2:30" and
+  then did nothing when the countdown reached zero. Someone who reads slowly,
+  or who stepped away, came back to a dialog past its deadline and an agent
+  still waiting. It now rejects when the countdown ends.
+- The CLI debug subscriber built reply timestamps with `datetime.utcnow()`,
+  which is deprecated and returns a time with no timezone attached. Replies
+  now carry timezone-aware UTC.
+- `recommended_pace` in the multilingual extension returned the pace table's
+  own dictionary, so a subscriber clamping the default to its speech engine's
+  range changed the recommendation for every other caller in the process.
+- The Narrator bridge, the NVDA add-on and the React subscriber each told
+  users a feature was "not yet implemented in v0.1", a version that no longer
+  exists. The features are still missing; the sentences no longer name a
+  version.
 - The Pages deploy no longer drops dot-prefixed paths.
   `actions/upload-pages-artifact` defaults `include-hidden-files` to false,
   which adds `--exclude=.[^/]*` to the tar it builds, so `.well-known/` and
@@ -100,9 +190,17 @@ Changes prepared for the next release will be listed here. When a release is cut
   which fail a producer that reports a tool as low risk and reversible while
   also raising a confirmation for the same `tool_call_id`. The contradiction
   shows the reported risk was a default rather than an assessment.
+- The OpenTelemetry bridge recorded an omitted `irreversible` on an
+  `awaiting.confirmation` event as `false`, while recording the same omission
+  on `tool.invoked` as unclassified. An operator reading the trace would have
+  seen an assessment nobody made. Both now report `"unclassified"`.
 - Added property-based tests, driven by Hypothesis, over envelope validation
   and the schema validators, so a malformed or hostile event is reported
   rather than raising out of the validator.
+
+### Credits
+
+- Reported by:
 
 ---
 
@@ -191,10 +289,12 @@ First public release of the Agent Accessibility Event Protocol.
 
 ## Version history summary
 
-| Version | Date       | Status                |
-|---------|------------|-----------------------|
-| 1.0.0   | 2026-06-30 | Initial public release |
+| Version | Date       | Status                           |
+|---------|------------|----------------------------------|
+| 1.0.1   | 2026-12-22 | Correctness and safety release   |
+| 1.0.0   | 2026-06-30 | Initial public release           |
 
 ---
 
+[1.0.1]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.1
 [1.0.0]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.0

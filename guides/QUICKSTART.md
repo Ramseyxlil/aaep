@@ -385,6 +385,9 @@ The [Implementer's Guide](IMPLEMENTERS_GUIDE.md) shows how to add all of these t
 - [Subscribers' Guide](SUBSCRIBERS_GUIDE.md): assistive technology integration patterns
 - Reference examples in [`../examples/subscribers/`](../examples/subscribers/) including an NVDA add-on prototype
 
+**To debug an event stream**
+- [Command line tools](TOOLS_GUIDE.md): validate events, record a live stream, replay it to a subscriber
+
 **To extend AAEP for a specific domain**
 - [Extensions Guide](EXTENSIONS_GUIDE.md): how to publish your own AAEP extension
 - The multilingual African languages extension in [`../examples/extensions/multilingual-african-languages/`](../examples/extensions/multilingual-african-languages/) as a worked template

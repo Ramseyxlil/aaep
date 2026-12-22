@@ -1,147 +1,179 @@
 # AAEP Roadmap
 
-This document describes the planned evolution of the Agent Accessibility Event Protocol. It covers the next 18 months in detail and outlines longer-term goals more loosely.
+This document describes the planned evolution of the Agent Accessibility Event Protocol.
 
 **Roadmap status:** This roadmap is informational, not contractual. Items can be added, reordered, or removed via the ACP process described in [`GOVERNANCE.md`](./GOVERNANCE.md). The version policy in `GOVERNANCE.md` §5 is binding regardless of what this document says.
 
-**Last updated:** June 30, 2026 (v1.0.0 launch)
+**Last updated:** December 22, 2026
 
 ---
 
-## Where we are: v1.0.0 (June 2026)
+## Where we are
 
-Released contents
-- The AAEP v1.0.0 specification (17 chapters + 4 appendices)
-- 21 JSON Schemas (envelope + 12 core events + 4 handshake + 4 context)
-- Conformance suite covering Levels 1-3
-- 5 reference producer implementations (Python: minimal, LangChain, Anthropic SDK, Microsoft Agent Framework; TypeScript: minimal)
-- CLI tools: `aaep-validate`, `aaep-capture`, `aaep-replay`
-- Implementer's Guide, Quickstart Guide, 5 pattern deep dives
+### Released: v1.0.0, June 30, 2026
 
-**Current adoption status:** Pre-launch. The protocol exists; production implementations are forthcoming.
+| | |
+|---|---|
+| Specification | 12 chapters and 4 appendices |
+| Schemas | 18 JSON Schemas (envelope, 12 core events, 5 handshake messages) and one JSON-LD context |
+| Conformance | Suite covering Levels 1, 2 and 3 |
+| Producers | 5 reference implementations: Python minimal, LangChain, Anthropic SDK, Microsoft Agent Framework, TypeScript minimal |
+| Subscribers | 4 reference implementations: CLI debug, NVDA add-on prototype, Narrator bridge prototype, React web subscriber |
+| Bridges | 2: Model Context Protocol, OpenTelemetry |
+| Extensions | 2: multilingual African languages, medical and HIPAA |
+| Tools | `aaep-validate`, `aaep-capture`, `aaep-replay` |
+| Guides | Quickstart, Implementer's, Subscribers', Extensions, Tools, FAQ, 5 pattern deep dives |
 
----
+Earlier versions of this roadmap listed the subscribers, bridges and extensions
+as work planned for Q4 2026 and Q1 2027. They were in the repository at launch
+and are in the v1.0.0 tag. The roadmap was wrong about that, and this table is
+what the tag contains.
 
-## Q3 2026 (June - August 2026): v1.0.x stability
+### In preparation: v1.0.1
 
-**Focus:** Production-hardening through feedback from initial implementers.
+A correctness and safety release. No specification, schema or wire format
+changes: every implementation that conforms to 1.0.0 still conforms. The
+contents are listed in [`CHANGELOG.md`](../CHANGELOG.md). In summary:
 
-Planned in this period
-- **Bug fixes** as discovered by early adopters
-- **Documentation improvements** based on real-world implementation experience
-- **Conformance suite refinements**: additional edge case tests, clearer failure messages
-- **First subscriber reference implementation**: a Python CLI debug subscriber that prints captured AAEP streams in a screen-reader-friendly format
-- **Translation initiatives**: Quickstart Guide translated into Yoruba, Hausa, Igbo, Spanish, Portuguese, French (volunteer-driven; we facilitate, don't gate)
+- Unclassified tool calls now fail closed across every reference producer,
+  bridge and extension, rather than being reported as low risk and reversible.
+- `aaep-validate` can validate again. Its schema map named twelve files that
+  did not exist, and the published wheels shipped without the schemas at all.
+- Tests for the six packages that had none, and a CI workflow that runs every
+  package's suite. Before it, CI ran two of fourteen.
+- Every dependency updated to clear all 54 open advisories.
 
-Patch releases (1.0.1, 1.0.2, etc.) ship as needed. We aim for at most one patch release per month.
+### Adoption
 
-**Will not ship in this period:** New events, new conformance levels, schema changes. We need real implementation experience before evolving the protocol.
+No production implementations are known to the maintainer. The protocol, the
+reference implementations and the conformance suite exist; nothing is known to
+be running in production against real users. If you are using AAEP, saying so
+in a [Discussion](https://github.com/Ramseyxlil/aaep/discussions) is the single
+most useful thing you can do for this roadmap, because several decisions below
+are gated on implementation experience that does not exist yet.
 
----
+### Governance
 
-## Q4 2026 (September - November 2026): v1.1.0: Subscribers and bridges
-
-**Focus:** Demonstrate AAEP works end-to-end by shipping subscriber examples and the first bridges.
-
-Planned for v1.1.0
-- **NVDA add-on prototype**: open-source NVDA add-on that subscribes to AAEP producers and routes events to NVDA's speech engine. This is the first reference subscriber for a major screen reader.
-- **Web subscriber (React)**: a browser-based subscriber suitable for embedding in agent UIs, with ARIA-live region integration.
-- **MCP bridge**: bidirectional bridge between AAEP and the Model Context Protocol. Allows MCP-aware tools to participate in AAEP sessions.
-- **OpenTelemetry bridge**: convert AAEP events to OpenTelemetry spans for unified observability with existing telemetry stacks.
-- **First minor release**: v1.1.0 with any new optional fields needed for subscribers (`pace_wpm` for TTS throttling, `cognitive_load` for verbosity hints, all backward-compatible).
-
-This is the period when AAEP demonstrably becomes a working end-to-end protocol, not just a producer specification.
-
-**Stretch goals (will happen if capacity allows):**
-
-- VoiceOver subscriber prototype (macOS)
-- Orca subscriber prototype (Linux GNOME)
-
----
-
-## Q1 2027 (December 2026 - February 2027): v1.2.0: Extensions ecosystem
-
-**Focus:** Show that AAEP's extension mechanism (`extensions` namespace) works in practice.
-
-Planned for v1.2.0
-- **Multilingual extension (1.0)**: first-class support for non-English languages in event content. Includes
-  - Yoruba, Hausa, Igbo summary translations as canonical examples
-  - Right-to-left language support (Arabic, Hebrew)
-  - Language detection hints
-  - Multi-language fallback chains
-- **Medical extension (1.0)**: AAEP profile for healthcare agents with HIPAA-aware redaction, BAA-friendly capability negotiation, audit log integration.
-- **Conformance suite update**: Levels 1-3 unchanged. New optional conformance dimensions: "multilingual conformance" and "medical-profile conformance" as orthogonal labels.
-
-This release proves AAEP's extension model is real and not just aspirational.
+One maintainer. No Steering Committee, no Advisory Committee, no Working
+Groups, no foundation. [`GOVERNANCE.md`](./GOVERNANCE.md) §0 records what
+exists and the conditions under which each body comes into being. Nothing in
+this roadmap assumes a body that does not exist, and no date below depends on
+one appearing.
 
 ---
 
-## Q2 2027 (March - May 2027): v1.3.0: Adoption and foundation transition begins
+## Q1 2027 (December 2026 to February 2027): v1.0.x stability
 
-**Focus:** Initiate the foundation transition described in [`GOVERNANCE.md`](./GOVERNANCE.md) §9.
+**Focus:** Fix what 1.0.0 got wrong, before adding anything.
 
-By this point we expect
-- At least 5 production implementations across at least 3 distinct organizations
-- Active translation in at least 5 languages
-- First major AT vendor in adoption discussions (NVDA, JAWS, VoiceOver, Narrator, or Orca)
-- Steering Committee expanded from 1 person (Protocol Architect) to 5 people per the bootstrap-exit rules
+- **v1.0.1**, as described above.
+- **Further patch releases** as bugs are found. At most one per month.
+- **Conformance suite refinements**: more edge cases, clearer failure
+  messages. The suite currently passes a producer that nobody has tried to
+  break.
+- **Quickstart translations**: Yoruba, Hausa, Igbo, Spanish, Portuguese and
+  French. Volunteer-driven and native-speaker reviewed; see
+  [`guides/translations/README.md`](../guides/translations/README.md). These
+  were listed for Q3 2026 and none exist. They ship when a native speaker
+  volunteers, not on a date set here.
 
-Foundation transition activities
-- **Foundation candidate selection**: Steering Committee evaluates Linux Foundation, OpenSSF, W3C, GNOME Foundation
-- **Trademark transfer preparation**: documentation, legal review
-- **Pre-transition audit**: security audit, governance audit, license compliance audit
-
-v1.3.0 itself contains minor improvements; the strategic work this quarter is governance, not code.
-
----
-
-## H2 2027 (June - December 2027): v1.4 and v1.5
-
-By this point AAEP should have
-- Multiple AT vendors with at least preview/beta support
-- 10+ production implementations
-- An active extensions ecosystem with at least one third-party extension
-- A funded foundation with full-time staff capacity (legal, infrastructure, communications)
-
-Planned releases
-- **v1.4.0 (Q3 2027)**: Education extension, financial services extension, third-party extension support polish
-- **v1.5.0 (Q4 2027)**: Performance optimizations based on production scale data; new conformance Level 4 (high-throughput compliance)
+**Will not ship in this period:** new events, new conformance levels, schema
+changes. The protocol needs implementation experience before it evolves, and
+there is none yet.
 
 ---
 
-## 2028 and beyond: long-term goals
+## 2027: v1.1.0, subscriber feedback
 
-These are vision items, not commitments. They will only materialize if community interest and resources align.
+**Focus:** Whatever the first real subscribers turn out to need.
 
-### Production maturity
+The reference subscribers exist but no screen reader ships AAEP support, so
+nothing here can be scheduled honestly. v1.1.0 is backward-compatible
+additions only, driven by what implementers ask for. Two candidates have been
+discussed and neither has been requested by anybody using the protocol:
 
-- Wide adoption across major AT vendors (Narrator, NVDA, JAWS, VoiceOver, Orca all have native AAEP support)
-- AAEP as default expected interface for AI agents shipped by Microsoft, Anthropic, Google, Apple, and Mozilla
-- Reference implementations maintained for at least 5 languages by community contributors
+- `pace_wpm`, a speech rate hint for text-to-speech throttling.
+- `cognitive_load`, a verbosity hint.
+
+Both stay unscheduled until somebody building a subscriber says they need
+them. Adding optional fields that nobody consumes makes the specification
+longer without making anything more accessible.
+
+**Gating condition:** at least one subscriber in use by somebody other than
+the maintainer.
+
+### Stretch goals
+
+Neither is scheduled. Both happen if somebody with the platform and the time
+takes them on:
+
+- **VoiceOver subscriber prototype** (macOS)
+- **Orca subscriber prototype** (Linux, GNOME)
+
+The NVDA and Narrator prototypes are the pattern to follow. Both are
+structured so the event handling is testable without the screen reader
+running, which is what makes a prototype on an unfamiliar platform tractable.
+
+---
+
+## 2027 and later: extensions ecosystem
+
+**Focus:** Show the extension mechanism works for somebody other than its
+author.
+
+The multilingual and medical extensions ship with the protocol, so they prove
+the mechanism works for the person who designed it. What has not been shown is
+that a third party can write an extension without reading the protocol's
+source.
+
+Unscheduled, in rough order of readiness:
+
+- **Right-to-left language support** in the multilingual extension: Arabic and
+  Hebrew. The extension currently covers Yoruba, Hausa and Igbo, all written
+  in Latin script, so the text direction handling has never been exercised.
+- **Language detection hints** and **multi-language fallback chains**.
+- **Orthogonal conformance labels**, so an implementation can claim
+  "multilingual conformance" or "medical-profile conformance" alongside its
+  level. This needs the extensions to have been used in anger first; a
+  conformance label for something nobody has implemented tests nothing.
+- **At least one third-party extension**, which is the actual milestone. The
+  [Extensions Guide](../guides/EXTENSIONS_GUIDE.md) exists to make that
+  possible.
+
+---
+
+## Longer term
+
+These are directions, not commitments, and none of them has a date. They
+depend on interest and capacity that does not exist today.
 
 ### Standards body publication
 
-- AAEP submitted to W3C or IETF as a proposed standard
-- Process for handling standards-body feedback while preserving protocol integrity
-- Translation of the spec into language understood by standards body reviewers
+Submitting AAEP to W3C or IETF as a proposed standard. This needs
+implementation experience and more than one maintainer; a specification with
+no deployments and one author is not ready for a standards body, and
+submitting it early would waste reviewers' time.
 
-### Adjacent protocols
+### Adjacent profiles
 
-- AAEP-compatible profile for IoT accessibility (Matter, BLE)
-- AAEP-compatible profile for in-game accessibility (working with the Accessibility Game Awards community)
-- AAEP-compatible profile for educational and AAC use cases
+AAEP-compatible profiles have been suggested for IoT accessibility, in-game
+accessibility, and educational and AAC use cases. Each needs somebody from
+that domain to lead it. None has one.
 
-### Long-term technical evolution
+### v2.0.0
 
-- v2.0.0: only after at least 4 years of v1.x stability. v2.0.0 will be backward-incompatible only if v1.x cannot support real user needs. The bar for breaking compatibility is deliberately high.
-
-Earliest plausible v2.0.0 release: 2030.
+Only after at least four years of v1.x stability, and only if v1.x genuinely
+cannot support real user needs. The bar for breaking compatibility is
+deliberately high: every implementation that breaks is an assistive technology
+that stops working for somebody. Earliest plausible date is 2030, and the more
+likely outcome is that it never happens.
 
 ---
 
 ## What we're explicitly NOT doing
 
-Setting expectations matters. These are things AAEP will not become
+Setting expectations matters. These are things AAEP will not become.
+
 ### We will not become a transport protocol
 
 AAEP defines event schemas and semantics. It does not define a wire transport. Producers may serve AAEP over HTTP/SSE, WebSocket, gRPC, IPC, or any other transport. We provide examples and recommendations, but the transport is the implementer's choice.
@@ -176,30 +208,29 @@ We will not bake LangChain, AutoGen, MCP, or any single framework into the proto
 
 ## Priorities can change
 
-This roadmap reflects current intentions. It can be revised by
-- An ACP at significant or constitutional decision tier (per [`GOVERNANCE.md`](./GOVERNANCE.md) §4)
-- A Steering Committee vote on quarterly priorities
-- Community-driven shifts (if a working group identifies a higher-priority item)
+This roadmap reflects current intentions. It is revised by an ACP at the significant or constitutional decision tier, per [`GOVERNANCE.md`](./GOVERNANCE.md) §4. Until a Steering Committee exists, the maintainer approves those in public, with the reasoning recorded on the pull request, as §0 of that document sets out.
 
-When this roadmap changes materially, the changes appear here with a date and ACP reference. The previous version is preserved in git history.
+When this roadmap changes materially, the changes appear here with a date. The previous version is preserved in git history.
 
 ---
 
 ## How to influence the roadmap
 
-If you want to
-- **Speed up an item:** Volunteer to implement it. Many roadmap items are scoped to land in a quarter only because someone has committed to do them. Adding capacity moves the date.
-- **Add an item:** File an ACP. Roadmap items come from accepted ACPs.
-- **Remove an item:** Argue for de-prioritization in a Steering Committee discussion. We periodically review whether listed items still warrant priority.
-- **Question the priority order:** Open a Discussion. The roadmap reflects current judgment, not an unmovable plan.
+If you want to:
 
-Community involvement shapes the roadmap. The Steering Committee makes the final call, but they listen.
+- **Speed up an item:** volunteer to implement it. Most items here have no date because nobody has committed to them, not because they are hard. Adding capacity is what moves a date.
+- **Add an item:** file an ACP. Roadmap items come from accepted ACPs.
+- **Remove an item:** argue for it on an issue or a Discussion. Items that nobody is working on and nobody has asked for are candidates for removal, and this document is shorter than it was for that reason.
+- **Question the priority order:** open a Discussion.
+
+The most useful thing anybody can do right now is tell the project that they are using AAEP, or trying to. Several items above are waiting on exactly that.
 
 ---
 
 ## Acknowledgments
 
-This roadmap is informed by
+This roadmap is informed by:
+
 - The Python Steering Council's annual priorities documents
 - The Rust roadmap process
 - The W3C Accessible Platform Architectures Working Group charters

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aaep-narrator-bridge"
-version = "0.1.0"
+version = "1.0.1"
 description = "Bridge AAEP event streams to Microsoft Narrator on Windows via UI Automation"
 readme = "README.md"
 requires-python = ">=3.10"

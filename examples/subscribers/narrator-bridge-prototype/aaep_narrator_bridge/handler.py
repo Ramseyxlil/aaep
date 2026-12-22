@@ -199,7 +199,7 @@ class NarratorEventHandler:
         # configured input channel exists. Future versions: open a text-input
         # dialog with options as buttons.
         self._announce(
-            f"{question} (Clarification UI not yet implemented in v0.1.)",
+            f"{question} (A clarification reply is not yet implemented.)",
             AnnouncementPriority.ASSERTIVE,
         )
 

@@ -104,6 +104,9 @@ Read **[spec/SPEC.md](spec/SPEC.md)** (the joined document) or browse the chapte
 **If you want to extend AAEP for a specific domain:**
 Read **[guides/EXTENSIONS_GUIDE.md](guides/EXTENSIONS_GUIDE.md)**.
 
+**If you want to validate, capture or replay an event stream:**
+Read **[guides/TOOLS_GUIDE.md](guides/TOOLS_GUIDE.md)**.
+
 **If you want to verify your implementation is correct:**
 Run the conformance test suite from **[conformance/](conformance/)**.
 
