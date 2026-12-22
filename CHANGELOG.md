@@ -38,6 +38,56 @@ Changes prepared for the next release will be listed here. When a release is cut
 
 ---
 
+## [1.0.3] - 2026-12-22
+
+**The release 1.0.2 was meant to be.** Same fixes, same contents, now on every
+package.
+
+1.0.2 published successfully to both npm packages and to 8 of the 12 PyPI
+packages. Four PyPI uploads were rejected:
+
+```
+400 'Development Status: 4 - Beta' is not a valid classifier.
+```
+
+`aaep-minimal-producer`, `aaep-langchain-producer`, `aaep-maf-producer` and
+`aaep-ext-african-languages` each carried classifiers written with a single
+colon where PyPI requires a double one, 51 of them in total. A find-and-replace
+had shortened the separator months earlier. Nothing catches an invalid
+classifier before the upload itself: the wheels build, the tests pass, the
+audits pass, and PyPI is the first thing in the chain that validates one, by
+which point the tag exists and cannot be moved.
+
+So the four stayed at 1.0.0 while everything else moved to 1.0.2. **1.0.3
+carries the same fixes to all fourteen packages at one version**, so no package
+is left behind and nobody has to work out which version has which fix.
+
+Nothing in the contents changed between 1.0.2 and 1.0.3. Everything listed
+under 1.0.2 below applies to 1.0.3, and the security fixes in particular reach
+`aaep-minimal-producer`, `aaep-langchain-producer` and `aaep-maf-producer` for
+the first time here.
+
+### Fixed
+- 51 invalid PyPI classifiers across four packages, which is what blocked those
+  uploads. Every classifier in the repository is now checked against
+  `trove-classifiers`, the list PyPI itself validates against, by
+  `scripts/check-classifiers` on every push and pull request.
+- A GitHub Actions annotation in the website deploy that had been written with
+  single colons, so it printed a line instead of raising an annotation. Found
+  by diffing every file against its state before the same find-and-replace,
+  which turned up this one remaining case and nothing else.
+
+### Added
+- `scripts/check-classifiers`, which fails on a classifier PyPI would reject
+  and suggests the repaired form.
+- `scripts/check-workflow-commands`, which fails on a workflow command written
+  with single colons.
+- `scripts/check-separator-collapse`, which compares every file against its
+  pre-cleanup state and reports any line that differs only by a shortened
+  separator.
+
+---
+
 ## [1.0.2] - 2026-12-22
 
 A correctness and safety release. The specification, the schemas and the wire
@@ -339,10 +389,12 @@ First public release of the Agent Accessibility Event Protocol.
 
 | Version | Date       | Status                           |
 |---------|------------|----------------------------------|
-| 1.0.2   | 2026-12-22 | Correctness and safety release   |
+| 1.0.3   | 2026-12-22 | Correctness and safety release, all packages |
+| 1.0.2   | 2026-12-22 | Partial: npm and 8 of 12 PyPI packages |
 | 1.0.0   | 2026-06-30 | Initial public release           |
 
 ---
 
+[1.0.3]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.3
 [1.0.2]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.2
 [1.0.0]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.0

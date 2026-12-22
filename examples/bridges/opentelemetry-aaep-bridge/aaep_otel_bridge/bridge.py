@@ -202,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--version", action="version",
-        version="aaep-otel-bridge 1.0.2 (AAEP spec 1.0.0)",
+        version="aaep-otel-bridge 1.0.3 (AAEP spec 1.0.0)",
     )
 
     args = parser.parse_args(argv)

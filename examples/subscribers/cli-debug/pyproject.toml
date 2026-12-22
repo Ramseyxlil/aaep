@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aaep-cli-debug"
-version = "1.0.2"
+version = "1.0.3"
 description = "Reference AAEP subscriber that prints event streams to the terminal in a readable format"
 readme = "README.md"
 requires-python = ">=3.10"

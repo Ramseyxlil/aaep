@@ -4,7 +4,7 @@
   "identifier": "aaep",
   "name": "AAEP: Agent Accessibility Event Protocol",
   "description": "AAEP (Agent Accessibility Event Protocol) is an open protocol that enables AI agents to communicate their lifecycle, state, tool invocations, and confirmation requests to assistive technology in a standardized, vendor-neutral, programming-language-neutral format. AAEP defines a wire format, a subscription handshake, a confirmation reply mechanism, and an extension model that together let any AAEP-compliant agent interoperate with any AAEP-compliant assistive technology, including screen readers, voice control, switch control, and assistive devices yet to be invented. The protocol is designed to coexist with the Model Context Protocol (MCP) and to be integrable into any agent framework (Microsoft Agent Framework, AutoGen, LangChain, Semantic Kernel, the Anthropic SDK, custom implementations) without requiring framework-specific libraries from the AAEP project itself.",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "developmentStatus": "active",
   "dateCreated": "2026-05-24",
   "datePublished": "2026-12-22",
