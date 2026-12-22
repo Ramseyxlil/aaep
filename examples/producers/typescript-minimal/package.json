@@ -70,9 +70,9 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@types/node": "^22.10.0",
+    "@types/node": "^26.6.12",
     "tsx": "^4.23.16",
-    "typescript": "^5.9.0",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
   "publishConfig": {
