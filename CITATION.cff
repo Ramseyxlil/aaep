@@ -33,9 +33,9 @@ abstract: >-
 
 type: software
 
-version: "1.0.0"
+version: "1.0.2"
 
-date-released: "2026-06-30"
+date-released: "2026-12-22"
 
 url: "https://aaep-protocol.org"
 

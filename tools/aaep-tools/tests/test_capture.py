@@ -44,7 +44,7 @@ def make_event(**overrides):
         "timestamp": "2026-06-30T14:22:11.342Z",
         "producer": {
             "agent_id": "capture-tests",
-            "agent_version": "1.0.1",
+            "agent_version": "1.0.2",
             "agent_name": "Capture tests",
         },
         "urgency": "normal",

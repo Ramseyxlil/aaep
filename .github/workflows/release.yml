@@ -154,6 +154,8 @@ jobs:
             dist-name: aaep-maf-producer
           - package: examples/subscribers/cli-debug
             dist-name: aaep-cli-debug
+          - package: examples/subscribers/narrator-bridge-prototype
+            dist-name: aaep-narrator-bridge
           - package: examples/bridges/mcp-aaep-bridge
             dist-name: aaep-mcp-bridge
           - package: examples/bridges/opentelemetry-aaep-bridge
@@ -245,6 +247,7 @@ jobs:
           - aaep-anthropic-sdk-producer
           - aaep-maf-producer
           - aaep-cli-debug
+          - aaep-narrator-bridge
           - aaep-mcp-bridge
           - aaep-otel-bridge
           - aaep-ext-medical-hipaa
@@ -312,6 +315,40 @@ jobs:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
 
+      - name: Upgrade npm for trusted publishing
+        # npm's OIDC trusted publishing landed in npm 11.5.1. Node 22 ships
+        # npm 10.9, which would fall back to looking for an auth token, find
+        # none, and fail with E401 after everything else in the job had
+        # already succeeded.
+        run: npm install --global npm@latest
+
+      - name: Check the toolchain is new enough to publish
+        # Asserted rather than assumed. A silent downgrade here turns into a
+        # failed publish on a tag that cannot be moved.
+        run: |
+          node_version="$(node --version | sed 's/^v//')"
+          npm_version="$(npm --version)"
+          echo "node ${node_version}, npm ${npm_version}"
+          python3 - "$node_version" "$npm_version" <<'PY'
+          import sys
+
+          def parts(v):
+              return tuple(int(x) for x in v.split(".")[:3])
+
+          node_v, npm_v = parts(sys.argv[1]), parts(sys.argv[2])
+          problems = []
+          if node_v < (22, 14, 0):
+              problems.append(f"node {sys.argv[1]} is older than 22.14.0")
+          if npm_v < (11, 5, 1):
+              problems.append(f"npm {sys.argv[2]} is older than 11.5.1")
+          if problems:
+              print("Trusted publishing needs a newer toolchain:")
+              for p in problems:
+                  print(f"  {p}")
+              raise SystemExit(1)
+          print("Toolchain is new enough for trusted publishing.")
+          PY
+
       - name: Install dependencies
         working-directory: ${{ matrix.package }}
         run: npm ci
@@ -369,8 +406,10 @@ jobs:
           github.event_name == 'push'
           && steps.npm-exists.outputs.already-published == 'false'
         working-directory: ${{ matrix.package }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # No NODE_AUTH_TOKEN. Publishing goes through npm trusted publishing,
+        # which exchanges this job's OIDC id-token for a short-lived
+        # credential. Setting an empty token here would make npm attempt token
+        # authentication and fail instead of falling back to OIDC.
         run: npm publish --provenance --access public
 
       - name: Upload the packed tarball
@@ -425,11 +464,27 @@ jobs:
           VERSION: ${{ needs.verify-version.outputs.version }}
           TAG: ${{ github.ref_name }}
         run: |
+          # A release can ship hand-written notes at
+          # .github/RELEASE_NOTES_<tag>.md. They go first, and the verification
+          # boilerplate below is appended. Without such a file the release
+          # still gets the boilerplate and a pointer at the changelog, which
+          # is better than nothing but says nothing about what changed.
+          notes_file=".github/RELEASE_NOTES_${TAG}.md"
+          if [ -f "${notes_file}" ]; then
+            echo "Using hand-written notes from ${notes_file}"
+            cat "${notes_file}" > release-notes.md
+            printf '\n---\n\n' >> release-notes.md
+          else
+            echo "No ${notes_file}; using the generated summary only."
+            {
+              echo "## AAEP ${VERSION}"
+              echo ""
+              echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md) for what changed."
+              echo ""
+            } > release-notes.md
+          fi
+
           {
-            echo "## AAEP ${VERSION}"
-            echo ""
-            echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md) for what changed."
-            echo ""
             echo "### Verifying these files"
             echo ""
             echo "Every file is signed with Sigstore and carries build provenance."
@@ -456,7 +511,7 @@ jobs:
             echo "- A CycloneDX SBOM per package"
             echo "- A Sigstore bundle per file"
             echo "- \`SHA256SUMS\`"
-          } > release-notes.md
+          } >> release-notes.md
 
           # A release for this tag may already exist, in which case the
           # files are attached to it rather than a second release being
