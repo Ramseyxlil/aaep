@@ -259,6 +259,55 @@ describe("safeArgsSummary depth limit", () => {
 // A token in a query string or an Authorization header value carries its
 // secret in the value, where no field-name check can see it.
 
+// Credential-shaped fixtures, assembled from fragments rather than written
+// out. Every body is a run of the alphabet, a run of digits, or AWS's own
+// published documentation example, so none is a real credential. They are
+// nonetheless built at run time so that no complete credential-shaped literal
+// appears anywhere in this file.
+//
+// The reason is not secrecy, it is noise. GitHub secret scanning and gitleaks
+// both match on shape, so a literal here raises an alert that a person then
+// has to trace back to a test fixture, spending attention that the next
+// alert, which might be real, will need. Splitting the string costs nothing
+// and removes the alert at its source rather than allowlisting it afterwards.
+//
+// Kept in step with the same fixtures in the Python suite.
+
+function shape(...parts: string[]): string {
+    return parts.join("");
+}
+
+/** Each vendor key shape the redaction must recognise, with a label. */
+const VENDOR_KEY_SHAPES: Array<[string, string]> = [
+    [shape("AKIA", "IOSFODNN7", "EXAMPLE"), "AWS access key id"],
+    [shape("ASIA", "IOSFODNN7", "EXAMPLE"), "AWS temporary key id"],
+    [shape("ghp", "_1234567890", "abcdefghijklmnopqrstuvwx"), "GitHub personal token"],
+    [shape("github", "_pat_11ABCDEFG0", "abcdefghijklmnop"), "GitHub fine-grained token"],
+    [shape("xoxb", "-123456789012-", "abcdefghijkl"), "Slack bot token"],
+    [shape("sk", "_live_", "abcdefghijklmnopqrst"), "Stripe secret key"],
+    [shape("rk", "_live_", "abcdefghijklmnopqrst"), "Stripe restricted key"],
+    [shape("AIza", "SyA1234567890", "abcdefghijklmnopqrstuv"), "Google API key"],
+    [shape("sk-", "ant-api03-", "abcdefghijklmnopqrstuvwxyz"), "sk- style key"],
+    [shape("glpat", "-", "abcdefghijklmnopqrst"), "GitLab token"],
+];
+
+/** A JSON Web Token: three base64url segments. */
+const FAKE_JWT = [
+    shape("eyJhbGciOiJIUzI1", "NiIsInR5cCI6IkpXVCJ9"),
+    shape("eyJzdWIiOiIxMjM0", "NTY3ODkwIn0"),
+    shape("dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+].join(".");
+
+/** A PEM block. The marker line is what a scanner matches, so it is built too. */
+const PEM_MARKER = shape("-----BEGIN ", "RSA PRIVATE KEY", "-----");
+const PEM_END = shape("-----END ", "RSA PRIVATE KEY", "-----");
+const PEM_BODY = shape("TOPSECRET", "KEYMATERIAL");
+const FAKE_PEM = `${PEM_MARKER}\n${PEM_BODY}\n${PEM_END}`;
+
+/** A Basic credential: base64 of "alice:TOPSECRET". */
+const FAKE_BASIC = shape("YWxpY2U6", "VE9QU0VDUkVU");
+
+
 describe("safeArgsSummary value patterns", () => {
     it("redacts a bearer token in a value", () => {
         const result = safeArgsSummary({
@@ -269,8 +318,8 @@ describe("safeArgsSummary value patterns", () => {
     });
 
     it("redacts a basic credential in a value", () => {
-        const result = safeArgsSummary({ header: "Basic YWxpY2U6VE9QU0VDUkVU" });
-        expect(result).not.toContain("YWxpY2U6VE9QU0VDUkVU");
+        const result = safeArgsSummary({ header: `Basic ${FAKE_BASIC}` });
+        expect(result).not.toContain(FAKE_BASIC);
     });
 
     it("redacts a token query parameter", () => {
@@ -304,40 +353,24 @@ describe("safeArgsSummary value patterns", () => {
         expect(result).not.toContain("TOPSECRET");
     });
 
-    it.each([
-        ["AKIAIOSFODNN7EXAMPLE", "AWS access key id"],
-        ["ASIAIOSFODNN7EXAMPLE", "AWS temporary key id"],
-        ["ghp_1234567890abcdefghijklmnopqrstuvwx", "GitHub personal token"],
-        ["github_pat_11ABCDEFG0abcdefghijklmnop", "GitHub fine-grained token"],
-        ["xoxb-123456789012-abcdefghijkl", "Slack bot token"],
-        ["sk_live_abcdefghijklmnopqrst", "Stripe secret key"],
-        ["rk_live_abcdefghijklmnopqrst", "Stripe restricted key"],
-        ["AIzaSyA1234567890abcdefghijklmnopqrstuv", "Google API key"],
-        ["sk-ant-api03-abcdefghijklmnopqrstuvwxyz", "sk- style key"],
-        ["glpat-abcdefghijklmnopqrst", "GitLab token"],
-    ])("redacts a recognisable %s", (value) => {
+    it.each(VENDOR_KEY_SHAPES.map(([value, label]) => [label, value]))(
+        "redacts a recognisable %s", (_label, value) => {
         // Under a field name that says nothing, so only the shape of the
         // value gives it away.
         const result = safeArgsSummary({ note: `use ${value} here` });
         expect(result).not.toContain(value);
-    });
+    },
+    );
 
     it("redacts a JSON Web Token", () => {
-        const jwt =
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" +
-            ".eyJzdWIiOiIxMjM0NTY3ODkwIn0" +
-            ".dQw4w9WgXcQdQw4w9WgXcQ";
-        const result = safeArgsSummary({ note: jwt });
-        expect(result).not.toContain(jwt);
-        expect(result).not.toContain("eyJzdWIiOiIxMjM0NTY3ODkwIn0");
+        const result = safeArgsSummary({ note: FAKE_JWT });
+        expect(result).not.toContain(FAKE_JWT);
+        // The payload segment alone, in case only the header matched.
+        expect(result).not.toContain(FAKE_JWT.split(".")[1]);
     });
 
     it("redacts a PEM private key", () => {
-        const pem =
-            "-----BEGIN RSA PRIVATE KEY-----\n" +
-            "TOPSECRETKEYMATERIAL\n" +
-            "-----END RSA PRIVATE KEY-----";
-        expect(safeArgsSummary({ note: pem })).not.toContain("TOPSECRETKEYMATERIAL");
+        expect(safeArgsSummary({ note: FAKE_PEM })).not.toContain(PEM_BODY);
     });
 
     it("leaves ordinary prose alone", () => {
