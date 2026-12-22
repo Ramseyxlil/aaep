@@ -14,20 +14,22 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: read  # Needed to read the repository
 
 jobs:
   conformance-self-test:
     name: Conformance suite self-test (Py ${{ matrix.python }})
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     strategy:
       fail-fast: false
       matrix:
         python: ["3.10", "3.11", "3.12"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -64,7 +66,7 @@ jobs:
     name: ${{ matrix.producer }} conformance (Py ${{ matrix.python }})
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     needs: conformance-self-test
     strategy:
       fail-fast: false
@@ -77,6 +79,8 @@ jobs:
           - python-microsoft-agent-framework
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -158,10 +162,12 @@ jobs:
     name: typescript-minimal conformance
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     needs: conformance-self-test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node 22
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -233,13 +239,15 @@ jobs:
     name: CLI tools self-test (Py ${{ matrix.python }})
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     strategy:
       fail-fast: false
       matrix:
         python: ["3.10", "3.11", "3.12"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -275,13 +283,15 @@ jobs:
     name: Installed wheels carry the schemas (Py ${{ matrix.python }})
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     strategy:
       fail-fast: false
       matrix:
         python: ["3.10", "3.11", "3.12"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -305,13 +315,15 @@ jobs:
     name: Adapters redact nested secrets (Py ${{ matrix.python }})
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     strategy:
       fail-fast: false
       matrix:
         python: ["3.10", "3.11", "3.12"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -354,7 +366,7 @@ jobs:
       - typescript-producer
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     steps:
       - name: Check upstream results
         env:

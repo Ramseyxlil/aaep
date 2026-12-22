@@ -27,20 +27,30 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: read  # Needed to read the repository
+
+# Two runs of this workflow against the same ref would publish two scores for
+# the same commit. The later one wins, so cancel the earlier.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
 
   analysis:
     name: Scorecard analysis
     runs-on: ubuntu-latest
+    # The job reads SCORECARD_READ_TOKEN, a token with read access to this
+    # repository's settings. Naming an environment means that token can be
+    # stored against this environment rather than the repository, so no other
+    # job and no pull request workflow can reach it. See
+    # .github/MAINTAINER_SETUP.md.
+    environment: scorecard
     permissions:
-      # Needed to upload the SARIF results to the Security tab
-      security-events: write
-      # Needed by publish_results to attach the score to this commit
-      id-token: write
-      contents: read
-      actions: read
+      security-events: write  # Needed to upload the SARIF results to the Security tab
+      id-token: write  # Needed by publish_results to attach the score
+      contents: read  # Needed to read the repository
+      actions: read  # Needed to read workflow run metadata
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

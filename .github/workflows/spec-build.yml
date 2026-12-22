@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: read  # Needed to read the repository
 
 jobs:
 
@@ -43,12 +43,14 @@ jobs:
     name: Build website
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     outputs:
       total-pages: ${{ steps.summary.outputs.total-pages }}
       total-size-kb: ${{ steps.summary.outputs.total-size-kb }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -168,7 +170,7 @@ jobs:
     needs: build
     if: always()
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     steps:
       - name: Post summary
         env:

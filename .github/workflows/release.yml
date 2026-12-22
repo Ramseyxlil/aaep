@@ -45,7 +45,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: read  # Needed to read the repository
 
 jobs:
 
@@ -57,13 +57,15 @@ jobs:
     name: Verify tag matches package versions
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       is-dry-run: ${{ steps.resolve.outputs.is-dry-run }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Resolve the version under release
         id: resolve
@@ -132,10 +134,9 @@ jobs:
     needs: verify-version
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      # Needed by actions/attest-build-provenance and Sigstore
-      id-token: write
-      attestations: write
+      contents: read  # Needed to read the repository
+      id-token: write  # Needed by actions/attest-build-provenance and Sigstore
+      attestations: write  # Needed to write the build provenance attestation
     strategy:
       fail-fast: false
       matrix:
@@ -167,6 +168,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -234,7 +237,7 @@ jobs:
     permissions:
       # Trusted Publishing exchanges this for a short-lived upload token.
       # No PyPI API token is stored anywhere.
-      id-token: write
+      id-token: write  # Needed to prove this workflow's identity to PyPI
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -293,10 +296,9 @@ jobs:
     needs: verify-version
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      # Needed for npm provenance and for Sigstore
-      id-token: write
-      attestations: write
+      contents: read  # Needed to read the repository
+      id-token: write  # Needed for npm provenance and for Sigstore
+      attestations: write  # Needed to write the build provenance attestation
     strategy:
       fail-fast: false
       matrix:
@@ -308,19 +310,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Set up Node 22
+      - name: Set up Node 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          # Node 24, the current LTS, bundles npm 11.21.3. npm's OIDC trusted
+          # publishing landed in npm 11.5.1, so this job no longer installs a
+          # newer npm over the bundled one. Node 22 bundles npm 10.9, which
+          # falls back to looking for an auth token, finds none, and fails
+          # with E401 after everything else in the job has already succeeded.
+          # package-tests.yml runs the suites on 22 and 24, so what is
+          # published here is built on a version that was tested.
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
-
-      - name: Upgrade npm for trusted publishing
-        # npm's OIDC trusted publishing landed in npm 11.5.1. Node 22 ships
-        # npm 10.9, which would fall back to looking for an auth token, find
-        # none, and fail with E401 after everything else in the job had
-        # already succeeded.
-        run: npm install --global npm@latest
+          # No dependency cache. This job signs and publishes, so a cache entry
+          # written from any other branch must not be restorable into it. The
+          # install takes seconds; the exposure is not worth it.
+          package-manager-cache: false
 
       - name: Check the toolchain is new enough to publish
         # Asserted rather than assumed. A silent downgrade here turns into a
@@ -432,11 +440,12 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
-      # Needed to create the release and attach files to it
-      contents: write
+      contents: write  # Needed to create the release and attach files to it
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Download every built artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
