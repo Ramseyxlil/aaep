@@ -1,0 +1,12 @@
+# The bare test runner, for the one suite with no installable package to pull
+# it in: the NVDA add-on ships as a .nvda-addon archive rather than a wheel.
+# Every other package gets pytest from its own [project.optional-dependencies]
+# dev extra. CI only.
+pytest
+
+# pytest's own back-compatibility dependencies on Python 3.10. They are
+# conditional, so a file compiled on 3.12 omits them, and --require-hashes
+# then fails on 3.10 with "all requirements must have their versions pinned".
+# Listing them here pins them whichever interpreter compiles the file.
+exceptiongroup
+tomli
