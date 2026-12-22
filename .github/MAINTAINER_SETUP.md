@@ -456,6 +456,61 @@ All three should return 200. If `.well-known/` is still 404:
 
 ---
 
+## Cutting a release
+
+The `Release` workflow does the building, signing, attesting and publishing.
+It runs on a version tag, and it refuses to run if the tag and the packages
+disagree, so the version has to be right in the repository first.
+
+**Before tagging:**
+
+1. **Bump every package.** Twelve `pyproject.toml` files, their
+   `__version__` strings, the `--version` output of every console script, and
+   `examples/subscribers/nvda-addon-prototype/manifest.ini`. The release
+   workflow's `verify-version` job checks the `pyproject.toml` files against
+   the tag and names any that disagree, but it does not check the other
+   three. Two tests do: the NVDA suite asserts the manifest matches
+   `__version__`, and the Narrator and OpenTelemetry suites assert the
+   `--version` output contains it.
+
+2. **Update `CITATION.cff` and `codemeta.json`.** Set `version` in both, set
+   `date-released` in the CFF and `datePublished` in codemeta to the release
+   date. These are deliberately *not* bumped when the packages are, because
+   their dates describe a release that has happened, and bumping them early
+   would claim a release that has not. Nothing in CI catches this: the
+   `Citation and project metadata` check only verifies the two files agree
+   with each other, so they can agree on a stale version and still pass.
+
+3. **Rename the `[Unreleased]` CHANGELOG section** to the version, date it,
+   add a row to the version history table, add the link reference at the
+   bottom, and create a fresh `[Unreleased]` block above it.
+
+4. **Check main is green**, including the workflows that only run on a
+   schedule or on demand: `Site Quality`, `Repository Hygiene`, `Package
+   Tests`, `Conformance Tests`, `CodeQL`, `Supply Chain` and `OpenSSF
+   Scorecard`.
+
+5. **Run `scripts/check-installed-wheels`.** It builds both wheels, installs
+   them with no checkout above them, and runs the tools from there. The
+   release workflow publishes to PyPI; this is the last point at which a
+   wheel that cannot find its own schemas is still catchable.
+
+**Then tag and push:**
+
+```bash
+git tag -a v1.0.1 -m "AAEP v1.0.1"
+git push origin v1.0.1
+```
+
+**Afterwards:** verify the published artifacts as described in
+[npm Trusted Publishers](#7-npm-trusted-publishers), and install
+`aaep-tools` from PyPI into a fresh environment and run `aaep-validate` on a
+real event. The 1.0.0 wheels shipped without the schemas and nobody noticed
+for six months, because every test ran inside a checkout where the fallback
+path found them.
+
+---
+
 ## If a security issue gets posted publicly
 
 It will happen. Someone reports a real vulnerability in a public issue, a
