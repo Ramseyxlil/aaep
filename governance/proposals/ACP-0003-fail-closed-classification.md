@@ -5,14 +5,14 @@
 | **ACP Number** | 0003 |
 | **Title** | Producers MUST NOT treat a missing risk classification as safe |
 | **Author(s)** | Abdulrafiu Izuafa <Abdulrafiu@izusoft.tech> |
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Type** | Standards Track |
 | **Category** | Core |
 | **Created** | 2026-12-21 |
-| **Updated** | 2026-12-21 |
+| **Updated** | 2026-12-22 |
 | **Requires** | none |
 | **Replaces** | none |
-| **Discussion-URL** | To be added when the pull request is opened |
+| **Discussion-URL** | https://github.com/Ramseyxlil/aaep/pull/74 |
 | **Implementation** | Already implemented in the reference producers, bridges and extensions; see "Reference implementation" below |
 
 ---
@@ -325,8 +325,46 @@ tool calls without risk metadata.
 
 ---
 
+## Decision
+
+**Accepted on 22 December 2026 by Abdulrafiu Izuafa**, per
+[`governance/proposals/README.md`](README.md), "Who decides".
+
+The reasoning, recorded as that section requires:
+
+The gap this proposal closes is not hypothetical and not rare. Every reference
+producer in this repository filled it the same permissive way, independently,
+which is evidence that the specification invited it: §6.4.1 is a table keyed on
+`irreversible` and `risk_level` and says nothing about their absence, so an
+implementer reaching that path has no rule to follow and picks the value that
+does not interrupt the user. The result was that the confirmation safeguard
+never fired for the one category of call nobody had assessed.
+
+Two things decided it. The first is that the failure mode needs no attacker: it
+happens whenever an agent is handed a tool the integrator did not classify,
+which is the normal case for tools discovered at runtime from an MCP server.
+Every other threat in Chapter 10 requires somebody to be trying. The second is
+the direction of the error. A producer that fails closed on an unclassified
+tool asks the user a question it did not strictly need to ask, which is an
+interruption. A producer that fails open performs an unassessed irreversible
+action without asking, which is the thing this protocol exists to prevent. An
+accessibility protocol that errs towards fewer interruptions at the cost of
+unannounced consequential actions has the trade backwards.
+
+The objection worth stating is in "Alternatives considered": this makes some
+existing producers non-conforming at a minor version. That is accepted. The
+alternative is leaving the specification silent on the case where silence has a
+safety consequence, and the escape hatch for integrators who need the old
+behaviour is in the normative text, with its own documentation and logging
+requirements so that disabling a safety control leaves a trace.
+
+The proposal reaches **Final** when 1.1.0 ships.
+
+---
+
 ## Changelog
 
 | Date | Change |
 |---|---|
 | 2026-12-21 | Initial draft. |
+| 2026-12-22 | Accepted. Normative text added to Chapter 6 as §6.4.2 and to Chapter 10 as Threat T9. Conformance check `L1-SAFETY-008` added. |

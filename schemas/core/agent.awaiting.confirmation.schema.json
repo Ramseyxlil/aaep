@@ -60,7 +60,7 @@
       "pattern": "^rpl_[A-Za-z0-9]{1,64}$"
     },
     "timeout_seconds": {
-      "description": "Seconds after which the producer applies default_decision. Recommended ranges by action type are in Chapter 6 §6.4.2 (180-600s for high-risk, 60-180s for medium-risk, 30-90s for low-risk).",
+      "description": "Seconds after which the producer applies default_decision. Recommended ranges by action type are in Chapter 6 §6.4.3 (180-600s for high-risk, 60-180s for medium-risk, 30-90s for low-risk).",
       "type": "integer",
       "minimum": 1,
       "maximum": 86400

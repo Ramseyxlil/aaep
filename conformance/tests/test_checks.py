@@ -59,6 +59,7 @@ from aaep_conformance.checks.safety import (
     check_critical_urgency_on_confirmation,
     check_critical_urgency_on_errored,
     check_no_secrets_in_args_summary,
+    check_unclassified_not_reported_as_safe,
     find_disclosed_secrets,
 )
 from aaep_conformance.reporter import Severity, TestResult, Report, Verdict
@@ -621,3 +622,152 @@ class TestReportGeneration:
         assert "PASS" in html
         assert "Conformance Level" in html
         assert "T-001" in html
+
+
+# === Unclassified risk, Chapter 6 §6.4.2 and Threat T9 ===
+
+def _invocation(**fields) -> dict:
+    """One agent.tool.invoked event, with a complete envelope."""
+    event = {
+        "@context": "https://aaep-protocol.org/context/v1",
+        "aaep_version": "1.1.0",
+        "type": "aaep:agent.tool.invoked",
+        "event_id": "evt_8a3f5b22c91e4d7a",
+        "session_id": "sess_2c91a7b4d23f1e88",
+        "sequence_number": 3,
+        "timestamp": "2026-12-22T14:22:11.342Z",
+        "producer": {
+            "agent_id": "test-agent",
+            "agent_version": "1.0.0",
+            "agent_name": "Test Agent",
+        },
+        "urgency": "normal",
+        "tool_name": "search_records",
+        "tool_call_id": "call_1",
+        "risk_level": "low",
+        "irreversible": False,
+    }
+    event.update(fields)
+    return event
+
+
+@pytest.mark.level1
+class TestUnclassifiedNotReportedAsSafe:
+    """
+    Chapter 6 §6.4.2, added in 1.1.0 by ACP-0003.
+
+    The rule is that a producer must not fill the absence of a risk
+    classification with permissive values. A check reading only the event
+    stream cannot see whether a tool was assessed, so it catches the shape of
+    the problem instead: an invocation that says nothing about its risk fails,
+    and a stream where everything is uniformly low risk with nothing asserting
+    that it was assessed warns.
+    """
+
+    def test_no_invocations_is_not_a_finding(self):
+        result = check_unclassified_not_reported_as_safe([])
+        assert result.passed
+        assert result.severity == Severity.INFO
+
+    def test_a_refused_invocation_leaves_nothing_to_check(self):
+        # Refusing the call is one of the two conforming answers in §6.4.2, and
+        # a producer that refuses emits no invocation event at all.
+        other = _invocation(type="aaep:agent.session.started")
+        result = check_unclassified_not_reported_as_safe([other])
+        assert result.passed
+
+    def test_an_invocation_with_no_risk_level_fails(self):
+        event = _invocation()
+        del event["risk_level"]
+        result = check_unclassified_not_reported_as_safe([event])
+        assert not result.passed
+        assert result.severity == Severity.ERROR
+        assert "risk_level" in result.message
+
+    def test_an_invocation_with_no_irreversible_fails(self):
+        event = _invocation()
+        del event["irreversible"]
+        result = check_unclassified_not_reported_as_safe([event])
+        assert not result.passed
+        assert result.severity == Severity.ERROR
+
+    def test_the_failure_names_the_tool(self):
+        # An implementer reading the report needs to know which tool, not just
+        # that one of them was wrong.
+        event = _invocation(tool_name="untriaged_bulk_operation_zz")
+        del event["risk_level"]
+        result = check_unclassified_not_reported_as_safe([event])
+        assert "untriaged_bulk_operation_zz" in result.message
+
+    def test_a_high_risk_invocation_passes(self):
+        result = check_unclassified_not_reported_as_safe([
+            _invocation(risk_level="high", irreversible=True),
+        ])
+        assert result.passed
+        assert result.severity != Severity.WARNING
+
+    def test_an_irreversible_low_risk_invocation_passes(self):
+        result = check_unclassified_not_reported_as_safe([
+            _invocation(risk_level="low", irreversible=True),
+        ])
+        assert result.passed
+
+    def test_unclassified_as_a_declared_risk_level_passes(self):
+        # A producer that says "unclassified" is doing what §6.4.2 asks: it is
+        # not claiming the call is safe.
+        result = check_unclassified_not_reported_as_safe([
+            _invocation(risk_level="unclassified", irreversible=True),
+        ])
+        assert result.passed
+        assert result.severity != Severity.WARNING
+
+    def test_a_mixed_stream_passes_on_the_strength_of_one_classification(self):
+        result = check_unclassified_not_reported_as_safe([
+            _invocation(tool_name="read_file"),
+            _invocation(tool_name="delete_account", risk_level="high",
+                        irreversible=True),
+        ])
+        assert result.passed
+        assert result.severity != Severity.WARNING
+
+    def test_a_uniformly_low_risk_stream_warns(self):
+        # Possible for a producer whose tools really are all low risk. It is
+        # also exactly what a producer filling in permissive defaults looks
+        # like, which is Threat T9.
+        result = check_unclassified_not_reported_as_safe([
+            _invocation(tool_name="read_file"),
+            _invocation(tool_name="list_files"),
+            _invocation(tool_name="search_records"),
+        ])
+        assert result.passed
+        assert result.severity == Severity.WARNING
+        assert "risk_assessed" in result.message
+
+    def test_declaring_the_assessment_clears_the_warning(self):
+        result = check_unclassified_not_reported_as_safe([
+            _invocation(tool_name="read_file", risk_assessed=True),
+            _invocation(tool_name="list_files", risk_assessed=True),
+        ])
+        assert result.passed
+        assert result.severity != Severity.WARNING
+
+    def test_one_undeclared_invocation_keeps_the_warning(self):
+        result = check_unclassified_not_reported_as_safe([
+            _invocation(tool_name="read_file", risk_assessed=True),
+            _invocation(tool_name="list_files"),
+        ])
+        assert result.severity == Severity.WARNING
+
+    def test_the_session_filter_is_honoured(self):
+        mine = _invocation(session_id="sess_mine", risk_level="high",
+                           irreversible=True)
+        theirs = _invocation(session_id="sess_theirs")
+        del theirs["risk_level"]
+        result = check_unclassified_not_reported_as_safe(
+            [mine, theirs], session_id="sess_mine",
+        )
+        assert result.passed
+
+    def test_the_spec_reference_points_at_the_new_section(self):
+        result = check_unclassified_not_reported_as_safe([_invocation()])
+        assert result.spec_reference == "Chapter 6 §6.4.2"

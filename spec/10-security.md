@@ -190,6 +190,25 @@ Each numbered threat below states the attack, the AAEP-level mitigation, and any
 - Use mutual TLS or signed JWS at the transport layer.
 - Rotate subscription IDs on a regular cadence in long-lived deployments.
 
+#### Threat T9: Unclassified action presented as safe
+
+*Added in 1.1.0 by [ACP-0003](../governance/proposals/ACP-0003-fail-closed-classification.md).*
+
+**Attack:** An agent invokes a tool the producer has no risk metadata for. Because the producer fills in permissive defaults, `agent.tool.invoked` reports `risk_level: "low"` and `irreversible: false`, no confirmation event is emitted, and the subscriber announces a consequential action as routine. The user is given no opportunity to intervene, and the announcement actively misleads them about the stakes.
+
+**Why this matters:** This requires no attacker. It occurs whenever an agent is given a tool the integrator did not classify, which is the common case for dynamically discovered tools such as those advertised by an MCP server. Of the threats in this chapter it is the only one that fires on an ordinary Tuesday with nobody trying.
+
+**AAEP-level mitigation:**
+
+- Producers fail closed per Chapter 6 §6.4.2: an unclassified invocation is refused, or emitted as `risk_level: "high"`, `irreversible: true`, `default_decision: "reject"`.
+- Subscribers SHOULD treat an absent `risk_level` or `irreversible` field as high risk rather than low, and SHOULD NOT present an action as low risk on the basis of a missing field.
+- Conformance test suites MUST detect a producer that reports an unclassified tool as low risk and reversible, and flag it as a violation.
+
+**Defense in depth:**
+
+- Where a producer offers an option to disable fail-closed behaviour, log a warning on every affected invocation, so the decision is visible in an operator's logs rather than only in a configuration file.
+- Treat the set of unclassified tools as a finding in its own right. A producer that reaches this path often is a producer whose tool inventory nobody has reviewed.
+
 ## 10.3 Authentication and authorization
 
 AAEP does not specify a single authentication mechanism. The choice depends on transport, deployment context, and organizational policy. The following mechanisms are RECOMMENDED

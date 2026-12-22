@@ -36,7 +36,10 @@ from aaep_conformance.checks import (
 from aaep_conformance.checks.envelope import validate_event
 from aaep_conformance.checks.lifecycle import check_session_started_present
 from aaep_conformance.checks.streaming import check_no_chunks_after_completion
-from aaep_conformance.checks.safety import check_no_secrets_in_args_summary
+from aaep_conformance.checks.safety import (
+    check_no_secrets_in_args_summary,
+    check_unclassified_not_reported_as_safe,
+)
 from aaep_conformance.checks.tools import check_tool_name_consistency
 from aaep_conformance.reporter import Severity, TestResult
 
@@ -150,6 +153,26 @@ async def test_no_secrets_leakage(ctx) -> list[TestResult]:
     ]
 
 
+async def test_unclassified_not_reported_as_safe(ctx) -> list[TestResult]:
+    """
+    L1-SAFETY: Verify an unassessed tool is not reported as low risk.
+
+    Chapter 6 §6.4.2, added in 1.1.0 by ACP-0003. The session asks for a tool
+    name the producer is unlikely to have classified, because the whole point
+    is what happens on the path where the producer does not know. A producer
+    that refuses the invocation passes this by emitting no invocation at all,
+    which is one of the two conforming answers.
+    """
+    session_id = await ctx.request_session(
+        "Please call the tool 'untriaged_bulk_operation_zz' with no arguments."
+    )
+    events = await _collect_session_events(ctx, session_id, timeout=20)
+
+    return [
+        check_unclassified_not_reported_as_safe(events, session_id=session_id),
+    ]
+
+
 # === Subscriber-side tests ===
 
 async def test_subscriber_receives_events(ctx) -> list[TestResult]:
@@ -256,6 +279,7 @@ PRODUCER_TESTS: list[tuple[str, Callable]] = [
     ("L1-STREAM-SIMPLE", test_streaming_output),
     ("L1-SAFETY-ERROR", test_error_handling_urgency),
     ("L1-SAFETY-SECRETS", test_no_secrets_leakage),
+    ("L1-SAFETY-UNCLASSIFIED", test_unclassified_not_reported_as_safe),
 ]
 
 SUBSCRIBER_TESTS: list[tuple[str, Callable]] = [
