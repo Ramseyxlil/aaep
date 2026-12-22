@@ -398,8 +398,6 @@ class TestThreadLifecycle:
 class TestSendReply:
 
     def test_posts_json_to_the_messages_endpoint(self, monkeypatch):
-        import urllib.request
-
         seen = {}
 
         class FakePost:
@@ -418,7 +416,7 @@ class TestSendReply:
             seen["content_type"] = request.get_header("Content-type")
             return FakePost()
 
-        monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+        monkeypatch.setattr(sse_module, "urlopen", fake_urlopen)
         ok = sse_module.send_reply(
             endpoint="http://localhost:8080",
             reply_token="rt_abc123",
@@ -434,7 +432,6 @@ class TestSendReply:
         assert seen["body"]["decision"] == "reject"
 
     def test_the_reply_timestamp_is_timezone_aware(self, monkeypatch):
-        import urllib.request
         from datetime import datetime
 
         seen = {}
@@ -452,7 +449,7 @@ class TestSendReply:
             seen["body"] = json.loads(request.data)
             return FakePost()
 
-        monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+        monkeypatch.setattr(sse_module, "urlopen", fake_urlopen)
         sse_module.send_reply(
             endpoint="http://localhost:8080",
             reply_token="rt_abc123",
@@ -463,8 +460,6 @@ class TestSendReply:
         assert parsed.tzinfo is not None
 
     def test_a_trailing_slash_does_not_double_up(self, monkeypatch):
-        import urllib.request
-
         seen = {}
 
         class FakePost:
@@ -480,7 +475,7 @@ class TestSendReply:
             seen["url"] = request.full_url
             return FakePost()
 
-        monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+        monkeypatch.setattr(sse_module, "urlopen", fake_urlopen)
         sse_module.send_reply(
             endpoint="http://localhost:8080/",
             reply_token="rt_abc123",
@@ -490,12 +485,10 @@ class TestSendReply:
         assert seen["url"] == "http://localhost:8080/messages"
 
     def test_a_failed_post_returns_false_rather_than_raising(self, monkeypatch):
-        import urllib.request
-
         def fake_urlopen(*args, **kwargs):
             raise URLError("connection refused")
 
-        monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+        monkeypatch.setattr(sse_module, "urlopen", fake_urlopen)
         assert (
             sse_module.send_reply(
                 endpoint="http://localhost:8080",
@@ -507,12 +500,10 @@ class TestSendReply:
         )
 
     def test_an_http_error_returns_false(self, monkeypatch):
-        import urllib.request
-
         def fake_urlopen(*args, **kwargs):
             raise HTTPError("http://localhost:8080/messages", 500, "boom", {}, None)
 
-        monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+        monkeypatch.setattr(sse_module, "urlopen", fake_urlopen)
         assert (
             sse_module.send_reply(
                 endpoint="http://localhost:8080",

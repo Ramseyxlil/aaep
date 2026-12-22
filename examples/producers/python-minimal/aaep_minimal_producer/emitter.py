@@ -65,8 +65,17 @@ def make_id(prefix: str) -> str:
     """
     if not ID_PREFIX_PATTERN.match(prefix):
         raise ValueError(f"ID prefix must be lowercase letters only, got {prefix!r}")
-    # 16 hex chars = 8 random bytes; enough entropy for collision resistance
-    return f"{prefix}_{secrets.token_hex(8)}"
+    # Event and session identifiers need collision resistance, which 8 random
+    # bytes provide. Reply tokens gate an irreversible action, so they are
+    # issued with twice that; see REPLY_TOKEN_BYTES.
+    nbytes = REPLY_TOKEN_BYTES if prefix == "rpl" else 8
+    return f"{prefix}_{secrets.token_hex(nbytes)}"
+
+
+#: Random bytes in a reply token. A reply token is what stands between a
+#: high-risk irreversible tool call and its execution, so it is sized as a
+#: credential rather than as an identifier.
+REPLY_TOKEN_BYTES = 16
 
 
 def now_iso() -> str:
@@ -397,6 +406,38 @@ class StreamCoalescer:
 SendEventFn = Callable[[dict[str, Any]], Awaitable[None] | None]
 
 
+@dataclass
+class PendingReply:
+    """
+    One outstanding confirmation or clarification, and what answers it.
+
+    A reply token is only meaningful alongside what it was issued for. Holding
+    the session, the event and the deadline next to the token is what lets
+    `submit_reply` refuse a reply that names the wrong session, arrives after
+    the window the producer advertised, or is the second reply to a question
+    that has already been answered.
+    """
+
+    #: The session the confirmation was raised in. A reply naming a different
+    #: session is not an answer to this question.
+    session_id: str
+
+    #: The event that carried the token, so a reply can be traced to it.
+    event_id: str
+
+    #: Monotonic deadline. Past this the token is spent whether or not anyone
+    #: is waiting, because the producer told the subscriber it would be.
+    expires_at: float
+
+    #: Set once a decision arrives. First writer wins; a later reply to an
+    #: answered question is discarded.
+    decision: str | None = None
+
+    #: Resolved when a decision arrives, created on the first await because
+    #: await_confirmation may be called with no running loop.
+    future: "asyncio.Future | None" = None
+
+
 class AAEPEmitter:
     """
     Emits AAEP events via a configured transport callback.
@@ -416,13 +457,10 @@ class AAEPEmitter:
     ):
         self._send = send_event
         self._sequence_numbers: dict[str, int] = {}
-        # reply_token -> Future, created lazily. await_confirmation can be
-        # called from a synchronous callback with no running event loop (the
-        # LangChain integration does exactly that), so the Future is built on
-        # the first wait_for_decision instead of at emit time.
-        self._reply_decisions: dict[str, asyncio.Future | None] = {}
-        # Replies that arrived before anyone awaited them.
-        self._early_replies: dict[str, str] = {}
+        # One record per outstanding reply token. See PendingReply: the record
+        # carries what the token is bound to and when it expires, so a reply
+        # can be checked against the request it claims to answer.
+        self._pending: dict[str, PendingReply] = {}
         self.producer_info = {
             "agent_id": agent_id,
             "agent_version": agent_version,
@@ -681,12 +719,18 @@ class AAEPEmitter:
             )
 
         reply_token = make_id("rpl")
-        self._reply_decisions[reply_token] = None
+        event_id = make_id("evt")
+        self._register_pending(
+            reply_token,
+            session_id=session_id,
+            event_id=event_id,
+            timeout_seconds=timeout_seconds,
+        )
 
         self._emit({
             "@context": CONTEXT_URL,
             "type": "aaep:agent.awaiting.confirmation",
-            "event_id": make_id("evt"),
+            "event_id": event_id,
             "session_id": session_id,
             "sequence_number": self._next_seq(session_id),
             "timestamp": now_iso(),
@@ -703,35 +747,141 @@ class AAEPEmitter:
         })
         return reply_token
 
-    def submit_reply(self, reply_token: str, decision: str) -> None:
-        """Called by the transport when a confirmation reply arrives."""
-        if reply_token not in self._reply_decisions:
-            return
-        future = self._reply_decisions.get(reply_token)
-        if future is None:
-            # Nobody is awaiting yet; hold the decision for whoever does.
-            self._early_replies[reply_token] = decision
-            return
-        if not future.done():
-            future.set_result(decision)
+    def pending_reply_tokens(self) -> list[str]:
+        """
+        The reply tokens currently outstanding, newest last.
+
+        Exposed because an unattended demo or a test needs to answer its own
+        confirmation, and reaching into the emitter's internals to do that
+        breaks every time the internals change. Expired tokens are dropped
+        first, so what comes back is answerable.
+        """
+        self._expire_pending()
+        return list(self._pending)
+
+    def pending_reply_session(self, reply_token: str) -> str | None:
+        """The session a token was issued in, or None if it is not pending."""
+        found = self._lookup_pending(reply_token)
+        return found[1].session_id if found else None
+
+    def _register_pending(
+        self,
+        reply_token: str,
+        *,
+        session_id: str,
+        event_id: str,
+        timeout_seconds: int,
+    ) -> None:
+        """Record what a freshly issued reply token answers, and until when."""
+        self._expire_pending()
+        self._pending[reply_token] = PendingReply(
+            session_id=session_id,
+            event_id=event_id,
+            expires_at=time.monotonic() + max(0, timeout_seconds),
+        )
+
+    def _expire_pending(self) -> None:
+        """Drop every token whose advertised window has closed."""
+        now = time.monotonic()
+        for token in [t for t, p in self._pending.items() if p.expires_at <= now]:
+            pending = self._pending.pop(token, None)
+            if pending is not None and pending.future is not None:
+                if not pending.future.done():
+                    pending.future.cancel()
+            logger.info(
+                "Reply token expired unanswered; the default decision applies."
+            )
+
+    def _lookup_pending(self, reply_token: str) -> tuple[str, PendingReply] | None:
+        """
+        Find the record for a token, comparing in constant time.
+
+        A dict lookup would be faster. It also compares the caller's string
+        against stored keys in a way whose timing depends on how much of the
+        token matched, and this token is the thing standing between a
+        high-risk irreversible call and its execution.
+        """
+        if not isinstance(reply_token, str) or not reply_token:
+            return None
+        for known, pending in self._pending.items():
+            if secrets.compare_digest(known, reply_token):
+                return known, pending
+        return None
+
+    def submit_reply(
+        self,
+        reply_token: str,
+        decision: str,
+        *,
+        session_id: str | None = None,
+    ) -> bool:
+        """
+        Record a decision against an outstanding reply token.
+
+        Returns True when the decision was accepted and False when it was not,
+        so a transport can answer the subscriber honestly rather than always
+        reporting success.
+
+        A reply is refused when the token is unknown, when its window has
+        closed, when it has already been answered, or when `session_id` is
+        given and names a different session from the one the confirmation was
+        raised in. The first accepted reply wins: a second reply to an
+        answered question is discarded rather than overwriting the first.
+        """
+        self._expire_pending()
+        found = self._lookup_pending(reply_token)
+        if found is None:
+            logger.warning("Reply refused: unknown or expired reply token.")
+            return False
+        token, pending = found
+
+        if session_id is not None and not secrets.compare_digest(
+            pending.session_id, session_id
+        ):
+            logger.warning(
+                "Reply refused: the reply names a different session from the "
+                "confirmation it claims to answer."
+            )
+            return False
+
+        if pending.decision is not None:
+            logger.warning(
+                "Reply refused: this confirmation has already been answered."
+            )
+            return False
+
+        pending.decision = decision
+        if pending.future is not None and not pending.future.done():
+            pending.future.set_result(decision)
+        return True
 
     async def wait_for_decision(self, reply_token: str) -> str:
-        """Block until the reply arrives (or timeout, handled by caller)."""
-        if reply_token not in self._reply_decisions:
-            raise KeyError(f"Unknown reply_token: {reply_token}")
-        early = self._early_replies.pop(reply_token, None)
-        if early is not None:
-            self._reply_decisions.pop(reply_token, None)
-            return early
-        future = self._reply_decisions.get(reply_token)
-        if future is None:
-            future = asyncio.get_running_loop().create_future()
-            self._reply_decisions[reply_token] = future
+        """
+        Block until the reply arrives.
+
+        Raises KeyError for an unknown or expired token, and
+        asyncio.CancelledError if the token expires while being awaited. The
+        caller treats either as "no answer came" and applies the event's
+        default_decision, which for an irreversible high-risk call is reject.
+        """
+        self._expire_pending()
+        found = self._lookup_pending(reply_token)
+        if found is None:
+            raise KeyError("Unknown or expired reply_token")
+        token, pending = found
+
+        if pending.decision is not None:
+            self._pending.pop(token, None)
+            return pending.decision
+
+        if pending.future is None:
+            pending.future = asyncio.get_running_loop().create_future()
         try:
-            return await future
+            return await pending.future
         finally:
-            self._reply_decisions.pop(reply_token, None)
-            self._early_replies.pop(reply_token, None)
+            # Single use. The token is spent whether the wait succeeded, timed
+            # out or was cancelled, so it can never answer a second question.
+            self._pending.pop(token, None)
 
     # === Internals ===
 

@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import signal
 import sys
 import time
@@ -249,7 +250,24 @@ def main(argv: list[str] | None = None) -> int:
         output_path = Path(args.output)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            output_handle = open(output_path, "w", encoding="utf-8")
+            # Owner-only, and created rather than truncated where possible.
+            #
+            # A capture is a verbatim copy of an agent's event stream. It can
+            # carry a bank balance, a medical summary or whatever a user typed,
+            # so it should not be world-readable on a shared machine, and the
+            # default 0o666-minus-umask leaves that to chance.
+            #
+            # O_NOFOLLOW refuses to follow a symlink at the final path
+            # component, so pointing --output at a symlink does not write
+            # through it to the target.
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(output_path, flags, 0o600)
+            output_handle = os.fdopen(fd, "w", encoding="utf-8")
+            # An existing file keeps its mode, so narrow it explicitly.
+            try:
+                os.fchmod(fd, 0o600)
+            except OSError:
+                pass
         except OSError as e:
             print(f"aaep-capture: cannot open output file: {e}", file=sys.stderr)
             return 2

@@ -201,7 +201,7 @@ async def run_demo() -> None:
     # Auto-accept the pending confirmation for the demo
     async def _auto_accept():
         await asyncio.sleep(0.5)
-        for token in list(middleware.emitter._reply_decisions.keys()):
+        for token in list(middleware.emitter.pending_reply_tokens()):
             middleware.emitter.submit_reply(token, "accept")
 
     asyncio.create_task(_auto_accept())

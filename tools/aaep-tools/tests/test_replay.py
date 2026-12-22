@@ -31,6 +31,7 @@ from aaep_tools.replay import (
     handle_events,
     handle_healthz,
     load_events,
+    origin_middleware,
     run_replay,
 )
 
@@ -363,9 +364,10 @@ class TestServer:
 
     @pytest.fixture
     async def client(self, aiohttp_client):
-        async def _build(state):
-            app = web.Application()
+        async def _build(state, allow_origins=None):
+            app = web.Application(middlewares=[origin_middleware])
             app["state"] = state
+            app["allow_origins"] = allow_origins or set()
             app.router.add_get("/events", handle_events)
             app.router.add_get("/healthz", handle_healthz)
             return await aiohttp_client(app)
@@ -408,14 +410,46 @@ class TestServer:
         assert response.headers["Cache-Control"] == "no-cache"
         assert response.headers["X-Accel-Buffering"] == "no"
 
-    async def test_events_allows_a_browser_subscriber(self, client):
-        # The React subscriber is served from a different origin in
-        # development, and EventSource is subject to CORS.
+    async def test_events_does_not_wildcard_the_origin(self, client):
+        # aaep-replay binds to the loopback interface, where every page in the
+        # user's browser can reach it, and serves a recording of whatever the
+        # original session carried. A wildcard would let any site read it.
         state = ReplayState()
         state.replay_done = True
         http = await client(state)
         response = await http.get("/events")
-        assert response.headers["Access-Control-Allow-Origin"] == "*"
+        assert response.headers.get("Access-Control-Allow-Origin") != "*"
+        assert response.headers.get("Vary") == "Origin"
+
+    async def test_a_local_subscriber_with_no_origin_is_served(self, client):
+        # Every local subscriber sends no Origin header, so refusing those
+        # would break the tool for its actual users.
+        state = ReplayState()
+        state.replay_done = True
+        http = await client(state)
+        response = await http.get("/events")
+        assert response.status == 200
+
+    async def test_an_unlisted_browser_origin_is_refused(self, client):
+        state = ReplayState()
+        state.replay_done = True
+        http = await client(state)
+        response = await http.get(
+            "/events", headers={"Origin": "https://evil.example"}
+        )
+        assert response.status == 403
+
+    async def test_a_named_browser_origin_is_served(self, client):
+        state = ReplayState()
+        state.replay_done = True
+        http = await client(state, allow_origins={"http://localhost:5173"})
+        response = await http.get(
+            "/events", headers={"Origin": "http://localhost:5173"}
+        )
+        assert response.status == 200
+        assert response.headers["Access-Control-Allow-Origin"] == (
+            "http://localhost:5173"
+        )
 
     async def test_a_subscriber_receives_queued_events(self, client):
         state = ReplayState()

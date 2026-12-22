@@ -176,7 +176,7 @@ async def run_demo() -> None:
         """Simulate a subscriber that auto-accepts after a brief delay."""
         await asyncio.sleep(0.5)
         # Find any pending confirmation and resolve it
-        for reply_token in list(adapter.emitter._reply_decisions.keys()):
+        for reply_token in list(adapter.emitter.pending_reply_tokens()):
             adapter.emitter.submit_reply(reply_token, "accept")
 
     asyncio.create_task(_auto_reply_to_confirmation())
