@@ -90,8 +90,12 @@ async def _run_bridge(
     events_processed = 0
     pending_replies: list[tuple[str, str, dict[str, Any]]] = []
 
-    def announce(text: str, priority: AnnouncementPriority) -> None:
-        announcer.announce(text, priority)
+    def announce(
+        text: str,
+        priority: AnnouncementPriority,
+        rate_wpm: int | None = None,
+    ) -> None:
+        announcer.announce(text, priority, rate_wpm)
 
     def queue_reply(token: str, mt: str, payload: dict[str, Any]) -> None:
         pending_replies.append((token, mt, payload))

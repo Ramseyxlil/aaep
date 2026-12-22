@@ -54,6 +54,19 @@ interface PendingReply {
   type: "confirmation" | "clarification";
 }
 
+/**
+ * How long to leave the polite live region empty before putting a `reduced`
+ * event into it.
+ *
+ * §3.4.6 says a subscriber SHOULD give such an event more room and does not
+ * say how much. 150ms is long enough for a screen reader to register the
+ * region as having changed rather than treating the new text as an edit to
+ * what it was already reading, and short enough that nobody waits for it.
+ * It is a starting point, not a finding: the right number comes from testing
+ * with people who need it, which has not happened.
+ */
+const REDUCED_LOAD_GAP_MS = 150;
+
 export function AAEPSubscriber(props: AAEPSubscriberProps): React.ReactElement {
   const {
     endpoint,
@@ -100,10 +113,26 @@ export function AAEPSubscriber(props: AAEPSubscriberProps): React.ReactElement {
         return;
       }
 
-      // Normal events go to polite; critical (errors, handoff) to assertive
+      // Normal events go to polite; critical (errors, handoff) to assertive.
       if (text) {
         if (isCriticalEvent(event)) {
           setAssertiveText(text);
+        } else if (event.cognitive_load === "reduced") {
+          // §3.4.6: a `reduced` event should be given room rather than
+          // stacked against the next announcement. The polite region is
+          // aria-atomic, so a second update before a screen reader has read
+          // the first replaces it, and a demanding announcement is exactly
+          // the one that loses. Clearing the region first makes the new text
+          // a distinct change rather than an edit to text that was still
+          // being read.
+          //
+          // This is deliberately not the assertive region. `reduced` means
+          // the producer simplified the text, not that the event is urgent,
+          // and routing it to assertive would interrupt the user over
+          // something that is not an interruption. §3.4.6 is explicit that
+          // `urgency` is the field for importance.
+          setPoliteText("");
+          window.setTimeout(() => setPoliteText(text), REDUCED_LOAD_GAP_MS);
         } else {
           setPoliteText(text);
         }

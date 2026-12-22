@@ -218,7 +218,7 @@ class TestRunBridge:
         real_announcer = bridge_module.NarratorAnnouncer
 
         class Recording(real_announcer):
-            def announce(self, text, priority):
+            def announce(self, text, priority, rate_wpm=None):
                 seen.append((text, priority))
                 super().announce(text, priority)
 
@@ -401,7 +401,7 @@ class TestRunBridge:
         real_announcer = bridge_module.NarratorAnnouncer
 
         class Recording(real_announcer):
-            def announce(self, text, priority):
+            def announce(self, text, priority, rate_wpm=None):
                 seen.append(text)
                 super().announce(text, priority)
 

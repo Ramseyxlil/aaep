@@ -84,6 +84,20 @@ ACCEPTED_RESPONSE_KINDS = frozenset(
 )
 
 
+#: pace_wpm and cognitive_load, added in 1.1.0 by ACP-0004, are deliberately
+#: not checked here, and that is a decision rather than an omission.
+#:
+#: §3.4.5 says a subscriber MUST NOT refuse or discard an event because the
+#: rate is outside a range it can use. A producer sending 9000 has a bug and
+#: the conformance suite reports it as L1-ENV-009, but discarding the event
+#: over it would cost the user the text, and for a confirmation that means
+#: losing the question. The same reasoning covers cognitive_load: a value from
+#: a newer version is ignored, not a reason to go quiet.
+#:
+#: So an unusable hint is ignored by whatever consumes it, in pacing.py for
+#: the speech subscribers, and the event still reaches the user.
+
+
 class EventTooLarge(ValueError):
     """The raw payload is past MAX_EVENT_BYTES, so it was not parsed."""
 

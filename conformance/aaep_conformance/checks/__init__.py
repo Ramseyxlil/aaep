@@ -15,6 +15,7 @@ Module organization:
   confirmation.py - Confirmation flow (blocking, reply tokens, timeouts)
   handshake.py    - Subscription handshake (capability negotiation)
   safety.py       - Safety rules (irreversible+high MUST default reject)
+  compat.py       - Backward compatibility (a 1.1 event is still a 1.0 event)
 
 Each check function returns a TestResult or list[TestResult], and follows
 the signature `def check_xxx(event, context) -> TestResult | list[TestResult]`.
@@ -30,6 +31,11 @@ from aaep_conformance.checks.envelope import (
     check_session_id_format,
     check_timestamp_format,
     check_producer_field,
+    check_pace_and_cognitive_load,
+)
+from aaep_conformance.checks.compat import (
+    check_event_is_valid_against_1_0_envelope,
+    check_stream_is_valid_against_1_0_envelope,
 )
 from aaep_conformance.checks.lifecycle import (
     check_session_terminates,
@@ -74,6 +80,9 @@ __all__ = [
     "check_session_id_format",
     "check_timestamp_format",
     "check_producer_field",
+    "check_pace_and_cognitive_load",
+    "check_event_is_valid_against_1_0_envelope",
+    "check_stream_is_valid_against_1_0_envelope",
     # From lifecycle.py
     "check_session_terminates",
     "check_terminal_event_types",

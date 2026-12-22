@@ -438,6 +438,50 @@ class PendingReply:
     future: "asyncio.Future | None" = None
 
 
+#: Fields that carry text written for a person to read or hear. `pace_wpm` is
+#: a rate at which to read those, so §3.4.5 forbids it on an event with none
+#: of them: a rate at which to read nothing says nothing.
+#:
+#: Kept in step with HUMAN_READABLE_FIELDS in the conformance suite.
+HUMAN_READABLE_FIELDS = (
+    "summary_terse", "summary_normal", "summary_detailed",
+    "action", "consequence", "question", "context",
+    "chunk", "step_label", "error_message", "result_summary",
+    "state_detail", "reason", "request_text",
+)
+
+#: Bounds §3.4.5 sets on pace_wpm. A producer that computes a rate outside
+#: them has a bug, and emitting it would make the event invalid, so the
+#: emitter clamps rather than shipping something the schema rejects.
+PACE_WPM_MIN = 80
+PACE_WPM_MAX = 600
+
+#: What cognitive_load this producer puts on each event type, per §3.4.6.
+#:
+#: `low` is for events that ask almost nothing of the listener: a step
+#: finished, a state changed. `standard` is for events carrying content the
+#: listener has to take in.
+#:
+#: `reduced` is not here, and that is deliberate. §3.4.6 says `reduced` means
+#: the producer deliberately simplified the event's text. This producer does
+#: not simplify anything, so claiming it would be a lie that a subscriber acts
+#: on. An integrator who does simplify passes cognitive_load explicitly.
+DEFAULT_COGNITIVE_LOAD: dict[str, str] = {
+    "aaep:agent.state.changed": "low",
+    "aaep:agent.progress.updated": "low",
+    "aaep:agent.tool.invoked": "standard",
+    "aaep:agent.tool.completed": "standard",
+    "aaep:agent.output.streaming": "standard",
+    "aaep:agent.session.started": "low",
+    "aaep:agent.session.completed": "low",
+    "aaep:agent.session.cancelled": "low",
+    "aaep:agent.session.errored": "standard",
+    "aaep:agent.awaiting.confirmation": "standard",
+    "aaep:agent.awaiting.clarification": "standard",
+    "aaep:agent.handoff.requested": "standard",
+}
+
+
 class AAEPEmitter:
     """
     Emits AAEP events via a configured transport callback.
@@ -454,8 +498,34 @@ class AAEPEmitter:
         agent_version: str = "1.0.0",
         agent_name: str = "AAEP Minimal Producer",
         model: str | None = None,
+        pace_wpm: int | None = None,
+        language: str | None = None,
+        emit_cognitive_load: bool = True,
     ):
+        """
+        Build an emitter.
+
+        pace_wpm, added in 1.1.0 by ACP-0004, is the speech rate this producer
+        recommends for its text, in words per minute. Leave it None and the
+        emitter asks the multilingual extension for a rate for `language`,
+        where that extension is installed and knows the language. Leave both
+        None and no rate is emitted, which is the conforming default: §3.4.5
+        says absence means the producer has no recommendation.
+
+        The rate matters most where it is least obvious. Yoruba and Igbo carry
+        meaning in pitch contour, so a speech engine running at a rate tuned
+        for English runs `é`, `è` and `e` together, and those are three
+        different words.
+
+        emit_cognitive_load is on by default and adds the per-event-type
+        values in DEFAULT_COGNITIVE_LOAD. Turn it off for a producer that has
+        nothing honest to say about it; an absent field means exactly that,
+        and is better than a wrong one.
+        """
         self._send = send_event
+        self._language = language
+        self._emit_cognitive_load = emit_cognitive_load
+        self._pace_wpm = self._resolve_pace(pace_wpm, language)
         self._sequence_numbers: dict[str, int] = {}
         # One record per outstanding reply token. See PendingReply: the record
         # carries what the token is bound to and when it expires, so a reply
@@ -891,8 +961,76 @@ class AAEPEmitter:
         self._sequence_numbers[session_id] = seq + 1
         return seq
 
+    @staticmethod
+    def _resolve_pace(pace_wpm: int | None, language: str | None) -> int | None:
+        """
+        Work out the speech rate to recommend, or None for no recommendation.
+
+        An explicit rate wins. Failing that, the multilingual extension is
+        asked for a rate for the language, if that extension is installed and
+        knows the language. Failing that, nothing: §3.4.5 says an absent
+        pace_wpm means the producer has no recommendation, which is the
+        truthful thing for a producer that has none.
+
+        The extension is imported here rather than at module scope because
+        this producer does not depend on it. A producer serving English has no
+        reason to install a Yoruba, Hausa and Igbo locale table.
+        """
+        if pace_wpm is not None:
+            return max(PACE_WPM_MIN, min(PACE_WPM_MAX, int(pace_wpm)))
+        if not language:
+            return None
+        try:
+            from aaep_ext_african_languages import recommended_pace
+        except ImportError:
+            return None
+        # The extension keys on the language subtag, so "yo-NG" has to become
+        # "yo" before it is asked.
+        subtag = language.split("-")[0].lower()
+        try:
+            recommendation = recommended_pace(subtag)
+        except Exception:
+            return None
+        if not isinstance(recommendation, dict):
+            return None
+        default = recommendation.get("default")
+        if not isinstance(default, int):
+            return None
+        # Only for a language the extension actually covers. It falls back to
+        # the English range for anything it does not know, and emitting that
+        # as a recommendation for Japanese would be a claim nobody made.
+        from aaep_ext_african_languages.locale_data import PACE_WPM as _TABLE
+        if subtag not in _TABLE:
+            return None
+        return max(PACE_WPM_MIN, min(PACE_WPM_MAX, default))
+
+    def _add_hints(self, event: dict[str, Any]) -> dict[str, Any]:
+        """
+        Add pace_wpm and cognitive_load, where this producer has something to say.
+
+        Neither overwrites a value a caller set explicitly: an integrator who
+        passed cognitive_load for one event knows something the default map
+        does not.
+        """
+        if (
+            self._pace_wpm is not None
+            and "pace_wpm" not in event
+            and any(
+                isinstance(event.get(f), str) and event[f].strip()
+                for f in HUMAN_READABLE_FIELDS
+            )
+        ):
+            event["pace_wpm"] = self._pace_wpm
+
+        if self._emit_cognitive_load and "cognitive_load" not in event:
+            load = DEFAULT_COGNITIVE_LOAD.get(str(event.get("type", "")))
+            if load is not None:
+                event["cognitive_load"] = load
+
+        return event
+
     def _emit(self, event: dict[str, Any]) -> None:
         """Internal: send the event through the configured transport."""
-        result = self._send(event)
+        result = self._send(self._add_hints(event))
         if asyncio.iscoroutine(result):
             asyncio.create_task(result)

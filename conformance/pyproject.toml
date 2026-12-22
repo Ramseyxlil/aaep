@@ -102,6 +102,10 @@ exclude = ["tests*"]
 aaep_conformance = [
     "fixtures/valid/*.json",
     "fixtures/invalid/*.json",
+    # The envelope schema as it shipped in a past release, kept byte for byte
+    # so the backward-compatibility check validates against the real thing.
+    # See fixtures/compat/README.md.
+    "fixtures/compat/*.json",
     # Copied in at build time by _aaep_build.py, not committed.
     "schemas/*.json",
     "schemas/core/*.json",

@@ -262,6 +262,123 @@ def check_producer_field(event: dict[str, Any], *,
     )
 
 
+#: Fields that carry text written for a person to read or hear. `pace_wpm` is
+#: a rate at which to read those; an event with none of them has nothing to
+#: read, so a rate for it is meaningless.
+HUMAN_READABLE_FIELDS = (
+    "summary_terse", "summary_normal", "summary_detailed",
+    "action", "consequence", "question", "context",
+    "chunk", "step_label", "error_message", "result_summary",
+    "state_detail", "reason", "request_text",
+)
+
+#: The bounds §3.4.5 sets on pace_wpm, which are the bounds of the rates
+#: screen reader speech engines offer.
+PACE_WPM_MIN = 80
+PACE_WPM_MAX = 600
+
+#: The values §3.4.6 allows for cognitive_load.
+COGNITIVE_LOAD_VALUES = ("low", "standard", "reduced")
+
+
+def check_pace_and_cognitive_load(
+    event: dict[str, Any],
+    *,
+    test_id: str = "L1-ENV-009",
+) -> TestResult:
+    """
+    Check the two hint fields added in 1.1.0 by ACP-0004.
+
+    Both are optional, so an event carrying neither passes. What is checked is
+    an event that carries one: the schema rejects an out-of-range rate or an
+    unknown load value, and this check catches a producer whose own validator
+    does not, which is the case the conformance suite exists for.
+
+    The one rule the schema cannot express is §3.4.5's requirement that
+    `pace_wpm` not appear on an event with no human-readable strings. A rate
+    at which to read nothing is not a hint a subscriber can act on, and a
+    producer emitting one has misunderstood what the field is for.
+
+    See Chapter 3 §3.4.5 and §3.4.6.
+    """
+    description = "pace_wpm and cognitive_load are within their definitions"
+    reference = "Chapter 3 §3.4.5, §3.4.6"
+
+    if not isinstance(event, dict):
+        return TestResult(
+            test_id=test_id,
+            description=description,
+            passed=False,
+            severity=Severity.ERROR,
+            message=f"Event is {type(event).__name__}, not a JSON object",
+            spec_reference=reference,
+        )
+
+    problems: list[str] = []
+
+    if "pace_wpm" in event:
+        pace = event["pace_wpm"]
+        if isinstance(pace, bool) or not isinstance(pace, int):
+            problems.append(
+                f"pace_wpm is {type(pace).__name__}, not an integer"
+            )
+        elif not PACE_WPM_MIN <= pace <= PACE_WPM_MAX:
+            problems.append(
+                f"pace_wpm is {pace}, outside {PACE_WPM_MIN} to {PACE_WPM_MAX}"
+            )
+        elif not any(
+            isinstance(event.get(f), str) and event[f].strip()
+            for f in HUMAN_READABLE_FIELDS
+        ):
+            problems.append(
+                "pace_wpm is present on an event with no human-readable "
+                "strings, which §3.4.5 forbids: there is nothing to read, so "
+                "a rate at which to read it says nothing"
+            )
+
+    if "cognitive_load" in event:
+        load = event["cognitive_load"]
+        if not isinstance(load, str):
+            problems.append(
+                f"cognitive_load is {type(load).__name__}, not a string"
+            )
+        elif load not in COGNITIVE_LOAD_VALUES:
+            problems.append(
+                f"cognitive_load is {load!r}, which is not one of "
+                f"{', '.join(COGNITIVE_LOAD_VALUES)}"
+            )
+
+    if problems:
+        return TestResult(
+            test_id=test_id,
+            description=description,
+            passed=False,
+            severity=Severity.ERROR,
+            message="; ".join(problems),
+            expected=(
+                f"pace_wpm an integer in {PACE_WPM_MIN}..{PACE_WPM_MAX} on an "
+                f"event with text; cognitive_load one of "
+                f"{', '.join(COGNITIVE_LOAD_VALUES)}"
+            ),
+            actual="; ".join(problems),
+            spec_reference=reference,
+        )
+
+    carried = [f for f in ("pace_wpm", "cognitive_load") if f in event]
+    return TestResult(
+        test_id=test_id,
+        description=description,
+        passed=True,
+        message=(
+            f"Carries {', '.join(carried)}, within the definitions."
+            if carried else
+            "Carries neither field, which is conforming: both are optional."
+        ),
+        severity=Severity.INFO if not carried else Severity.INFO,
+        spec_reference=reference,
+    )
+
+
 __all__ = [
     # Constants
     "CORE_EVENT_TYPES",
@@ -271,6 +388,10 @@ __all__ = [
     "SUBSCRIPTION_ID_PATTERN",
     "TOOL_CALL_ID_PATTERN",
     "OUTPUT_ID_PATTERN",
+    "HUMAN_READABLE_FIELDS",
+    "PACE_WPM_MIN",
+    "PACE_WPM_MAX",
+    "COGNITIVE_LOAD_VALUES",
     # Simple validators (return list of error strings)
     "validate_event",
     "validate_envelope_only",
@@ -280,4 +401,5 @@ __all__ = [
     "check_session_id_format",
     "check_timestamp_format",
     "check_producer_field",
+    "check_pace_and_cognitive_load",
 ]

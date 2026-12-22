@@ -27,22 +27,24 @@ from aaep_nvda_subscriber.handler import (
 
 class Recorder:
     def __init__(self):
-        self.speech: list[tuple[str, SpeechPriority]] = []
+        self.speech: list[tuple[str, SpeechPriority, int | None]] = []
         self.replies: list[tuple[str, str, dict]] = []
 
-    def speak(self, text, priority):
-        self.speech.append((text, priority))
+    def speak(self, text, priority, rate_wpm=None):
+        # rate_wpm was added in 1.1.0 alongside the pace_wpm envelope field.
+        # It is None when nothing should change, which is the common case.
+        self.speech.append((text, priority, rate_wpm))
 
     def reply(self, reply_token, message_type, payload):
         self.replies.append((reply_token, message_type, payload))
 
     @property
     def text(self) -> str:
-        return " | ".join(text for text, _ in self.speech)
+        return " | ".join(text for text, _, _ in self.speech)
 
     @property
     def said(self) -> list[str]:
-        return [text for text, _ in self.speech]
+        return [text for text, _, _ in self.speech]
 
 
 @pytest.fixture

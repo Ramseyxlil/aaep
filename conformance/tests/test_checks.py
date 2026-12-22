@@ -54,6 +54,11 @@ from aaep_conformance.checks.handshake import (
     check_subscription_request_valid,
     check_honored_capabilities_not_more_permissive,
 )
+from aaep_conformance.checks.compat import (
+    check_event_is_valid_against_1_0_envelope,
+    check_stream_is_valid_against_1_0_envelope,
+)
+from aaep_conformance.checks.envelope import check_pace_and_cognitive_load
 from aaep_conformance.checks.safety import (
     check_irreversible_high_risk_rule,
     check_critical_urgency_on_confirmation,
@@ -771,3 +776,216 @@ class TestUnclassifiedNotReportedAsSafe:
     def test_the_spec_reference_points_at_the_new_section(self):
         result = check_unclassified_not_reported_as_safe([_invocation()])
         assert result.spec_reference == "Chapter 6 §6.4.2"
+
+
+# === The 1.1.0 hint fields, ACP-0004 ===
+
+def _hinted(**fields) -> dict:
+    """One event with a complete envelope, plus whatever hints a test needs."""
+    event = {
+        "@context": "https://aaep-protocol.org/context/v1",
+        "aaep_version": "1.1.0",
+        "type": "aaep:agent.session.started",
+        "event_id": "evt_8a3f5b22c91e4d7a",
+        "session_id": "sess_2c91a7b4d23f1e88",
+        "sequence_number": 0,
+        "timestamp": "2026-12-22T14:22:11.342Z",
+        "producer": {
+            "agent_id": "test-agent",
+            "agent_version": "1.1.0",
+            "agent_name": "Test Agent",
+        },
+        "urgency": "normal",
+        "summary_normal": "Something happened.",
+    }
+    event.update(fields)
+    return event
+
+
+@pytest.mark.level1
+class TestPaceAndCognitiveLoad:
+    """Chapter 3 §3.4.5 and §3.4.6, added in 1.1.0 by ACP-0004."""
+
+    def test_an_event_with_neither_field_passes(self):
+        # Both are optional. The absence of an optional field is not a finding.
+        result = check_pace_and_cognitive_load(_hinted())
+        assert result.passed
+
+    def test_a_valid_pace_passes(self):
+        assert check_pace_and_cognitive_load(_hinted(pace_wpm=130)).passed
+
+    @pytest.mark.parametrize("pace", [80, 130, 160, 400, 600])
+    def test_every_rate_inside_the_range_passes(self, pace):
+        assert check_pace_and_cognitive_load(_hinted(pace_wpm=pace)).passed
+
+    @pytest.mark.parametrize("pace", [79, 601, 0, -1, 10_000])
+    def test_a_rate_outside_the_range_fails(self, pace):
+        result = check_pace_and_cognitive_load(_hinted(pace_wpm=pace))
+        assert not result.passed
+        assert str(pace) in result.message
+
+    @pytest.mark.parametrize("pace", ["130", 130.5, True, None, [130]])
+    def test_a_rate_that_is_not_an_integer_fails(self, pace):
+        assert not check_pace_and_cognitive_load(_hinted(pace_wpm=pace)).passed
+
+    def test_a_pace_on_an_event_with_no_text_fails(self):
+        # §3.4.5: a rate at which to read nothing says nothing. The schema
+        # cannot express this, which is why the check exists.
+        event = _hinted(pace_wpm=130)
+        del event["summary_normal"]
+        result = check_pace_and_cognitive_load(event)
+        assert not result.passed
+        assert "human-readable" in result.message
+
+    def test_a_pace_alongside_an_action_passes(self):
+        # A confirmation's action is human-readable text, so a rate for it is
+        # meaningful even with no summary_normal.
+        event = _hinted(
+            type="aaep:agent.awaiting.confirmation",
+            pace_wpm=130,
+            action="Delete the account",
+        )
+        del event["summary_normal"]
+        assert check_pace_and_cognitive_load(event).passed
+
+    def test_whitespace_is_not_human_readable_text(self):
+        event = _hinted(pace_wpm=130, summary_normal="   ")
+        assert not check_pace_and_cognitive_load(event).passed
+
+    @pytest.mark.parametrize("load", ["low", "standard", "reduced"])
+    def test_every_allowed_load_passes(self, load):
+        assert check_pace_and_cognitive_load(_hinted(cognitive_load=load)).passed
+
+    @pytest.mark.parametrize("load", ["high", "LOW", "", "medium", "none"])
+    def test_a_load_outside_the_enum_fails(self, load):
+        result = check_pace_and_cognitive_load(_hinted(cognitive_load=load))
+        assert not result.passed
+        assert "cognitive_load" in result.message
+
+    @pytest.mark.parametrize("load", [3, None, True, ["low"]])
+    def test_a_load_that_is_not_a_string_fails(self, load):
+        assert not check_pace_and_cognitive_load(_hinted(cognitive_load=load)).passed
+
+    def test_both_problems_are_reported_together(self):
+        # An implementer fixing one should not have to re-run to find the
+        # other.
+        result = check_pace_and_cognitive_load(
+            _hinted(pace_wpm=9000, cognitive_load="high")
+        )
+        assert not result.passed
+        assert "pace_wpm" in result.message
+        assert "cognitive_load" in result.message
+
+    def test_the_spec_reference_names_both_sections(self):
+        result = check_pace_and_cognitive_load(_hinted())
+        assert "3.4.5" in result.spec_reference
+        assert "3.4.6" in result.spec_reference
+
+    def test_something_that_is_not_an_object_fails(self):
+        assert not check_pace_and_cognitive_load(None).passed
+
+
+@pytest.mark.level1
+class TestBackwardCompatibility:
+    """
+    Chapter 12 §12.4. A minor version adds optional fields, so a 1.0
+    subscriber keeps working against a 1.1 producer.
+
+    Validated against the 1.0.0 envelope schema as it actually shipped, kept
+    byte for byte in fixtures/compat/, rather than against a reconstruction.
+    """
+
+    def test_a_1_0_event_is_valid(self):
+        assert check_event_is_valid_against_1_0_envelope(_hinted()).passed
+
+    def test_a_1_1_event_carrying_both_new_fields_is_still_valid(self):
+        # The claim the whole proposal rests on.
+        result = check_event_is_valid_against_1_0_envelope(
+            _hinted(pace_wpm=130, cognitive_load="reduced")
+        )
+        assert result.passed
+        assert "pace_wpm" in result.message
+        assert "cognitive_load" in result.message
+
+    def test_an_event_missing_a_1_0_required_field_fails(self):
+        event = _hinted()
+        del event["producer"]
+        result = check_event_is_valid_against_1_0_envelope(event)
+        assert not result.passed
+
+    def test_an_event_with_a_wrong_1_0_type_fails(self):
+        result = check_event_is_valid_against_1_0_envelope(_hinted(event_id=42))
+        assert not result.passed
+
+    def test_an_unrecorded_envelope_field_is_reported(self):
+        # 1.0.0 does not set additionalProperties: false, so the schema
+        # accepts it and a 1.0 subscriber ignores it, which is conforming. It
+        # is reported because a field added without being recorded is a field
+        # nothing is checking the compatibility of.
+        result = check_event_is_valid_against_1_0_envelope(
+            _hinted(some_new_envelope_field="x")
+        )
+        assert not result.passed
+        assert result.severity == Severity.WARNING
+        assert "some_new_envelope_field" in result.message
+
+    def test_a_payload_field_is_not_reported(self):
+        # request_text belongs to the session.started schema, not the
+        # envelope, so it is the event type's business.
+        result = check_event_is_valid_against_1_0_envelope(
+            _hinted(request_text="Do a thing")
+        )
+        assert result.passed
+
+    def test_a_summary_field_is_not_reported(self):
+        result = check_event_is_valid_against_1_0_envelope(
+            _hinted(summary_terse="Done.", summary_detailed="Done, in detail.")
+        )
+        assert result.passed
+
+    def test_the_frozen_schema_does_not_know_the_new_fields(self):
+        # If it did, the check would be validating against the current schema
+        # and proving nothing.
+        from aaep_conformance.checks.compat import _frozen_envelope_schema
+        properties = _frozen_envelope_schema()["properties"]
+        assert "pace_wpm" not in properties
+        assert "cognitive_load" not in properties
+
+    def test_every_valid_fixture_is_still_a_1_0_event(self):
+        for fixture_file in VALID_DIR.glob("*.json"):
+            event = json.loads(fixture_file.read_text())
+            if not str(event.get("type", "")).startswith("aaep:agent."):
+                continue
+            result = check_event_is_valid_against_1_0_envelope(event)
+            assert result.passed, f"{fixture_file.name}: {result.message}"
+
+    def test_a_stream_of_events_is_checked_as_a_whole(self):
+        events = [_hinted(), _hinted(pace_wpm=130, cognitive_load="low")]
+        result = check_stream_is_valid_against_1_0_envelope(events)
+        assert result.passed
+        assert "1 carries" in result.message
+
+    def test_a_stream_says_so_when_nothing_exercises_the_compatibility(self):
+        # A pass on a stream with no new fields says nothing about forward
+        # compatibility, and reporting it as a pass without saying so would be
+        # misleading.
+        result = check_stream_is_valid_against_1_0_envelope([_hinted()])
+        assert result.passed
+        assert "None carries" in result.message
+
+    def test_a_stream_reports_the_first_event_that_fails(self):
+        bad = _hinted(event_id=42)
+        result = check_stream_is_valid_against_1_0_envelope([_hinted(), bad])
+        assert not result.passed
+        assert "evt_8a3f5b22c91e4d7a" in result.message or "42" in result.message
+
+    def test_handshake_messages_are_not_checked_as_events(self):
+        # A subscription request is not an event and carries no envelope.
+        request = {"type": "aaep:subscription.request", "subscriber": {}}
+        result = check_stream_is_valid_against_1_0_envelope([request])
+        assert result.passed
+
+    def test_an_empty_stream_is_not_a_finding(self):
+        result = check_stream_is_valid_against_1_0_envelope([])
+        assert result.passed
+        assert result.severity == Severity.INFO

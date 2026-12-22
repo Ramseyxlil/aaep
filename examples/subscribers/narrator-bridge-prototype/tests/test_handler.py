@@ -37,11 +37,13 @@ class Recorder:
     """Records announcements and replies instead of speaking or sending them."""
 
     def __init__(self):
-        self.announcements: list[tuple[str, AnnouncementPriority]] = []
+        self.announcements: list[tuple[str, AnnouncementPriority, int | None]] = []
         self.replies: list[tuple[str, str, dict]] = []
 
-    def announce(self, text, priority):
-        self.announcements.append((text, priority))
+    def announce(self, text, priority, rate_wpm=None):
+        # rate_wpm was added in 1.1.0 alongside the pace_wpm envelope field.
+        # It is None when nothing should change, which is the common case.
+        self.announcements.append((text, priority, rate_wpm))
 
     def reply(self, reply_token, message_type, payload):
         self.replies.append((reply_token, message_type, payload))
@@ -51,13 +53,13 @@ class Recorder:
         """Announcements Narrator would actually voice, in order."""
         return [
             text
-            for text, priority in self.announcements
+            for text, priority, _ in self.announcements
             if priority is not AnnouncementPriority.LOG_ONLY
         ]
 
     @property
     def text(self) -> str:
-        return " | ".join(text for text, _ in self.announcements)
+        return " | ".join(text for text, _, _ in self.announcements)
 
 
 @pytest.fixture

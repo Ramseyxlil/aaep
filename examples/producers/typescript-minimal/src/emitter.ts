@@ -382,6 +382,110 @@ export interface AAEPEmitterOptions {
     agentVersion?: string;
     agentName?: string;
     model?: string;
+    /**
+     * Speech rate this producer recommends for its text, in words per minute.
+     * Added in 1.1.0 by ACP-0004. Omit it and `language` and no rate is
+     * emitted, which §3.4.5 says means the producer has no recommendation.
+     *
+     * Clamped to 80..600, the bounds the schema sets.
+     */
+    paceWpm?: number;
+    /**
+     * BCP 47 tag for the language this producer's text is in. Used to look up
+     * a recommended speech rate when `paceWpm` is not given.
+     *
+     * The TypeScript producer carries the rates inline rather than importing
+     * the multilingual extension, which is a Python package. The numbers are
+     * the same ones, and `scripts/check-duplicated-modules` does not cover a
+     * cross-language copy, so PACE_BY_LANGUAGE below cites its source.
+     */
+    language?: string;
+    /**
+     * Whether to add `cognitive_load` from the per-event-type defaults.
+     * On by default. Turn it off for a producer that has nothing honest to
+     * say about it: §3.4.6 says an absent field means exactly that, and it is
+     * better than a wrong value.
+     */
+    emitCognitiveLoad?: boolean;
+}
+
+/**
+ * Fields that carry text written for a person to read or hear.
+ *
+ * §3.4.5 forbids `pace_wpm` on an event with none of them: a rate at which to
+ * read nothing says nothing. Kept in step with HUMAN_READABLE_FIELDS in
+ * emitter.py and in the conformance suite.
+ */
+const HUMAN_READABLE_FIELDS = [
+    "summary_terse", "summary_normal", "summary_detailed",
+    "action", "consequence", "question", "context",
+    "chunk", "step_label", "error_message", "result_summary",
+    "state_detail", "reason", "request_text",
+] as const;
+
+/** Bounds §3.4.5 sets on pace_wpm. */
+const PACE_WPM_MIN = 80;
+const PACE_WPM_MAX = 600;
+
+/**
+ * Recommended speech rate by language subtag.
+ *
+ * These are the `default` values from PACE_WPM in the multilingual
+ * extension's locale_data.py, copied rather than imported because that is a
+ * Python package and this is not. Yoruba and Igbo are slower because tone
+ * perception takes processing time a syllable-timed language does not demand:
+ * in Yoruba `é`, `è` and `e` are three different words, and an engine running
+ * at an English rate runs them together.
+ *
+ * Only languages the extension actually covers are here. A language it does
+ * not know gets no recommendation rather than the English rate, because
+ * emitting the English rate for Japanese would be a claim nobody made.
+ */
+const PACE_BY_LANGUAGE: Readonly<Record<string, number>> = {
+    yo: 130,
+    ha: 150,
+    ig: 130,
+    en: 160,
+};
+
+/**
+ * What cognitive_load this producer puts on each event type, per §3.4.6.
+ *
+ * `reduced` is deliberately absent. §3.4.6 says it means the producer
+ * simplified the event's text, and this producer does not simplify anything,
+ * so claiming it would be a lie a subscriber acts on. An integrator who does
+ * simplify sets the field explicitly.
+ *
+ * Kept in step with DEFAULT_COGNITIVE_LOAD in emitter.py.
+ */
+const DEFAULT_COGNITIVE_LOAD: Readonly<Record<string, string>> = {
+    "aaep:agent.state.changed": "low",
+    "aaep:agent.progress.updated": "low",
+    "aaep:agent.tool.invoked": "standard",
+    "aaep:agent.tool.completed": "standard",
+    "aaep:agent.output.streaming": "standard",
+    "aaep:agent.session.started": "low",
+    "aaep:agent.session.completed": "low",
+    "aaep:agent.session.cancelled": "low",
+    "aaep:agent.session.errored": "standard",
+    "aaep:agent.awaiting.confirmation": "standard",
+    "aaep:agent.awaiting.clarification": "standard",
+    "aaep:agent.handoff.requested": "standard",
+};
+
+/** Resolve the speech rate to recommend, or undefined for none. */
+export function resolvePaceWpm(
+    paceWpm?: number,
+    language?: string,
+): number | undefined {
+    if (paceWpm !== undefined) {
+        return Math.max(PACE_WPM_MIN, Math.min(PACE_WPM_MAX, Math.round(paceWpm)));
+    }
+    if (!language) return undefined;
+    const subtag = language.split("-")[0].toLowerCase();
+    const recommendation = PACE_BY_LANGUAGE[subtag];
+    if (recommendation === undefined) return undefined;
+    return Math.max(PACE_WPM_MIN, Math.min(PACE_WPM_MAX, recommendation));
 }
 
 
@@ -392,9 +496,13 @@ export class AAEPEmitter {
     private readonly producerInfo: Producer;
     private readonly sequenceNumbers: Map<string, number> = new Map();
     private readonly pending: Map<string, PendingReply> = new Map();
+    private readonly paceWpm: number | undefined;
+    private readonly emitCognitiveLoad: boolean;
 
     constructor(options: AAEPEmitterOptions) {
         this.sendEvent = options.sendEvent;
+        this.paceWpm = resolvePaceWpm(options.paceWpm, options.language);
+        this.emitCognitiveLoad = options.emitCognitiveLoad ?? true;
         this.producerInfo = {
             agent_id: options.agentId ?? "aaep-typescript-producer",
             agent_version: options.agentVersion ?? "1.0.0",
@@ -816,8 +924,35 @@ export class AAEPEmitter {
         return seq;
     }
 
+    /**
+     * Add pace_wpm and cognitive_load, where this producer has something to say.
+     *
+     * Neither overwrites a value a caller set: an integrator who passed
+     * cognitive_load for one event knows something the default map does not.
+     */
+    private addHints(event: AAEPEvent): AAEPEvent {
+        const record = event as unknown as Record<string, unknown>;
+
+        const hasText = HUMAN_READABLE_FIELDS.some((field) => {
+            const value = record[field];
+            return typeof value === "string" && value.trim().length > 0;
+        });
+        if (this.paceWpm !== undefined && record.pace_wpm === undefined && hasText) {
+            record.pace_wpm = this.paceWpm;
+        }
+
+        if (this.emitCognitiveLoad && record.cognitive_load === undefined) {
+            const load = DEFAULT_COGNITIVE_LOAD[String(record.type ?? "")];
+            if (load !== undefined) {
+                record.cognitive_load = load;
+            }
+        }
+
+        return event;
+    }
+
     private emit(event: AAEPEvent): void {
-        const result = this.sendEvent(event);
+        const result = this.sendEvent(this.addHints(event));
         if (result instanceof Promise) {
             // Fire-and-forget async sender; errors are swallowed
             result.catch((err) => {

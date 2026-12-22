@@ -22,6 +22,8 @@ from aaep_conformance.checks import (
     check_session_id_format,
     check_timestamp_format,
     check_producer_field,
+    check_pace_and_cognitive_load,
+    check_stream_is_valid_against_1_0_envelope,
     check_session_terminates,
     check_terminal_event_types,
     check_lifecycle_ordering,
@@ -68,6 +70,20 @@ async def test_envelope_structure_simple_session(ctx) -> list[TestResult]:
         results.append(check_producer_field(
             event, test_id=f"L1-ENV-005-evt{i}"
         ))
+        # Added in 1.1.0 by ACP-0004. Both fields are optional, so an event
+        # carrying neither passes; what is checked is an event that carries
+        # one.
+        results.append(check_pace_and_cognitive_load(
+            event, test_id=f"L1-ENV-009-evt{i}"
+        ))
+
+    # Every event the producer emitted has to remain valid against the 1.0.0
+    # envelope. A minor version adds optional fields; every subscriber that
+    # breaks on one is an assistive technology that stops working for
+    # somebody.
+    results.append(check_stream_is_valid_against_1_0_envelope(
+        events, session_id=session_id,
+    ))
 
     # Also do a full schema validation
     for i, event in enumerate(events):

@@ -49,6 +49,11 @@ jobs:
         package:
           - name: python-minimal
             path: examples/producers/python-minimal
+            # The pace_wpm hints come from the multilingual extension's
+            # recommendation, and without the extension installed those tests
+            # skip rather than checking that the recommendation reaches the
+            # wire, which is the whole reason the field exists.
+            needs-multilingual: true
           - name: python-langchain
             path: examples/producers/python-langchain
             needs-minimal: true
