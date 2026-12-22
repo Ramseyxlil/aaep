@@ -50,9 +50,9 @@ dependencies = [
 
 [project.optional-dependencies]
 maf = [
-    # Microsoft Agent Framework. Package name may be 'microsoft-agents' or
-    # 'agent-framework' depending on version. Adjust to your environment.
-    "microsoft-agents>=0.1.0",
+    # Microsoft Agent Framework. The distribution is agent-framework and the
+    # module it installs is agent_framework.
+    "agent-framework>=1.29.0",
     "azure-identity>=1.15.0",
     "openai>=1.20.0",
 ]

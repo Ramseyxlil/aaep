@@ -13,7 +13,7 @@ machinery (irreversible+high MUST default reject, critical urgency on
 errored events, etc.) is inherited from python-minimal.
 
 Designed to work in three modes:
-  1. With real MAF installed: integrates directly with microsoft.agents
+  1. With real MAF installed: integrates directly with agent_framework
   2. Without MAF: falls back to a mock interface that conformance can drive
   3. With Azure OpenAI: respects content filter and grounding signals
 
@@ -28,8 +28,10 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
 try:
-    # Real MAF imports if available
-    from microsoft.agents import AgentMiddleware  # type: ignore[import-not-found]
+    # The real base class, when the Microsoft Agent Framework is installed.
+    # The distribution is agent-framework and the module is agent_framework;
+    # pip install aaep-maf-producer[maf] brings it in.
+    from agent_framework import AgentMiddleware  # type: ignore[import-not-found]
     HAS_MAF = True
 except ImportError:
     HAS_MAF = False
