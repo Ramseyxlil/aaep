@@ -69,6 +69,27 @@ def _nvda_priority(priority: SpeechPriority) -> Any:
     return mapping.get(priority, speech.priorities.Spri.NEXT)
 
 
+def _make_option_script(index: int):
+    """
+    Build the gesture handler for clarification option `index`.
+
+    One function per option, each closing over its own number, so NVDA sees
+    nine distinct script_* attributes without any string being compiled.
+    """
+
+    @script(
+        description=f"Select AAEP clarification option {index}",
+        gesture=f"kb:NVDA+shift+{index}",
+    )
+    def handler(self, gesture):  # type: ignore[no-untyped-def]
+        sent = self.handler.on_option_selected(index)
+        if not sent and HAS_NVDA:
+            ui.message("No pending AAEP clarification.")
+
+    handler.__name__ = f"script_select_option_{index}"
+    return handler
+
+
 # === The plugin class ===
 
 class GlobalPlugin(_BASE_CLASS):
@@ -227,18 +248,17 @@ class GlobalPlugin(_BASE_CLASS):
             if HAS_NVDA:
                 ui.message("AAEP subscriptions resumed.")
 
-    # Numbered option scripts for clarification
-    for i in range(1, 10):
-        exec(f"""
-@script(
-    description="Select AAEP clarification option {i}",
-    gesture="kb:NVDA+shift+{i}",
-)
-def script_select_option_{i}(self, gesture):
-    sent = self.handler.on_option_selected({i})
-    if not sent and HAS_NVDA:
-        ui.message("No pending AAEP clarification.")
-""")
+    # Numbered option scripts for clarification.
+    #
+    # NVDA discovers gestures by looking for script_* attributes on the class,
+    # so the nine of them have to exist as named attributes. They are built
+    # from a closure rather than with exec: exec compiles a string at class
+    # definition time, which means a scanner cannot tell that the string is a
+    # literal, a reader cannot tell what the resulting function does without
+    # mentally running it, and a typo surfaces as a NameError at import.
+    for _index in range(1, 10):
+        locals()[f"script_select_option_{_index}"] = _make_option_script(_index)
+    del _index
 
     # === Configuration ===
 

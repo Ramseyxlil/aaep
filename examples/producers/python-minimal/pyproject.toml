@@ -47,6 +47,9 @@ dependencies = [
 dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    # The HTTP safety tests drive the real aiohttp app through a test
+    # client rather than mocking the server away.
+    "pytest-aiohttp>=1.1.0",
     "aaep-conformance>=1.0.0",
     "ruff>=0.17.8",
 ]

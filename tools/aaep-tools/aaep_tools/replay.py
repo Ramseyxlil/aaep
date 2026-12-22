@@ -122,6 +122,47 @@ class ReplayState:
 
 # === HTTP handlers ===
 
+def _allowed_origins(request: web.Request) -> set[str]:
+    return request.app.get("allow_origins", set())
+
+
+def _origin_allowed(request: web.Request) -> bool:
+    """A request with no Origin is a local subscriber and is allowed."""
+    origin = request.headers.get("Origin")
+    if origin is None:
+        return True
+    return origin.rstrip("/") in _allowed_origins(request)
+
+
+def _origin_headers(request: web.Request) -> dict[str, str]:
+    origin = request.headers.get("Origin")
+    if origin is None or not _origin_allowed(request):
+        return {"Vary": "Origin"}
+    return {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "GET, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Vary": "Origin",
+    }
+
+
+@web.middleware
+async def origin_middleware(request: web.Request, handler):
+    """Refuse a browser origin that was not named with --allow-origin."""
+    if not _origin_allowed(request):
+        logger.warning(
+            "Refused a request from origin %r. Pass --allow-origin to permit "
+            "it.", request.headers.get("Origin"),
+        )
+        return web.json_response(
+            {"error": "origin not allowed"}, status=403,
+            headers={"Vary": "Origin"},
+        )
+    if request.method == "OPTIONS":
+        return web.Response(status=204, headers=_origin_headers(request))
+    return await handler(request)
+
+
 async def handle_events(request: web.Request) -> web.StreamResponse:
     """GET /events: serve the SSE stream."""
     state: ReplayState = request.app["state"]
@@ -133,7 +174,13 @@ async def handle_events(request: web.Request) -> web.StreamResponse:
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
-            "Access-Control-Allow-Origin": "*",
+            # No wildcard. aaep-replay serves a recorded event stream, which
+            # can carry whatever the original session carried, and it binds to
+            # the loopback interface where every page in the user's browser can
+            # reach it. Browser origins are allowed only when named with
+            # --allow-origin; a client that sends no Origin, which is every
+            # local subscriber, is unaffected.
+            **_origin_headers(request),
         },
     )
     await response.prepare(request)
@@ -270,6 +317,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Loop replay continuously",
     )
     parser.add_argument(
+        "--allow-origin", action="append", default=[], metavar="ORIGIN",
+        help=(
+            "Permit a browser origin to read this capture, for example "
+            "http://localhost:5173. Repeatable. With none given, no browser "
+            "origin is allowed and only local subscribers can connect."
+        ),
+    )
+    parser.add_argument(
         "--log-level", default="INFO",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
     )
@@ -309,9 +364,15 @@ def main(argv: list[str] | None = None) -> int:
         delays = _compute_delays(events, speed=args.speed)
 
     # Build app
-    app = web.Application()
+    app = web.Application(middlewares=[origin_middleware])
     state = ReplayState()
     app["state"] = state
+    app["allow_origins"] = {o.rstrip("/") for o in (args.allow_origin or [])}
+    if args.allow_origin:
+        logger.warning(
+            "Allowing browser origins: %s. Anything served from one of these "
+            "can read this capture.", ", ".join(args.allow_origin),
+        )
     app.router.add_get("/events", handle_events)
     app.router.add_get("/healthz", handle_healthz)
 

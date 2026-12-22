@@ -95,13 +95,44 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
 }
 
 
-// === CORS headers ===
+// === Origin policy ===
+//
+// This server binds to the loopback interface, which makes it reachable from
+// every page the user's browser loads. A browser attaches an Origin header to
+// such a request; a local subscriber such as the CLI debug tool does not. So a
+// request with no Origin is allowed and a request with one is allowed only if
+// that origin was named explicitly, and no response ever carries
+// Access-Control-Allow-Origin: *.
+//
+// Set AAEP_ALLOW_ORIGIN to a comma-separated list to permit specific origins,
+// for example when developing against the React subscriber. Anything served
+// from an allowed origin can read this agent's event stream and answer its
+// confirmations, so the list should be short and local.
+//
+// Kept in step with http_safety.py in the Python minimal producer.
 
-function corsHeaders(): Record<string, string> {
+const ALLOWED_ORIGINS: ReadonlySet<string> = new Set(
+    (process.env.AAEP_ALLOW_ORIGIN ?? "")
+        .split(",")
+        .map((o) => o.trim().replace(/\/$/, ""))
+        .filter((o) => o.length > 0),
+);
+
+function originAllowed(origin: string | undefined): boolean {
+    if (origin === undefined) return true;
+    return ALLOWED_ORIGINS.has(origin.replace(/\/$/, ""));
+}
+
+function corsHeaders(origin: string | undefined): Record<string, string> {
+    if (origin === undefined || !originAllowed(origin)) {
+        return { Vary: "Origin" };
+    }
     return {
-        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Max-Age": "600",
+        Vary: "Origin",
     };
 }
 
@@ -122,9 +153,26 @@ async function main(): Promise<void> {
     const agent = new AgentLoop({ emitter });
 
     const server = createServer(async (req, res) => {
+        const origin = req.headers.origin;
+
+        if (!originAllowed(origin)) {
+            // 403 rather than a quiet CORS failure, so the refusal shows up
+            // in this server's own output and not only in a browser console.
+            console.error(
+                `Refused a request from origin ${origin}. ` +
+                "Set AAEP_ALLOW_ORIGIN to permit it.",
+            );
+            res.writeHead(403, {
+                "Content-Type": "application/json",
+                Vary: "Origin",
+            });
+            res.end(JSON.stringify({ error: "origin not allowed" }));
+            return;
+        }
+
         // CORS preflight
         if (req.method === "OPTIONS") {
-            res.writeHead(204, corsHeaders());
+            res.writeHead(204, corsHeaders(origin));
             res.end();
             return;
         }
@@ -135,7 +183,7 @@ async function main(): Promise<void> {
             // GET /healthz
             if (req.method === "GET" && url === "/healthz") {
                 res.writeHead(200, {
-                    ...corsHeaders(),
+                    ...corsHeaders(origin),
                     "Content-Type": "application/json",
                 });
                 res.end(JSON.stringify({
@@ -149,7 +197,7 @@ async function main(): Promise<void> {
             // GET /events (SSE stream)
             if (req.method === "GET" && url === "/events") {
                 res.writeHead(200, {
-                    ...corsHeaders(),
+                    ...corsHeaders(origin),
                     "Content-Type": "text/event-stream",
                     "Cache-Control": "no-cache",
                     "Connection": "keep-alive",
@@ -169,7 +217,7 @@ async function main(): Promise<void> {
 
                 if (typeof body.user_message !== "string" || !body.user_message.trim()) {
                     res.writeHead(400, {
-                        ...corsHeaders(),
+                        ...corsHeaders(origin),
                         "Content-Type": "application/json",
                     });
                     res.end(JSON.stringify({ error: "user_message must be a non-empty string" }));
@@ -187,7 +235,7 @@ async function main(): Promise<void> {
                 await new Promise((resolve) => setTimeout(resolve, 50));
 
                 res.writeHead(202, {
-                    ...corsHeaders(),
+                    ...corsHeaders(origin),
                     "Content-Type": "application/json",
                 });
                 res.end(JSON.stringify({
@@ -204,7 +252,7 @@ async function main(): Promise<void> {
 
                 if (typeof replyToken !== "string" || !replyToken) {
                     res.writeHead(400, {
-                        ...corsHeaders(),
+                        ...corsHeaders(origin),
                         "Content-Type": "application/json",
                     });
                     res.end(JSON.stringify({ error: "reply_token is required" }));
@@ -217,7 +265,7 @@ async function main(): Promise<void> {
                     const decision = body.decision;
                     if (decision !== "accept" && decision !== "reject") {
                         res.writeHead(400, {
-                            ...corsHeaders(),
+                            ...corsHeaders(origin),
                             "Content-Type": "application/json",
                         });
                         res.end(JSON.stringify({ error: "decision must be accept or reject" }));
@@ -225,7 +273,7 @@ async function main(): Promise<void> {
                     }
                     emitter.submitReply(replyToken, decision);
                     res.writeHead(200, {
-                        ...corsHeaders(),
+                        ...corsHeaders(origin),
                         "Content-Type": "application/json",
                     });
                     res.end(JSON.stringify({ status: "received" }));
@@ -236,7 +284,7 @@ async function main(): Promise<void> {
                     const response = body.response;
                     if (response === undefined) {
                         res.writeHead(400, {
-                            ...corsHeaders(),
+                            ...corsHeaders(origin),
                             "Content-Type": "application/json",
                         });
                         res.end(JSON.stringify({ error: "response field required" }));
@@ -244,7 +292,7 @@ async function main(): Promise<void> {
                     }
                     emitter.submitReply(replyToken, String(response));
                     res.writeHead(200, {
-                        ...corsHeaders(),
+                        ...corsHeaders(origin),
                         "Content-Type": "application/json",
                     });
                     res.end(JSON.stringify({ status: "received" }));
@@ -252,7 +300,7 @@ async function main(): Promise<void> {
                 }
 
                 res.writeHead(400, {
-                    ...corsHeaders(),
+                    ...corsHeaders(origin),
                     "Content-Type": "application/json",
                 });
                 res.end(JSON.stringify({ error: `unsupported message type: ${String(msgType)}` }));
@@ -261,7 +309,7 @@ async function main(): Promise<void> {
 
             // 404
             res.writeHead(404, {
-                ...corsHeaders(),
+                ...corsHeaders(origin),
                 "Content-Type": "application/json",
             });
             res.end(JSON.stringify({ error: "Not found" }));
@@ -270,7 +318,7 @@ async function main(): Promise<void> {
             const err = error instanceof Error ? error : new Error(String(error));
             console.error("Request handler error:", err);
             res.writeHead(500, {
-                ...corsHeaders(),
+                ...corsHeaders(origin),
                 "Content-Type": "application/json",
             });
             res.end(JSON.stringify({ error: err.message }));

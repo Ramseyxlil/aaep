@@ -15,10 +15,51 @@ import logging
 import threading
 import time
 from typing import Any, Callable
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 
 logger = logging.getLogger("aaep_nvda_subscriber.sse_client")
+
+
+#: The only URL schemes an AAEP endpoint may use. urlopen will happily open
+#: file:, ftp: and data: URLs, so an endpoint that reaches this client from a
+#: configuration file or a command line is checked before it is opened: a
+#: file:// endpoint would otherwise turn "subscribe to an agent" into "read a
+#: local file and announce it".
+ALLOWED_SCHEMES = frozenset({"http", "https"})
+
+
+def _require_http_endpoint(endpoint: str) -> str:
+    """Return the endpoint with a trailing slash removed, or raise."""
+    if not isinstance(endpoint, str) or not endpoint.strip():
+        raise ValueError("endpoint must be a non-empty string")
+    parsed = urlparse(endpoint)
+    if parsed.scheme.lower() not in ALLOWED_SCHEMES:
+        raise ValueError(
+            f"endpoint scheme must be http or https, got {parsed.scheme!r}. "
+            f"Refusing to open {endpoint!r}."
+        )
+    if not parsed.netloc:
+        raise ValueError(f"endpoint has no host: {endpoint!r}")
+    return endpoint.rstrip("/")
+
+
+def _open_checked(request: Request, timeout: int):
+    """
+    Open a Request whose scheme has just been checked.
+
+    The check happens here, immediately before the call, rather than only at
+    construction time. urlopen will open file:, ftp: and data: URLs, and a
+    reader of this line should be able to see that it cannot.
+    """
+    scheme = urlparse(request.full_url).scheme.lower()
+    if scheme not in ALLOWED_SCHEMES:
+        raise ValueError(
+            f"refusing to open a {scheme!r} URL; only http and https are "
+            f"allowed"
+        )
+    return urlopen(request, timeout=timeout)  # nosec B310 - scheme checked above
 
 
 class AAEPSSEClient:
@@ -36,7 +77,7 @@ class AAEPSSEClient:
         on_event: Callable[[dict[str, Any]], None],
         on_status: Callable[[str], None] | None = None,
     ):
-        self.endpoint = endpoint.rstrip("/")
+        self.endpoint = _require_http_endpoint(endpoint)
         self._on_event = on_event
         self._on_status = on_status or (lambda _: None)
         self._stop_event = threading.Event()
@@ -96,7 +137,7 @@ class AAEPSSEClient:
         url = f"{self.endpoint}/events"
         request = Request(url, headers={"Accept": "text/event-stream"})
 
-        with urlopen(request, timeout=30) as response:
+        with _open_checked(request, timeout=30) as response:
             self._connect_attempts = 0
             self._on_status("connected")
             logger.info("Connected to %s", url)
@@ -151,7 +192,7 @@ def send_reply(
     import urllib.request
     from datetime import datetime, timezone
 
-    url = endpoint.rstrip("/") + "/messages"
+    url = _require_http_endpoint(endpoint) + "/messages"
     body = {
         "type": message_type,
         "reply_token": reply_token,
@@ -167,7 +208,7 @@ def send_reply(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with _open_checked(request, timeout=10) as response:
             return response.status < 400
     except (URLError, HTTPError) as e:
         logger.warning("Reply POST failed: %s", e)

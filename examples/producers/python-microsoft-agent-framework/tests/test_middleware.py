@@ -184,7 +184,7 @@ class TestToolCalls:
 
             async def _auto_accept():
                 await asyncio.sleep(0.1)
-                for token in list(middleware.emitter._reply_decisions.keys()):
+                for token in list(middleware.emitter.pending_reply_tokens()):
                     middleware.emitter.submit_reply(token, "accept")
 
             asyncio.create_task(_auto_accept())
@@ -380,7 +380,7 @@ class TestUnclassifiedToolsFailClosed:
 
             async def _auto_respond():
                 for _ in range(400):
-                    for token in list(middleware.emitter._reply_decisions.keys()):
+                    for token in list(middleware.emitter.pending_reply_tokens()):
                         middleware.emitter.submit_reply(token, decision)
                     await asyncio.sleep(0.01)
 
@@ -432,7 +432,7 @@ class TestUnclassifiedToolsFailClosed:
 
         async def _auto_reject():
             for _ in range(400):
-                for token in list(middleware.emitter._reply_decisions.keys()):
+                for token in list(middleware.emitter.pending_reply_tokens()):
                     middleware.emitter.submit_reply(token, "reject")
                 await asyncio.sleep(0.01)
 

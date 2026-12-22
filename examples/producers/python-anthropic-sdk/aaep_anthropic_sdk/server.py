@@ -33,7 +33,6 @@ from aiohttp import web
 from aaep_minimal_producer.server import (
     EventBroadcaster,
     _cors_middleware,
-    _cors_headers,
     handle_events_sse,
     handle_healthz,
 )
