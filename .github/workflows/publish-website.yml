@@ -63,7 +63,7 @@ jobs:
           expected="aaep-protocol.org"
           actual=$(cat website/dist/CNAME)
           if [[ "$actual" != "$expected" ]]; then
-            echo ":error:CNAME mismatch: expected $expected, got $actual"
+            echo "::error::CNAME mismatch: expected $expected, got $actual"
             exit 1
           fi
           echo "  ✓ CNAME contains $expected"

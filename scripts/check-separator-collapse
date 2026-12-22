@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Abdulrafiu Izuafa
+"""
+Find separators that a find-and-replace collapsed.
+
+A pass over this repository once rewrote em dashes with a regex that also
+shortened other separators: " :: " became ": ", which silently invalidated 51
+PyPI classifiers and broke one GitHub Actions annotation. Neither failed
+anything until an upload was rejected four months later.
+
+This compares every file against its state before that commit. For each pair
+of aligned lines it asks one question: does collapsing a separator in the old
+line produce the new one exactly? If so the only change was the separator, and
+it is reported. A line that differs in any other way is a deliberate rewrite
+and is ignored, which is what keeps this from drowning in the 1700 lines that
+commit changed on purpose.
+
+Usage:
+
+    scripts/check-separator-collapse [BEFORE_REV] [AFTER_REV]
+
+Defaults compare the pre-cleanup commit against HEAD.
+
+Exit codes:
+  0  no collapsed separators remain
+  1  at least one does
+"""
+from __future__ import annotations
+
+import difflib
+import re
+import subprocess
+import sys
+
+# The commit before "Fail closed on unclassified tool calls, and standardise
+# security, CI and docs", which is where the cleanup ran.
+BEFORE = sys.argv[1] if len(sys.argv) > 1 else "7784de1"
+AFTER = sys.argv[2] if len(sys.argv) > 2 else "HEAD"
+
+SKIP = (".git/", "node_modules/", "__pycache__/", "dist/", "website/dist/",
+        ".pytest_cache/", "htmlcov/", ".egg-info")
+
+# Each rule: a name, and a function that collapses the separator the way the
+# cleanup would have, so old-collapsed == new means the only change was that.
+COLLAPSES = [
+    ("':: ' to ': '", lambda s: s.replace(" :: ", ": ")),
+    ("'::' to ':'", lambda s: s.replace("::", ":")),
+    ("' :: ' to ' : '", lambda s: s.replace(" :: ", " : ")),
+    ("'--' to '-'", lambda s: s.replace("--", "-")),
+    ("' -- ' to ' - '", lambda s: s.replace(" -- ", " - ")),
+    ("'//' to '/'", lambda s: s.replace("//", "/")),
+    ("'..' to '.'", lambda s: s.replace("..", ".")),
+]
+
+
+def tracked(rev: str) -> set[str]:
+    out = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev],
+                         capture_output=True, text=True, check=True).stdout
+    return {p for p in out.splitlines()
+            if p and not any(s in p for s in SKIP)}
+
+
+def show(rev: str, path: str) -> list[str] | None:
+    r = subprocess.run(["git", "show", f"{rev}:{path}"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    try:
+        return r.stdout.splitlines()
+    except UnicodeDecodeError:
+        return None
+
+
+def main() -> int:
+    common = sorted(tracked(BEFORE) & tracked(AFTER))
+    findings: list[tuple[str, int, str, str, str]] = []
+    compared = 0
+
+    for path in common:
+        old, new = show(BEFORE, path), show(AFTER, path)
+        if old is None or new is None:
+            continue
+        compared += 1
+        sm = difflib.SequenceMatcher(None, old, new, autojunk=False)
+        for tag, i1, i2, j1, j2 in sm.get_opcodes():
+            if tag != "replace" or (i2 - i1) != (j2 - j1):
+                continue
+            for oi, nj in zip(range(i1, i2), range(j1, j2)):
+                o, n = old[oi], new[nj]
+                if o == n:
+                    continue
+                for name, collapse in COLLAPSES:
+                    if collapse(o) == n and collapse(o) != o:
+                        findings.append((path, nj + 1, name, o, n))
+                        break
+
+    print(f"Compared {compared} files present in both {BEFORE} and {AFTER}.")
+
+    if not findings:
+        print("No collapsed separators remain.")
+        return 0
+
+    print(f"\n{len(findings)} collapsed separator(s):\n", file=sys.stderr)
+    for path, line, kind, o, n in findings:
+        print(f"  {path}:{line}  [{kind}]", file=sys.stderr)
+        print(f"      before: {o.strip()[:110]}", file=sys.stderr)
+        print(f"      now:    {n.strip()[:110]}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
