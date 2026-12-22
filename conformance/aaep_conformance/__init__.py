@@ -46,6 +46,16 @@ from aaep_conformance.checks.envelope import (
     validate_event,
     validate_envelope_only,
 )
+from aaep_conformance.dimensions import (
+    DIMENSIONS,
+    MEDICAL_PROFILE,
+    MULTILINGUAL,
+    DimensionResult,
+    check_dimensions,
+    check_medical_profile,
+    check_multilingual,
+    format_claim,
+)
 
 # Level constants
 class Level:
@@ -72,6 +82,16 @@ __all__ = [
     "__license__",
     "__url__",
     "__aaep_spec_version__",
+    # Optional conformance dimensions, Chapter 9 §9.7. Labels, orthogonal
+    # to the levels, not a higher level.
+    "DIMENSIONS",
+    "MULTILINGUAL",
+    "MEDICAL_PROFILE",
+    "DimensionResult",
+    "check_dimensions",
+    "check_multilingual",
+    "check_medical_profile",
+    "format_claim",
     # Test execution
     "Runner",
     "RunnerConfig",

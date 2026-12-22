@@ -36,6 +36,8 @@ from aaep_ext_medical_hipaa.redaction import (
     redact_phi,
     is_likely_phi,
     PHI_PATTERNS,
+    SAFE_HARBOR_CATEGORIES,
+    safe_harbor_coverage,
 )
 from aaep_ext_medical_hipaa.risk_classification import (
     MedicalRiskAssessment,
@@ -46,6 +48,21 @@ from aaep_ext_medical_hipaa.audit import (
     PurposeOfUse,
     audit_metadata_for,
     hash_patient_identifier,
+    AuditSink,
+    MemoryAuditSink,
+    NullAuditSink,
+    audit_coverage_warning,
+    audit_entry_for_event,
+    record_event,
+)
+from aaep_ext_medical_hipaa.negotiation import (
+    EXTENSION_ID,
+    MedicalCapabilities,
+    NegotiationResult,
+    capabilities_from_request,
+    negotiate,
+    subscription_accepted_extension,
+    subscription_request_extension,
 )
 
 
@@ -65,8 +82,29 @@ __all__ = [
     "classify_medical_risk",
     "MedicalRiskAssessment",
     "load_risk_table",
+    # Safe Harbor coverage, added in extension 1.0. Read this before
+    # relying on the redaction: six of eighteen identifier categories
+    # cannot be addressed by pattern matching, and the table says so.
+    "SAFE_HARBOR_CATEGORIES",
+    "safe_harbor_coverage",
     # Audit
     "audit_metadata_for",
     "hash_patient_identifier",
+    # Audit log integration, added in extension 1.0. A field on an event
+    # that nobody writes down is not a record.
+    "AuditSink",
+    "NullAuditSink",
+    "MemoryAuditSink",
+    "audit_entry_for_event",
+    "record_event",
+    "audit_coverage_warning",
+    # Capability negotiation, added in extension 1.0
+    "EXTENSION_ID",
+    "MedicalCapabilities",
+    "NegotiationResult",
+    "negotiate",
+    "capabilities_from_request",
+    "subscription_request_extension",
+    "subscription_accepted_extension",
     "PurposeOfUse",
 ]

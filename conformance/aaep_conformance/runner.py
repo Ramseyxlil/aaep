@@ -14,6 +14,7 @@ is a callable that takes a TestContext and returns one or more TestResults.
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
@@ -97,6 +98,9 @@ class TestContext:
 
 # === Transport abstraction ===
 
+logger = logging.getLogger("aaep_conformance.runner")
+
+
 class Transport:
     """
     Abstract transport to a target endpoint.
@@ -125,6 +129,16 @@ class HTTPTransport(Transport):
         self.client = None
         self.event_buffer: asyncio.Queue = asyncio.Queue()
         self._sse_task: asyncio.Task | None = None
+        #: Every event this transport saw, in order. The queue is drained as
+        #: tests consume it, and the dimension checks in Chapter 9 §9.7 need
+        #: the whole stream, so a copy is kept.
+        #:
+        #: Bounded, because a conformance run against a chatty producer is
+        #: still a run that has to finish. Past the bound the oldest go: the
+        #: dimension checks are about what a producer declares, which the
+        #: first events of a session show as well as the last.
+        self.seen_events: list[dict[str, Any]] = []
+        self._max_seen = 5000
 
     async def connect(self) -> None:
         import httpx
@@ -141,6 +155,10 @@ class HTTPTransport(Transport):
                     if line.startswith("data: "):
                         try:
                             event = json.loads(line[6:])
+                            if isinstance(event, dict):
+                                if len(self.seen_events) >= self._max_seen:
+                                    del self.seen_events[0]
+                                self.seen_events.append(event)
                             await self.event_buffer.put(event)
                         except json.JSONDecodeError:
                             pass
@@ -335,9 +353,28 @@ class Runner:
         finally:
             await transport.close()
 
+        # Optional conformance dimensions, Chapter 9 §9.7. Run over
+        # everything the transport saw, which is why it keeps a copy: these
+        # are about what a producer declares across a session, not about any
+        # one test.
+        dimensions: list[dict[str, Any]] = []
+        seen = list(getattr(transport, "seen_events", []))
+        if seen:
+            try:
+                from aaep_conformance.dimensions import check_dimensions
+                dimensions = [d.to_dict() for d in check_dimensions(seen)]
+            except Exception as exc:  # noqa: BLE001
+                # A dimension is optional. A failure to compute one must not
+                # cost the implementer the core report they came for, which
+                # is the part that says whether the protocol works.
+                logger.warning(
+                    "Could not compute the optional conformance dimensions: "
+                    "%s. The core report below is unaffected.", exc,
+                )
+
         # Build the final report
         duration = time.monotonic() - start_time
-        return Report.from_results(
+        report = Report.from_results(
             test_results=all_results,
             conformance_level=self.config.level,
             endpoint=self.config.endpoint,
@@ -348,6 +385,8 @@ class Runner:
                 "filter": self.config.filter_pattern,
             },
         )
+        report.dimensions = dimensions
+        return report
 
     def _log_result(self, result: TestResult) -> None:
         """Print a single result during verbose execution."""

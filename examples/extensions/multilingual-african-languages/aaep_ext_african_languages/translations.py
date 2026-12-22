@@ -122,30 +122,60 @@ def select_summary(
     Pick the best available summary for an event given a subscriber's
     preferred languages.
 
-    Selection algorithm:
-        1. If event already has summary in a preferred language, use it.
-        2. Otherwise, look up translation for the highest-preference
-           supported language.
-        3. Fall back to the event's existing summary_normal in English.
+    Selection, in order:
+
+      1. The event's own text, if the event is already in a language the
+         subscriber asked for. A producer's own wording beats a translation of
+         it: the producer knows what it is doing and the translation table
+         does not.
+      2. A translation, for each language in the resolved fallback chain, in
+         order.
+      3. Whatever the event provided.
+
+    The chain is resolved rather than the preference list being walked
+    directly, which is what changed in 1.1.0. A subscriber asking for `yo-NG`
+    used to match nothing, because the preference was compared to the language
+    exactly and the translations are keyed on `yo`; the user got English
+    because they had been specific about their country. The chain applies BCP
+    47's lookup and filtering rules, so `yo-NG` finds `yo` and `yo` finds
+    `yo-NG`.
 
     Returns the chosen summary string, with interpolation applied.
     """
+    from aaep_ext_african_languages.fallback import normalise_tag, resolve_chain
+
     existing_summary = event.get(level, "") or event.get("summary_normal", "")
-    event_language = event.get("language", "en")
 
-    # If the event is already in a preferred language, use it
-    if event_language in preferred_languages and existing_summary:
-        return existing_summary
+    hints = event.get("localization_hints")
+    hints = hints if isinstance(hints, dict) else {}
+    event_language = (
+        hints.get("primary_language")
+        or event.get("language")
+        or "en"
+    )
 
-    # Try translation for each preferred language in order
+    # Is the event already in something the subscriber asked for? Compared
+    # through the chain rather than by equality, so an event in `yo-NG` counts
+    # for a subscriber that asked for `yo`.
+    if existing_summary:
+        own = resolve_chain(list(preferred_languages), [event_language])
+        if len(own):
+            return existing_summary
+
+    # Then translations, in the order the chain says to try them.
     event_type = event.get("type", "")
-    for lang in preferred_languages:
-        if lang not in SUPPORTED_LANGUAGES:
+    chain = resolve_chain(
+        list(preferred_languages),
+        list(SUPPORTED_LANGUAGES),
+    )
+    for lang in chain:
+        base = normalise_tag(lang).split("-")[0]
+        if base not in SUPPORTED_LANGUAGES:
             continue
         try:
             translated = translate_summary(
                 event_type,
-                language=lang,
+                language=base,
                 level=level,
                 event_fields=event,
             )
@@ -154,7 +184,7 @@ def select_summary(
         except FileNotFoundError:
             continue
 
-    # Final fallback: return whatever the event provided
+    # Whatever the event provided.
     return existing_summary
 
 

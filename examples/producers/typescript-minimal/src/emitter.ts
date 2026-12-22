@@ -421,6 +421,10 @@ const HUMAN_READABLE_FIELDS = [
     "action", "consequence", "question", "context",
     "chunk", "step_label", "error_message", "result_summary",
     "state_detail", "reason", "request_text",
+    // Read aloud, because it is rendered into the confirmation's action
+    // text, and the field a secret reaches first. Kept in step with
+    // HUMAN_READABLE_FIELDS in emitter.py.
+    "args_summary",
 ] as const;
 
 /** Bounds §3.4.5 sets on pace_wpm. */
