@@ -24,7 +24,7 @@ import os
 import sys
 from typing import Any
 
-from aaep_anthropic_sdk.adapter import AnthropicAAEPAdapter, make_adapter
+from aaep_anthropic_sdk.adapter import make_adapter
 
 
 def _print_event(event: dict[str, Any]) -> None:

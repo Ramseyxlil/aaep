@@ -52,7 +52,6 @@ from aaep_conformance.checks.confirmation import (
 )
 from aaep_conformance.checks.handshake import (
     check_subscription_request_valid,
-    check_subscription_accepted_valid,
     check_honored_capabilities_not_more_permissive,
 )
 from aaep_conformance.checks.safety import (

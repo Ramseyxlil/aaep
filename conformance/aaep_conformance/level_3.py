@@ -13,10 +13,8 @@ producers can never escape the subscriber's constraints.
 
 from __future__ import annotations
 
-import asyncio
 import time
 from typing import Any, Callable
-from uuid import uuid4
 
 from aaep_conformance.checks.handshake import (
     check_subscription_request_valid,
@@ -29,7 +27,6 @@ from aaep_conformance.checks.safety import (
     check_critical_events_bypass_filters,
     check_backpressure_honored,
 )
-from aaep_conformance.checks.lifecycle import TERMINAL_EVENT_TYPES
 from aaep_conformance.reporter import Severity, TestResult
 
 

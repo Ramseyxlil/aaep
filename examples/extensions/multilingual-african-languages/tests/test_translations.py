@@ -24,7 +24,6 @@ So the tests check three kinds of thing:
 from __future__ import annotations
 
 import json
-import unicodedata
 from pathlib import Path
 
 import pytest

@@ -65,6 +65,48 @@ MAX_SUBSCRIBERS = 32
 MAX_EVENT_BYTES = 256 * 1024
 
 
+#: Longest a header value is allowed to be in a log line. An Origin is a
+#: scheme, a host and a port; anything longer is either a mistake or an
+#: attempt to push other lines out of view.
+MAX_LOGGED_HEADER_CHARS = 128
+
+
+def _escape(char: str) -> str:
+    """Leave a printable character alone; name an unprintable one."""
+    if char.isprintable():
+        return char
+    point = ord(char)
+    # Python's own widths, so \x0a is a byte and \u202e is a codepoint and the
+    # two cannot be confused with each other.
+    if point <= 0xFF:
+        return f"\\x{point:02x}"
+    if point <= 0xFFFF:
+        return f"\\u{point:04x}"
+    return f"\\U{point:08x}"
+
+
+def safe_for_log(value: str | None, *, limit: int = MAX_LOGGED_HEADER_CHARS) -> str:
+    """
+    Render an inbound header value so it cannot forge a log line.
+
+    A refused request is logged with the Origin it sent, which the sender
+    chooses. A value carrying a newline writes a second line into the log, and
+    a reader, a log shipper or an alert rule has no way to tell it from a line
+    the server wrote. Carriage returns, newlines and the other C0 controls are
+    replaced, and the result is truncated, before it reaches the log.
+
+    repr() alone is not enough: a logger called with %r escapes the quotes but
+    the escaping depends on the formatter, and the value still reaches the
+    handler at full length.
+    """
+    if value is None:
+        return "<none>"
+    cleaned = "".join(_escape(char) for char in value)
+    if len(cleaned) > limit:
+        cleaned = cleaned[:limit] + f"... ({len(value)} characters)"
+    return cleaned
+
+
 class OriginPolicy:
     """
     Decides whether a request's `Origin` is allowed to reach this server.
@@ -119,8 +161,9 @@ def make_origin_middleware(policy: OriginPolicy):
             # 403 rather than a CORS failure, so the refusal is visible in the
             # server's own logs and not only in a browser console.
             logger.warning(
-                "Refused a request from origin %r to %s. Pass --allow-origin "
-                "to permit it.", origin, request.path,
+                "Refused a request from origin %s to %s. Pass --allow-origin "
+                "to permit it.",
+                safe_for_log(origin), safe_for_log(request.path),
             )
             return web.json_response(
                 {"error": "origin not allowed"},

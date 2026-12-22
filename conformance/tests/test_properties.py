@@ -276,7 +276,11 @@ class TestEnvelopeValidationProperties:
         try:
             round_tripped = json.loads(json.dumps(event))
         except (TypeError, ValueError):
+            # assume(False) raises, so nothing below runs. The return says so
+            # to a reader and to a static analyser, both of which otherwise
+            # see round_tripped used before it is assigned.
             assume(False)
+            return
         assert validate_envelope_only(event) == validate_envelope_only(round_tripped)
 
     @PROFILE

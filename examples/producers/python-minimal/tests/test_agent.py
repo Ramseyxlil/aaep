@@ -27,7 +27,6 @@ from aaep_minimal_producer.emitter import (
     is_classified,
     make_id,
     MAX_ARGS_DEPTH,
-    redact_secret_patterns,
     safe_args_summary,
 )
 

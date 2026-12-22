@@ -31,9 +31,11 @@ import asyncio
 import json
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from aaep_tools.logsafe import safe_for_log
 
 try:
     from aiohttp import web
@@ -151,8 +153,10 @@ async def origin_middleware(request: web.Request, handler):
     """Refuse a browser origin that was not named with --allow-origin."""
     if not _origin_allowed(request):
         logger.warning(
-            "Refused a request from origin %r. Pass --allow-origin to permit "
-            "it.", request.headers.get("Origin"),
+            "Refused a request from origin %s to %s. Pass --allow-origin to "
+            "permit it.",
+            safe_for_log(request.headers.get("Origin")),
+            safe_for_log(request.path),
         )
         return web.json_response(
             {"error": "origin not allowed"}, status=403,

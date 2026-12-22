@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import logging
 import threading
-import time
 from typing import Any, Callable
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen

@@ -12,7 +12,6 @@ for the conformance runner.
 from __future__ import annotations
 
 import functools
-import importlib.resources as resources
 import json
 import re
 from pathlib import Path
