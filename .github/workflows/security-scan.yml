@@ -11,11 +11,13 @@
 #   zizmor    the workflows themselves: credential persistence, template
 #             injection, cache poisoning, overbroad permissions
 #
-# The three Python tools install from requirements/security.txt with
-# --require-hashes. They are not run through third-party actions, for the
-# reason the rest of requirements/ exists: a scanner that audits this
-# repository's supply chain should not widen it. osv-scanner has no usable
-# pip distribution, so it comes from its own action, pinned by commit.
+# None of the four runs through a third-party action, for the reason the
+# rest of requirements/ exists: a scanner that audits this repository's
+# supply chain should not widen it. bandit and zizmor install from
+# requirements/security.txt with --require-hashes, osv-scanner comes from
+# its release binary verified against a checksum recorded here, and semgrep
+# runs from its official image pinned by digest, for the reason given on
+# that job.
 #
 # Every job declares contents: read and nothing else, and every checkout sets
 # persist-credentials: false, so no job holds a token it does not need.
@@ -53,36 +55,46 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install the scanners
-        run: pip install --require-hashes -r requirements/security.txt
-
       - name: Scan
+        # semgrep runs from its official image, pinned by digest, rather than
+        # from requirements/security.txt. It hard-pins mcp==1.29.0, which has
+        # five open advisories fixed in mcp 1.30.0, and no semgrep release
+        # relaxes that pin, so installing it here would put a vulnerable
+        # package into this repository's dependency graph in order to run a
+        # scanner. Nothing in this job invokes `semgrep mcp`, the only
+        # subcommand that uses it, and in the image semgrep's dependency tree
+        # stays semgrep's.
+        #
+        # Raise SEMGREP_IMAGE and SEMGREP_VERSION together. The digest is the
+        # one `docker buildx imagetools inspect semgrep/semgrep:<version>`
+        # reports.
         env:
+          SEMGREP_VERSION: "1.190.0"
+          SEMGREP_IMAGE: "semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402"
           # No telemetry. The scan runs against a public repository, but what
           # this project scans for is nobody else's business.
           SEMGREP_SEND_METRICS: "off"
         run: |
-          semgrep scan \
-            --config p/python \
-            --config p/typescript \
-            --config p/react \
-            --config p/github-actions \
-            --config p/secrets \
-            --error \
-            --metrics off \
-            --exclude node_modules \
-            --exclude dist \
-            --exclude build \
-            --exclude .pytest_cache \
-            --exclude htmlcov \
-            --exclude '*.egg-info' \
-            .
+          docker run --rm \
+            --volume "${GITHUB_WORKSPACE}:/src:ro" \
+            --workdir /src \
+            --env SEMGREP_SEND_METRICS \
+            "${SEMGREP_IMAGE}" \
+            semgrep scan \
+              --config p/python \
+              --config p/typescript \
+              --config p/react \
+              --config p/github-actions \
+              --config p/secrets \
+              --error \
+              --metrics off \
+              --exclude node_modules \
+              --exclude dist \
+              --exclude build \
+              --exclude .pytest_cache \
+              --exclude htmlcov \
+              --exclude '*.egg-info' \
+              .
 
   bandit:
     name: Bandit
@@ -125,9 +137,27 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install osv-scanner
+        # The release binary, verified against a checksum recorded here,
+        # rather than google/osv-scanner-action. Same reason the Python
+        # scanners come from a hash-pinned requirements file: this job audits
+        # the supply chain and should not add to it. Raise the version and the
+        # checksum together, from
+        # https://github.com/google/osv-scanner/releases.
+        env:
+          OSV_VERSION: v2.8.1
+          OSV_SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+        run: |
+          url="https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl --proto '=https' --tlsv1.2 -sSfL "$url" -o /tmp/osv-scanner
+          echo "${OSV_SHA256}  /tmp/osv-scanner" | sha256sum --check --strict
+          chmod +x /tmp/osv-scanner
+          /tmp/osv-scanner --version
+
       - name: Collect every lockfile where the scanner can recognise it
-        # osv-scanner dispatches on the file name, so requirements/<name>.txt
-        # is not recognised as a Python lockfile. Copying each one to
+        # osv-scanner dispatches extractors on the file name, so
+        # requirements/<name>.txt is not recognised as a Python lockfile and a
+        # run against this repository finds zero sources. Copying each one to
         # <name>/requirements.txt is what makes it scannable without renaming
         # anything in the repository.
         run: |
@@ -139,19 +169,25 @@ jobs:
           done
           find .osv -name requirements.txt | sort
 
-      - name: Scan the Python lockfiles
-        uses: google/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
-        with:
-          scan-args: |-
-            --recursive
-            ./.osv
-
-      - name: Scan the npm lockfiles
-        uses: google/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
-        with:
-          scan-args: |-
-            --lockfile=examples/producers/typescript-minimal/package-lock.json
+      - name: Scan every lockfile
+        run: |
+          /tmp/osv-scanner scan source --recursive ./.osv
+          /tmp/osv-scanner scan source \
+            --lockfile=examples/producers/typescript-minimal/package-lock.json \
             --lockfile=examples/subscribers/web-subscriber-react/package-lock.json
+
+      - name: Scan every pyproject.toml
+        # Separately, because these carry declared ranges rather than resolved
+        # versions. A range that admits a vulnerable version is worth knowing
+        # about even when the lockfiles currently resolve to a safe one.
+        run: |
+          mapfile -t files < <(git ls-files '*pyproject.toml')
+          printf 'scanning %s\n' "${files[@]}"
+          args=()
+          for f in "${files[@]}"; do
+            args+=("--lockfile=$f")
+          done
+          /tmp/osv-scanner scan source "${args[@]}"
 
   zizmor:
     name: Workflow audit

@@ -3,7 +3,14 @@
 # These are installed from a hash-pinned file rather than through third-party
 # GitHub Actions, for the same reason the rest of this directory exists: a
 # scanner that audits this repository's supply chain should not widen it.
-semgrep
 bandit
 # zizmor audits the workflows themselves.
 zizmor
+
+# semgrep is deliberately not here. It hard-pins mcp==1.29.0, which carries
+# five open advisories (GHSA-qx49-fqc8-xw99 and four moderates, all fixed in
+# mcp 1.30.0), and no semgrep release relaxes that pin. Putting semgrep in this
+# file would put a vulnerable package into this repository's dependency graph
+# to run a scanner. It runs from its official container image instead, pinned
+# by digest in .github/workflows/security-scan.yml, so semgrep's dependency
+# tree stays semgrep's.

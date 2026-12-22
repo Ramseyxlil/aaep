@@ -48,8 +48,7 @@ jobs:
     environment: scorecard
     permissions:
       security-events: write  # Needed to upload the SARIF results to the Security tab
-      # Needed by publish_results to attach the score to this commit
-      id-token: write  # Needed to mint the OIDC token
+      id-token: write  # Needed by publish_results to attach the score
       contents: read  # Needed to read the repository
       actions: read  # Needed to read workflow run metadata
     steps:
