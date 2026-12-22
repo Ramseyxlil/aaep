@@ -28,6 +28,10 @@ from typing import Any
 
 from aiohttp import web
 
+from aaep_minimal_producer.http_safety import (
+    BodyTooLarge,
+    read_json_body,
+)
 from aaep_minimal_producer.server import (
     EventBroadcaster,
     _cors_middleware,
@@ -239,18 +243,50 @@ async def _handle_end_session(
 
 
 async def handle_reply_message(request: web.Request) -> web.Response:
-    """POST /messages: confirmation/clarification replies."""
+    """
+    POST /messages: confirmation/clarification replies.
+
+    The body is read with a size and depth limit, and a refused reply gets a
+    409 rather than a 200. This endpoint used to answer "received" to every
+    reply including the ones the emitter refused, which told a subscriber its
+    answer had been recorded when it had not, and left the user believing they
+    had approved or refused something. An end-to-end test found it.
+    """
     try:
-        message = await request.json()
-    except Exception:
-        return web.json_response({"error": "Invalid JSON"}, status=400)
+        message = await read_json_body(request)
+    except BodyTooLarge as exc:
+        return web.json_response({"error": str(exc)}, status=413)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+    if not isinstance(message, dict):
+        return web.json_response(
+            {"error": "body must be a JSON object"}, status=400
+        )
 
     reply_token = message.get("reply_token")
     if not isinstance(reply_token, str) or not reply_token:
         return web.json_response({"error": "reply_token required"}, status=400)
 
+    session_id = message.get("session_id")
+    if session_id is not None and not isinstance(session_id, str):
+        return web.json_response(
+            {"error": "session_id must be a string"}, status=400
+        )
+
     bridge: MCPToAAEPBridge = request.app["bridge"]
     msg_type = message.get("type", "")
+
+    def refused() -> web.Response:
+        return web.json_response(
+            {
+                "error": (
+                    "reply_token is unknown, expired, already answered, or "
+                    "belongs to another session"
+                )
+            },
+            status=409,
+        )
 
     if msg_type == "confirmation.reply":
         decision = message.get("decision")
@@ -258,14 +294,22 @@ async def handle_reply_message(request: web.Request) -> web.Response:
             return web.json_response(
                 {"error": "decision must be accept or reject"}, status=400
             )
-        bridge.emitter.submit_reply(reply_token, decision)
+        if not bridge.emitter.submit_reply(
+            reply_token, decision, session_id=session_id
+        ):
+            return refused()
         return web.json_response({"status": "received"})
 
     if msg_type == "clarification.reply":
         response = message.get("response")
-        if response is None:
-            return web.json_response({"error": "response required"}, status=400)
-        bridge.emitter.submit_reply(reply_token, str(response))
+        if not isinstance(response, str):
+            return web.json_response(
+                {"error": "response must be a string"}, status=400
+            )
+        if not bridge.emitter.submit_reply(
+            reply_token, response, session_id=session_id
+        ):
+            return refused()
         return web.json_response({"status": "received"})
 
     return web.json_response(
