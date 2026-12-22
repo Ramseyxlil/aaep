@@ -59,6 +59,11 @@ function Demo(): React.ReactElement {
 
   return (
     <div className="demo-wrap">
+      {/*
+        No <main> here: index.html provides it, so one in the React tree
+        would nest a second landmark inside the first and a screen reader
+        would announce two.
+      */}
       <a className="skip-link" href="#demo-stage">Skip to the demo</a>
 
       <header>

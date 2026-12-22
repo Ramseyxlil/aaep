@@ -26,7 +26,13 @@
   <link rel="stylesheet" href="./subscriber.css" />
 </head>
 <body>
-  <div id="root"></div>
+  <!--
+    The landmark is here rather than in the React tree. The page's HTML is
+    this file plus one script, so a landmark that exists only after hydration
+    is a landmark a screen reader does not have while the bundle loads, and
+    the site's structural check reads this file rather than the rendered DOM.
+  -->
+  <main id="root" tabindex="-1"></main>
   <script type="module" src="./main.tsx"></script>
 </body>
 </html>
