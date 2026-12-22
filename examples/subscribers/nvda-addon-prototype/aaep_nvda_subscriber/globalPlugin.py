@@ -160,17 +160,51 @@ class GlobalPlugin(_BASE_CLASS):
 
     # === Speech and reply callbacks ===
 
-    def _on_speak(self, text: str, priority: SpeechPriority) -> None:
-        """Forward a handler speech command to NVDA's speech engine."""
+    def _on_speak(
+        self,
+        text: str,
+        priority: SpeechPriority,
+        rate_wpm: int | None = None,
+    ) -> None:
+        """
+        Forward a handler speech command to NVDA's speech engine.
+
+        rate_wpm, added in 1.1.0 with the pace_wpm envelope field, is None
+        when nothing should change. When it is set it is wrapped around this
+        one utterance and nothing else, because changing NVDA's configured
+        rate would change it for everything the user does afterwards, and a
+        producer's hint about one announcement has no business doing that.
+
+        NVDA's rate is a 0 to 100 scale, not words per minute, and the mapping
+        between the two depends on the synthesizer. Converting it properly
+        needs a synthesizer to ask, which a prototype running outside NVDA
+        does not have, so the rate is logged rather than applied and the
+        conversion is left as the thing to implement against a real
+        synthesizer. The decision of whether to change rate at all, which is
+        where the specification's rules live, is already made in pacing.py and
+        is tested.
+        """
         if not text:
             return
         if HAS_NVDA:
+            if rate_wpm is not None:
+                logger.info(
+                    "Producer recommends %d wpm for this announcement. "
+                    "Applying it needs a words-per-minute to NVDA-rate "
+                    "conversion for the active synthesizer, which this "
+                    "prototype does not implement.", rate_wpm,
+                )
             speech.speak(
                 [text],
                 priority=_nvda_priority(priority),
             )
         else:
-            logger.info("[mock-speech %s] %s", priority.value, text)
+            logger.info(
+                "[mock-speech %s%s] %s",
+                priority.value,
+                f" {rate_wpm}wpm" if rate_wpm is not None else "",
+                text,
+            )
 
     def _on_reply(
         self,

@@ -482,6 +482,76 @@ A string indicating the version of the AAEP specification that the producer clai
 - If present, `aaep_version` MUST match a published version of this specification.
 - Subscribers MAY use `aaep_version` to enable or disable version-specific handling.
 
+### 3.4.5 `pace_wpm`
+
+*Added in 1.1.0 by [ACP-0004](../governance/proposals/ACP-0004-pace-and-cognitive-load.md).*
+
+An integer giving the speech rate, in words per minute, at which the producer recommends this event's human-readable strings be read aloud.
+
+**Type:** integer
+
+**Required:** No
+
+**Range:** 80 to 600 inclusive. These are the bounds of the rates screen reader speech engines offer, from the slowest an engine provides to faster than most sighted readers can follow and well within what experienced screen reader users read at. The bounds exist to catch a producer sending `0` or `50000`, not to constrain a user.
+
+**Default:** None. Absence means the producer has no recommendation.
+
+**Example:**
+
+```json
+{ "pace_wpm": 130 }
+```
+
+**Normative requirements:**
+
+- A producer MAY include `pace_wpm` on any event carrying human-readable strings.
+- A producer MUST NOT include `pace_wpm` on an event with no human-readable strings. There is nothing to read, so a rate at which to read it is meaningless and a subscriber given one has to guess what was intended.
+- A subscriber MAY ignore `pace_wpm` entirely.
+- A subscriber that honours `pace_wpm` MUST clamp the value to a rate its speech engine supports. It MUST NOT refuse or discard an event because the rate is outside that range: the value is a hint about the text, and refusing the text over the hint loses the thing the user needed.
+- A subscriber MUST NOT apply `pace_wpm` in preference to a rate the user has set explicitly. Somebody who reads at 400 words per minute has chosen that, and a producer's recommendation of 130 must not take it from them.
+- Where a producer uses an extension that recommends a rate for the event's language, it SHOULD use that recommendation.
+
+The multilingual extension is one such source. It recommends 110 to 150 words per minute for Yoruba and Igbo and 130 to 170 for Hausa, because tone perception takes processing time that a syllable-timed language does not demand, and `é`, `è` and `e` are different words in Yoruba. A speech engine running at a rate tuned for English will run them together.
+
+### 3.4.6 `cognitive_load`
+
+*Added in 1.1.0 by [ACP-0004](../governance/proposals/ACP-0004-pace-and-cognitive-load.md).*
+
+A string saying how much this event asks of the person receiving it.
+
+**Type:** string
+
+**Required:** No
+
+**Allowed values:** `"low"`, `"standard"`, `"reduced"`
+
+**Default:** None. Absence means the producer has not assessed it, which is **not** the same as `"standard"`.
+
+| Value | Meaning |
+|---|---|
+| `low` | Little is being asked. Routine progress, a tool starting, a state change. |
+| `standard` | Ordinary content requiring ordinary attention. |
+| `reduced` | The producer has deliberately simplified this event's text, because the underlying content is demanding. |
+
+**Example:**
+
+```json
+{ "cognitive_load": "reduced" }
+```
+
+**Normative requirements:**
+
+- A producer MAY include `cognitive_load` on any event carrying human-readable strings.
+- `reduced` names what the producer did, not what the subscriber should feel. A producer that has not simplified anything MUST NOT emit `reduced` to mean "this is important". `urgency` (§3.3.2) is the field for importance, and conflating the two leaves a subscriber unable to tell a demanding event from an urgent one.
+- A subscriber MUST NOT infer `"standard"` from the field's absence for any purpose that would change its behaviour. On an event without the field it should behave as it did before the field existed.
+- A subscriber that honours `cognitive_load` SHOULD give a `reduced` event more room: a slower rate, a pause between clauses, and no stacking against another announcement.
+- A subscriber MAY use `low` to batch or abbreviate, subject to Chapter 5 §5.6.3, which exempts critical events from filtering regardless of this field.
+- `cognitive_load` is independent of `verbosity` (§3.3.1). A producer MAY emit any combination, and a subscriber MUST NOT treat one as implying the other.
+
+**Why this is a separate field from `verbosity`.** `verbosity` says how much text was written. `cognitive_load` says how much work it is to take in. A terse string can be dense and a detailed one can be gentle, and the two call for different responses: a subscriber reading a `detailed` event may show a summary and offer the rest on request, while a subscriber reading a `reduced` event should slow down whatever its length.
+
+**What it must not become.** `cognitive_load` is a statement about the content, not about the person. A producer that set `reduced` because it knows something about the user would be putting an inference about a disability into a stream that reaches every subscriber and is routinely written to disk. See §10.5.1.
+
 ## 3.5 Forbidden envelope fields
 
 The following field names are reserved and MUST NOT be used at the envelope level for purposes other than those specified in this chapter or future versions of the AAEP specification

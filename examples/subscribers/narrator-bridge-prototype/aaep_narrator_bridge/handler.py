@@ -16,6 +16,12 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Protocol
 
+from aaep_narrator_bridge.pacing import (
+    PACE_WPM_MAX,
+    PACE_WPM_MIN,
+    speech_adjustments,
+)
+
 logger = logging.getLogger("aaep_narrator_bridge.handler")
 
 
@@ -40,14 +46,35 @@ class Configuration:
     auto_connect_on_start: bool = True
     endpoints: list[str] = field(default_factory=lambda: ["http://localhost:8080"])
 
+    #: Whether to act on a producer's `pace_wpm` hint at all.
+    honour_pace_wpm: bool = True
+
+    #: The rate the user has set, if they have set one. When this is not None,
+    #: no producer hint changes it: §3.4.5 says the user's own setting
+    #: outranks the recommendation.
+    user_speech_rate_wpm: int | None = None
+
+    #: The range Narrator's speech engine can reach. A hint outside it is
+    #: clamped rather than refused.
+    engine_rate_min_wpm: int = PACE_WPM_MIN
+    engine_rate_max_wpm: int = PACE_WPM_MAX
+
 
 class AnnouncerCallback(Protocol):
-    """Interface the announcer provides to the handler."""
+    """
+    Interface the announcer provides to the handler.
+
+    `rate_wpm` was added in 1.1.0 alongside the `pace_wpm` envelope field. It
+    is None when nothing should change, which is the common case: no hint from
+    the producer, or a user who has set their own rate, which §3.4.5 says
+    outranks any hint.
+    """
 
     def __call__(
         self,
         text: str,
         priority: AnnouncementPriority,
+        rate_wpm: int | None = None,
     ) -> None: ...
 
 
@@ -93,9 +120,21 @@ class NarratorEventHandler:
         config: Configuration | None = None,
     ):
         self.config = config or Configuration()
-        self._announce = announce
+        self._announce_callback = announce
         self._reply = reply
         self._confirm_dialog = confirm_dialog
+        #: Rate for the event currently being handled, set by handle().
+        self._rate_wpm: int | None = None
+
+    def _announce(self, text: str, priority: AnnouncementPriority) -> None:
+        """
+        Announce one string at the rate the current event asked for.
+
+        Named `_announce` because every call site already calls it that; it
+        was a bare reference to the callback before the rate had to be
+        threaded through, and a method keeps those call sites unchanged.
+        """
+        self._announce_callback(text, priority, self._rate_wpm)
 
     def handle(self, event: dict[str, Any]) -> None:
         """Process one AAEP event."""
@@ -103,6 +142,22 @@ class NarratorEventHandler:
         urgency = event.get("urgency", "normal")
         priority = self._priority_for(event_type, urgency)
         text = self._select_text(event)
+
+        # Added in 1.1.0 with the pace_wpm and cognitive_load fields. The
+        # rules those fields come with are in pacing.py rather than here.
+        adjustments = speech_adjustments(
+            event,
+            honour_pace=self.config.honour_pace_wpm,
+            user_rate_wpm=self.config.user_speech_rate_wpm,
+            engine_min=self.config.engine_rate_min_wpm,
+            engine_max=self.config.engine_rate_max_wpm,
+        )
+        self._rate_wpm = adjustments.rate_wpm
+        if adjustments.give_room and priority is AnnouncementPriority.LOG_ONLY:
+            # §3.4.6: a `reduced` event should be given room rather than
+            # buried. LOG_ONLY is where an announcement goes to not be heard,
+            # and the producer has said this one is demanding.
+            priority = AnnouncementPriority.POLITE
 
         try:
             handler = self._dispatch.get(event_type)

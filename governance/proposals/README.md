@@ -17,6 +17,7 @@ writing one lives in [`../CONTRIBUTING.md`](../CONTRIBUTING.md) §6.
 | [0001](ACP-0001-protocol-launch.md) | AAEP v1.0.0 Protocol Launch | Final | Standards Track |
 | [0002](ACP-0002-multilingual-extension.md) | Multilingual Extension | See the proposal | Standards Track |
 | [0003](ACP-0003-fail-closed-classification.md) | Producers MUST NOT treat a missing risk classification as safe | Accepted | Standards Track |
+| [0004](ACP-0004-pace-and-cognitive-load.md) | Speech rate and cognitive load hints | Accepted | Standards Track |
 
 [`template.md`](template.md) is the starting point for a new one. Copy it,
 number it, fill it in.

@@ -75,6 +75,10 @@ class NarratorAnnouncer:
         self.title = title
         self._stop_event = Event()
         self._announcement_count = 0
+        #: The rate the last announcement was asked for, or None. Kept
+        #: so a test and a debug display can see what the producer
+        #: recommended, even though this announcer cannot apply it.
+        self.last_rate_wpm: int | None = None
 
         # Decide which mode to run in
         if prefer_mock or not _IS_WINDOWS:
@@ -126,6 +130,7 @@ class NarratorAnnouncer:
         self,
         text: str,
         priority: AnnouncementPriority,
+        rate_wpm: int | None = None,
     ) -> None:
         """
         Update the accessible text so Narrator announces it.
@@ -133,7 +138,23 @@ class NarratorAnnouncer:
         For LOG_ONLY priority, the announcement is logged but not exposed
         to Narrator. For POLITE and ASSERTIVE, the announcement is exposed
         via the accessible name (Narrator picks it up via UIA polling).
+
+        rate_wpm, added in 1.1.0 with the pace_wpm envelope field, is None
+        when nothing should change. When it is set it is recorded and logged
+        rather than applied, and that is a real limitation rather than an
+        oversight: this bridge does not speak, it exposes text through UI
+        Automation and Narrator reads it at whatever rate the user has
+        configured. Changing that rate means driving Narrator's own settings,
+        which a bridge has no business doing to somebody's screen reader. A
+        SAPI-based announcer could honour it; this one cannot, and says so.
         """
+        self.last_rate_wpm = rate_wpm
+        if rate_wpm is not None:
+            logger.debug(
+                "Producer recommends %d wpm. Narrator reads at the rate the "
+                "user configured; this bridge exposes text through UI "
+                "Automation and does not set it.", rate_wpm,
+            )
         if not text:
             return
         self._announcement_count += 1

@@ -18,6 +18,12 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Protocol
 
+from aaep_nvda_subscriber.pacing import (
+    PACE_WPM_MAX,
+    PACE_WPM_MIN,
+    speech_adjustments,
+)
+
 logger = logging.getLogger("aaep_nvda_subscriber.handler")
 
 
@@ -36,6 +42,23 @@ class Configuration:
     preferred_languages: list[str] = field(default_factory=lambda: ["en"])
     interrupt_on_critical: bool = True
     speak_progress_updates: bool = False
+
+    #: Whether to act on a producer's `pace_wpm` hint at all. Somebody who
+    #: tried it and did not like it should be able to stop it without
+    #: uninstalling the add-on.
+    honour_pace_wpm: bool = True
+
+    #: The rate the user has set, if they have set one. When this is not None,
+    #: no producer hint changes it: §3.4.5 says the user's own setting
+    #: outranks the recommendation, and overriding it would take away
+    #: something they chose rather than failing to add something they did not
+    #: ask for.
+    user_speech_rate_wpm: int | None = None
+
+    #: The range the host's speech engine can reach. A hint outside it is
+    #: clamped rather than refused.
+    engine_rate_min_wpm: int = PACE_WPM_MIN
+    engine_rate_max_wpm: int = PACE_WPM_MAX
     accept_gesture: str = "NVDA+Shift+A"
     reject_gesture: str = "NVDA+Shift+R"
     clarify_gesture: str = "NVDA+Shift+C"
@@ -43,12 +66,21 @@ class Configuration:
 
 
 class SpeechCallback(Protocol):
-    """Interface a host (NVDA or test) provides to actually emit speech."""
+    """
+    Interface a host (NVDA or test) provides to actually emit speech.
+
+    `rate_wpm` was added in 1.1.0 alongside the `pace_wpm` envelope field. It
+    is None when nothing should change, which is the common case: no hint from
+    the producer, or a user who has set their own rate, which §3.4.5 says
+    outranks any hint. A host that cannot change rate ignores it; a rate it
+    cannot reach it clamps, and never refuses the text over it.
+    """
 
     def __call__(
         self,
         text: str,
         priority: SpeechPriority,
+        rate_wpm: int | None = None,
     ) -> None: ...
 
 
@@ -81,11 +113,23 @@ class AAEPEventHandler:
         config: Configuration | None = None,
     ):
         self.config = config or Configuration()
-        self._speak = speech_callback
+        self._speech_callback = speech_callback
+        #: Rate for the event currently being handled, set by handle().
+        self._rate_wpm: int | None = None
         self._reply = reply_callback
         self._pending_reply_token: str | None = None
         self._pending_reply_type: str | None = None
         self._pending_options: list[str] = []
+
+    def _speak(self, text: str, priority: SpeechPriority) -> None:
+        """
+        Speak one string at the rate the current event asked for.
+
+        Named `_speak` because every call site already calls it that; it was a
+        bare reference to the callback before the rate had to be threaded
+        through, and a method keeps the twenty call sites unchanged.
+        """
+        self._speech_callback(text, priority, self._rate_wpm)
 
     # === Main event dispatch ===
 
@@ -95,6 +139,23 @@ class AAEPEventHandler:
         urgency = event.get("urgency", "normal")
         priority = self._priority_for(event_type, urgency)
         summary = self._select_text(event)
+
+        # Added in 1.1.0 with the pace_wpm and cognitive_load fields. The
+        # rules those fields come with are in pacing.py rather than here, so
+        # the handler does not have to restate them.
+        adjustments = speech_adjustments(
+            event,
+            honour_pace=self.config.honour_pace_wpm,
+            user_rate_wpm=self.config.user_speech_rate_wpm,
+            engine_min=self.config.engine_rate_min_wpm,
+            engine_max=self.config.engine_rate_max_wpm,
+        )
+        self._rate_wpm = adjustments.rate_wpm
+        if adjustments.give_room and priority is SpeechPriority.LOW:
+            # §3.4.6: a `reduced` event should be given room rather than
+            # buried. Low priority is where an announcement goes to be
+            # ignored, and the producer has said this one is demanding.
+            priority = SpeechPriority.NEXT
 
         try:
             dispatch = self._dispatch.get(event_type)

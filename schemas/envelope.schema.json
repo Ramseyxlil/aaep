@@ -103,6 +103,18 @@
       "enum": ["background", "normal", "critical"],
       "default": "normal"
     },
+    "pace_wpm": {
+      "description": "Added in 1.1.0. Recommended speech rate, in words per minute, for reading this event's human-readable strings aloud. A hint, not an instruction: a subscriber MAY ignore it, MUST clamp it to a rate its speech engine supports rather than refusing the event, and MUST NOT apply it in preference to a rate the user has set. MUST NOT appear on an event with no human-readable strings. See Chapter 3 §3.4.5.",
+      "type": "integer",
+      "minimum": 80,
+      "maximum": 600,
+      "examples": [130, 150, 160, 400]
+    },
+    "cognitive_load": {
+      "description": "Added in 1.1.0. How much this event asks of the person receiving it. A different question from `verbosity`, which says how much text was written rather than how much work it is to take in. `reduced` means the producer has deliberately simplified this event's text, not that the event is important; `urgency` is the field for importance. Absence means the producer has not assessed it, which is not the same as `standard`. See Chapter 3 §3.4.6.",
+      "type": "string",
+      "enum": ["low", "standard", "reduced"]
+    },
     "localization_hints": {
       "$ref": "#/$defs/LocalizationHints"
     },

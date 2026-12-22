@@ -185,6 +185,10 @@ AAEP does not standardize these. Producers SHOULD adapt the content of `summary_
 
 Producers serving multiple cultures SHOULD work with native speakers and cultural advisors to ensure announcements are appropriate in each. This is particularly important for confirmation events involving irreversible actions, where misunderstanding has high cost.
 
+Two envelope fields added in 1.1.0 carry part of this. `cognitive_load` (§3.4.6) lets a producer say that it has simplified an event's text because the underlying content is demanding, which `verbosity` cannot express: verbosity says how much text was written, not how much work it is to take in. `pace_wpm` (§3.4.5) lets a producer say how fast the text should be read aloud, which matters most where it is least obvious. A tonal language carries meaning in pitch contour, so `é`, `è` and `e` are three words in Yoruba, and a speech engine running at a rate tuned for English runs them together. The multilingual extension recommends 110 to 150 words per minute for Yoruba and Igbo on exactly that basis.
+
+Neither field says anything about the user. `cognitive_load: "reduced"` says the producer simplified the text, not that the person receiving it needs simplified text. The distinction is normative and the reason is in §3.4.6.
+
 ## 11.7 Number, date, and currency formatting
 
 AAEP does not standardize number, date, or currency formatting. The producer formats values according to its own logic; subscribers MAY re-format if they have richer locale information than the producer used.
@@ -223,7 +227,7 @@ This extension is a reference template for any language community with similar n
 Examples of language/region extensions that could be published in the future
 - **Right-to-left enhancement extension.** Richer support for Arabic and Hebrew with bidirectional algorithm hints, RTL number formatting, calligraphic preferences.
 - **Sign language interface extension.** When the subscriber is a sign-language renderer, the producer emits semantic-level structured content rather than spoken-language transcripts.
-- **Plain language extension.** For users with cognitive disabilities or for whom the primary language is a second language, the producer offers simplified vocabulary and shorter sentences.
+- **Plain language extension.** For users with cognitive disabilities or for whom the primary language is a second language, the producer offers simplified vocabulary and shorter sentences. The `cognitive_load` envelope field (§3.4.6) is the core-level part of this: it says that simplification happened. An extension would carry the simplified text alongside the original.
 - **Dialect and accent extension.** When the user prefers a specific regional dialect or accent for text-to-speech.
 
 These are not yet published; they are listed here as examples of the range of internationalization extensions AAEP's mechanism supports.

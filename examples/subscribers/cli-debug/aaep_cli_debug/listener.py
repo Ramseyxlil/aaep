@@ -131,6 +131,20 @@ def format_event(event: dict[str, Any], *, compact: bool = False) -> str:
 
     lines = [headline]
 
+    # The two hints added in 1.1.0 by ACP-0004, shown on every event type that
+    # carries them rather than per type, because they are envelope fields and
+    # a debug subscriber's job is to show what arrived. This is the tool an
+    # implementer reaches for when their screen reader is not doing what they
+    # expected, so a hint that was sent and not acted on has to be visible
+    # here or there is nowhere to see it.
+    hints = []
+    if "pace_wpm" in event:
+        hints.append(f"pace {event['pace_wpm']} wpm")
+    if "cognitive_load" in event:
+        hints.append(f"load {event['cognitive_load']}")
+    if hints:
+        lines.append(f"                  {_GRAY}hints:{_RESET} {', '.join(hints)}")
+
     # Add detail fields specific to this event type
     detail_keys = _DETAIL_FIELDS.get(event_type, [])
     for key in detail_keys:

@@ -807,3 +807,133 @@ describe("callbacks and configuration", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
 });
+
+
+// === The 1.1.0 hint fields, ACP-0004 ===
+
+describe("cognitive_load", () => {
+
+  it("gives a reduced event room rather than stacking it", async () => {
+    // §3.4.6: a `reduced` event should be given room rather than stacked
+    // against the next announcement. The polite region is aria-atomic, so a
+    // second update before a screen reader has read the first replaces it,
+    // and a demanding announcement is exactly the one that loses.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({
+      cognitive_load: "reduced",
+      summary_normal: "A deliberately simplified description.",
+    }));
+
+    const region = document.getElementById("aaep-polite-region");
+    // Cleared first, so the text arriving is a change rather than an edit.
+    expect(region?.textContent).toBe("");
+    await waitFor(() => {
+      expect(region?.textContent).toBe("A deliberately simplified description.");
+    });
+  });
+
+  it("does not route a reduced event to the assertive region", async () => {
+    // `reduced` means the producer simplified the text, not that the event
+    // is urgent. Routing it to assertive would interrupt the user over
+    // something that is not an interruption; §3.4.6 says `urgency` is the
+    // field for importance.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({
+      cognitive_load: "reduced",
+      summary_normal: "A simplified description.",
+    }));
+    await waitFor(() => {
+      expect(document.getElementById("aaep-polite-region")?.textContent)
+        .toBe("A simplified description.");
+    });
+    expect(document.getElementById("aaep-assertive-region")?.textContent).toBe("");
+  });
+
+  it("puts a standard event straight into the polite region", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({
+      cognitive_load: "standard",
+      summary_normal: "Ordinary content.",
+    }));
+    expect(document.getElementById("aaep-polite-region")?.textContent)
+      .toBe("Ordinary content.");
+  });
+
+  it("treats an absent field as it did before the field existed", () => {
+    // §3.4.6: absence means the producer has not assessed it, which is not
+    // the same as "standard". The subscriber behaves as it did before.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({ summary_normal: "No hint at all." }));
+    expect(document.getElementById("aaep-polite-region")?.textContent)
+      .toBe("No hint at all.");
+  });
+
+  it("ignores a value from a newer version rather than refusing the event", () => {
+    // Forward compatibility, Chapter 12 §12.4. A subscriber that chokes on a
+    // value it does not know cannot read a stream from a newer producer.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({
+      cognitive_load: "future_value",
+      summary_normal: "Still announced.",
+    }));
+    expect(document.getElementById("aaep-polite-region")?.textContent)
+      .toBe("Still announced.");
+  });
+
+  it("a critical event stays assertive whatever its cognitive load", () => {
+    // Chapter 5 §5.6.3 exempts critical events from filtering, and the new
+    // field does not override it.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({
+      type: "aaep:agent.session.errored",
+      urgency: "critical",
+      cognitive_load: "low",
+      summary_normal: "Something failed.",
+    }));
+    expect(document.getElementById("aaep-assertive-region")?.textContent)
+      .toBe("Something failed.");
+  });
+});
+
+
+describe("pace_wpm", () => {
+
+  it("does not stop an event being announced", () => {
+    // The field is a hint about how to read the text. A browser subscriber
+    // cannot set a screen reader's rate, so it carries the value for a host
+    // application to use and announces the text regardless. §3.4.5 is
+    // explicit that an event is never refused over the hint.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({ pace_wpm: 130, summary_normal: "Announced anyway." }));
+    expect(document.getElementById("aaep-polite-region")?.textContent)
+      .toBe("Announced anyway.");
+  });
+
+  it("reaches the host application through onEvent", () => {
+    const onEvent = vi.fn();
+    render(<AAEPSubscriber endpoint="http://localhost:8080" onEvent={onEvent} />);
+    deliver(makeEvent({ pace_wpm: 130, summary_normal: "Something." }));
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onEvent.mock.calls[0][0].pace_wpm).toBe(130);
+  });
+
+  it("an out-of-range pace does not stop the event", () => {
+    // §3.4.5: a subscriber MUST NOT refuse or discard an event because the
+    // rate is outside a range it can use. 9000 is outside what the schema
+    // allows, so the producer has a bug and the conformance suite reports it
+    // as L1-ENV-009. What must not happen is the user losing the text over a
+    // field about how fast to read it, which for a confirmation would mean
+    // losing the question.
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({ pace_wpm: 9000, summary_normal: "Out of range." }));
+    expect(document.getElementById("aaep-polite-region")?.textContent)
+      .toBe("Out of range.");
+  });
+
+  it("a pace that is not a number does not stop the event either", () => {
+    render(<AAEPSubscriber endpoint="http://localhost:8080" />);
+    deliver(makeEvent({ pace_wpm: "fast", summary_normal: "Still read." }));
+    expect(document.getElementById("aaep-polite-region")?.textContent)
+      .toBe("Still read.");
+  });
+});

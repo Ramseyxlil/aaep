@@ -70,6 +70,16 @@ export interface LocalizationHints {
 
 // === The envelope: fields common to ALL events ===
 
+/**
+ * Added in 1.1.0 by ACP-0004. See Chapter 3 §3.4.6.
+ *
+ * `low`      little is being asked: routine progress, a state change
+ * `standard` ordinary content requiring ordinary attention
+ * `reduced`  the producer deliberately simplified this event's text
+ */
+export type CognitiveLoad = "low" | "standard" | "reduced";
+
+
 export interface AAEPEnvelope {
     "@context": string;
     aaep_version?: string;
@@ -81,6 +91,23 @@ export interface AAEPEnvelope {
     producer: Producer;
     urgency: Urgency;
     verbosity?: Verbosity;
+    /**
+     * Added in 1.1.0 by ACP-0004. Recommended speech rate for this event's
+     * text, in words per minute, 80 to 600. A hint: clamp it to what your
+     * engine supports, never refuse an event over it, and never apply it in
+     * preference to a rate the user set. Absent means no recommendation.
+     * See Chapter 3 §3.4.5.
+     */
+    pace_wpm?: number;
+    /**
+     * Added in 1.1.0 by ACP-0004. How much this event asks of the person
+     * receiving it, which is a different question from `verbosity`: verbosity
+     * says how much text was written, this says how much work it is to take
+     * in. `reduced` means the producer simplified the text, not that the
+     * event is important. Absent means the producer has not assessed it,
+     * which is not the same as "standard". See Chapter 3 §3.4.6.
+     */
+    cognitive_load?: CognitiveLoad;
     localization_hints?: LocalizationHints;
     summary_terse?: string;
     summary_normal: string;

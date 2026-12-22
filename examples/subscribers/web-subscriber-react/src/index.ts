@@ -31,6 +31,7 @@ export type {
   AAEPEventType,
   AAEPRiskLevel,
   AAEPUrgency,
+  CognitiveLoad,
   ConnectionStatus,
   ReplyResult,
 } from "./types.js";
