@@ -165,6 +165,41 @@ jobs:
           python build_addon.py --output "${RUNNER_TEMP}/aaep-subscriber.nvda-addon"
           test -f "${RUNNER_TEMP}/aaep-subscriber.nvda-addon"
 
+  fuzz_targets:
+    name: Fuzz targets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Needed to read the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the test runner
+        run: pip install --require-hashes -r requirements/test-runner.txt
+
+      - name: Install the packages the targets import
+        run: |
+          pip install ./conformance
+          pip install ./tools/aaep-tools
+          pip install ./examples/producers/python-minimal
+          pip install ./examples/subscribers/cli-debug
+
+      - name: Check every target imports and survives a run of inputs
+        working-directory: fuzz
+        # Not fuzzing. Atheris ships Linux wheels only and the real runs happen
+        # under ClusterFuzzLite, so a target with a typo in it would otherwise
+        # be found by the next scheduled fuzzing run rather than by the pull
+        # request that introduced it, and a target that fails to import
+        # reports nothing while the job looks green.
+        run: pytest -v --tb=short
+
   node:
     name: ${{ matrix.name }} (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
@@ -222,6 +257,7 @@ jobs:
       - python
       - nvda-addon
       - node
+      - fuzz_targets
     runs-on: ubuntu-latest
     permissions:
       contents: read  # Needed to read the repository
@@ -231,11 +267,13 @@ jobs:
           PYTHON_RESULT: ${{ needs.python.result }}
           NVDA_RESULT: ${{ needs.nvda-addon.result }}
           NODE_RESULT: ${{ needs.node.result }}
+          FUZZ_RESULT: ${{ needs.fuzz_targets.result }}
         run: |
           failed=0
           for pair in "Python packages:${PYTHON_RESULT}" \
                       "NVDA add-on:${NVDA_RESULT}" \
-                      "Node packages:${NODE_RESULT}"; do
+                      "Node packages:${NODE_RESULT}" \
+                      "Fuzz targets:${FUZZ_RESULT}"; do
             label="${pair%%:*}"
             result="${pair##*:}"
             echo "${label}: ${result}"

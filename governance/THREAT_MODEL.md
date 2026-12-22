@@ -1,0 +1,310 @@
+# AAEP Threat Model
+
+**Last updated:** December 22, 2026
+**Applies to:** AAEP 1.1.0, and the reference implementations in this repository.
+
+---
+
+## What this document is for
+
+[`spec/10-security.md`](../spec/10-security.md) is the normative security chapter. It states what an implementation MUST and SHOULD do, and it numbers nine threats to the protocol.
+
+This document is the other half of that. It covers the reference implementations: what they hold, where their trust boundaries are, what has actually gone wrong in them, and for each mitigation, the file that implements it and the test that proves it. The specification says what to do; this says what was done here, and where to look when you want to check.
+
+Two audiences. Somebody deciding whether to run an AAEP producer in front of real users, who needs to know what the exposure is. And somebody implementing a producer or subscriber of their own, who should not have to rediscover any of this.
+
+**This is not a certification.** The project has one maintainer, no external audit has been performed, and no production deployment is known. Where a mitigation is incomplete, it says so.
+
+---
+
+## 1. Assets
+
+What an attacker would want, in rough order of how much it matters.
+
+### 1.1 The confirmation decision
+
+The highest-value asset in the protocol, by a distance. When an agent is about to do something irreversible, AAEP's job is to put that decision in front of a person and carry their answer back. An attacker who can answer on their behalf has the agent's full capability: every tool it can call, at whatever scale it can call them.
+
+Everything in the confirmation flow exists to protect this one asset, and every finding in section 4 that touches it is treated as Critical by [`SECURITY.md`](./SECURITY.md) §5.1 regardless of what CVSS says.
+
+### 1.2 Event content
+
+An event stream carries what the agent is doing, in text written for a person to hear. That includes the arguments of tool calls, which can carry an account number, a medical record, a file path, or a credential. [`spec/04-core-event-types.md`](../spec/04-core-event-types.md) and the security chapter both state as MUST NOT that a secret reaches `args_summary` or a summary field.
+
+Event content is also routinely written to disk by `aaep-capture`, which makes a disclosure durable rather than transient.
+
+### 1.3 The user's attention
+
+A subscriber is often the user's only channel to what the agent is doing. An attacker who can stop a screen reader from reading, or flood it so the one event that mattered is lost among a thousand that did not, has taken away the thing this protocol exists to provide. Availability is a security property here in a way it is not for most protocols.
+
+### 1.4 Reply tokens
+
+Not credentials, per [`spec/06-confirmation-protocol.md`](../spec/06-confirmation-protocol.md) §6.2.4: a token alone must never be sufficient to authorize an action. But a token is a correlation handle that an attacker needs in order to forge a reply, so it is still worth protecting, and the reference producer treats it as unguessable, single-use, expiring, and bound to its session.
+
+### 1.5 The producer's own capability
+
+A producer runs with whatever access the agent has: a shell, a filesystem, API keys, a database. Anything that turns inbound event data into a shell command, a file path, or an eval is a path from "a subscriber sent a message" to "the producer ran something".
+
+---
+
+## 2. Trust boundaries
+
+Six boundaries. Each one is a place where data crosses from something you control to something you do not, and each is where a check belongs.
+
+### Boundary A: the loopback interface
+
+**Between:** a producer serving `127.0.0.1`, and every process on the machine, including every page in the user's browser.
+
+This is the boundary people get wrong, including this project, which is why it is first. Binding to loopback feels like a private channel. It is not: any web page the user loads can issue requests to `http://localhost:8080`, and with a permissive CORS policy it can read the responses. See finding F1.
+
+**What crosses it:** HTTP requests to `/sessions`, `/events` and `/messages`, and the event stream back.
+
+### Boundary B: producer to subscriber
+
+**Between:** a producer, and whatever is reading its stream.
+
+A producer does not know what the subscriber is, and must not assume a screen reader. A subscriber does not know what the producer is, and must not assume it is conforming.
+
+**What crosses it:** AAEP events, and the subscription handshake.
+
+### Boundary C: subscriber to producer
+
+**Between:** a subscriber's reply, and the producer that acts on it.
+
+The narrowest and most consequential boundary. A `confirmation.reply` crossing it causes an irreversible action.
+
+**What crosses it:** `confirmation.reply` and `clarification.reply` messages.
+
+### Boundary D: the agent's tools
+
+**Between:** what a tool returns, and what the producer puts in an event.
+
+Tool arguments and results are generated by a model, by an API, or by a file somebody else wrote. They are not trusted input, and they are the main source of secret material reaching the event stream.
+
+**What crosses it:** tool names, arguments, results and errors.
+
+### Boundary E: the capture file
+
+**Between:** the event stream, and the disk.
+
+`aaep-capture` writes events to a file, which turns a transient disclosure into a lasting one, and puts it where another user on the machine might read it.
+
+**What crosses it:** every event, verbatim, plus the path the user chose.
+
+### Boundary F: the bridges
+
+**Between:** AAEP, and another system: MCP, OpenTelemetry, NVDA, Narrator.
+
+A bridge forwards fields it did not create into a system with its own capabilities. The OpenTelemetry bridge puts event text into span attributes that reach somebody's observability backend. The NVDA add-on runs inside a screen reader, in NVDA's own Python, on the machine of somebody who depends on it.
+
+**What crosses it:** event fields, reshaped for the other system.
+
+---
+
+## 3. Threats
+
+The nine numbered threats are normative and live in [`spec/10-security.md`](../spec/10-security.md) §10.2.2. They are not restated here. What follows is where each is implemented and tested in this repository.
+
+| Threat | Boundary | Implemented in | Tested in |
+|---|---|---|---|
+| **T1** Forged confirmation reply | C | `emitter.py` `submit_reply`, `server.py` `handle_reply_message` | `test_http_safety.py` `TestReplyTokens`, `TestReplyEndpoint` |
+| **T2** Replay attack | C | `emitter.py` `PendingReply`, `_lookup_pending` | `test_http_safety.py` `TestReplyTokens` |
+| **T3** Confirmation phishing | B | Not an implementation matter: a producer that lies about its own action cannot be caught by the producer. Mitigated by signed manifests (§10.4) and by the subscriber showing which producer is asking. | `test_handler.py` in each subscriber |
+| **T4** Denial of service via flooding | A, B | `server.py` `EventBroadcaster`, `http_safety.py` `RateLimiter` | `test_http_safety.py` `TestSlowSubscribers`, `TestRateLimiter` |
+| **T5** Information disclosure via event content | D, E | `emitter.py` `safe_args_summary`, `capture.py` | `conformance/tests/test_adapters_redact_secrets.py`, `test_agent.py`, `fuzz/fuzz_safe_args_summary.py` |
+| **T6** Producer impersonation | B | Signed manifests, §10.4. Not implemented in the reference producers: no manifest signing exists yet. | None. See section 6. |
+| **T7** Malicious extension | D | `spec/07-extensions.md` namespacing; extensions cannot alter core event semantics | `conformance/tests/test_checks.py` |
+| **T8** Subscription hijacking | A, C | `http_safety.py` `OriginPolicy`, `make_origin_middleware` | `test_http_safety.py` `TestOriginPolicy`, `TestOriginMiddleware` |
+| **T9** Unclassified risk treated as safe | D | Fail-closed classification across every producer, bridge and extension | `conformance` L1-SAFETY checks; `test_agent.py`, `test_adapter.py`, `test_callback_handler.py`, `test_middleware.py`, `test_risk.py`, `test_translator.py`, `test_risk_classification.py`, `fail-closed.test.ts` |
+
+### Threats specific to the implementations
+
+Four more that are not protocol threats but are real for the code in this repository.
+
+#### I1: A page on the machine reads the stream
+
+**Boundary:** A. **Status:** fixed, see F1.
+
+A browser page the user loads reaches `http://localhost:8080/events`, reads the stream including the reply token of any pending confirmation, and posts a reply. Nothing in the protocol prevents this; it is entirely a property of how the server is configured.
+
+**Mitigation:** `OriginPolicy` in `examples/producers/python-minimal/aaep_minimal_producer/http_safety.py`. A request carrying a browser `Origin` is refused unless that origin was named with `--allow-origin`; a request with no `Origin`, which is every non-browser subscriber, is allowed. No response ever carries `Access-Control-Allow-Origin: *`.
+
+**Tested in:** `tests/test_http_safety.py`, classes `TestOriginPolicy`, `TestOriginMiddleware`, `TestTheServerAsBuilt`.
+
+#### I2: One message stops the subscriber
+
+**Boundary:** B. **Status:** fixed.
+
+A subscriber that parses an unbounded payload, or buffers an SSE message that never ends, can be stopped by a producer sending one message. For the NVDA add-on that means NVDA running out of memory, which is a screen reader user losing their machine.
+
+**Mitigation:** `inbound.py` in each subscriber caps the payload at 256KB before parsing and the SSE buffer at four times that. `check_event` runs before dispatch.
+
+**Tested in:** `tests/test_inbound.py` in the CLI subscriber, the Narrator bridge and the NVDA add-on; `tests/inbound.test.ts` in the React subscriber; `fuzz/fuzz_inbound.py`.
+
+#### I3: A slow reader holds a subscriber slot
+
+**Boundary:** A. **Status:** fixed.
+
+A client that opens the stream and stops reading lets the send buffer fill, and the write then blocks for as long as that client likes while holding one of 32 subscriber slots. Enough of them and the screen reader the user is waiting on gets a 503.
+
+**Mitigation:** every write to the stream is bounded at ten seconds; a client that will not accept a heartbeat is disconnected.
+
+**Tested in:** `tests/test_http_safety.py`, class `TestSlowSubscribers`.
+
+#### I4: A forged log line
+
+**Boundary:** A. **Status:** fixed.
+
+A refused request is logged with the `Origin` it sent, which the sender chooses. A value carrying a carriage return writes a second line into the log that a reader cannot tell from one the server wrote; a bidirectional override reorders what they see after it.
+
+**Mitigation:** `safe_for_log` in `http_safety.py` and `logsafe.py`, and `safeForLog` in the TypeScript producer.
+
+**Tested in:** `tests/test_http_safety.py` `TestLogSafety`, `tools/aaep-tools/tests/test_logsafe.py`.
+
+---
+
+## 4. What has gone wrong
+
+Findings in the reference implementations, with what was done. Listing them is the point: a threat model that only describes defences reads as though the defences were always there.
+
+### F1: A web page could approve an irreversible action
+
+**Severity:** Critical, per `SECURITY.md` §5.1, which reserves Critical for bypassing the confirmation safety contract.
+**Fixed in:** 1.1.0, through #66.
+**Advisory:** published after the 1.1.0 release.
+
+The reference servers answered every request with `Access-Control-Allow-Origin: *`. Any web page the user loaded could therefore read the event stream of a producer bound to loopback, see the reply token of a pending confirmation, and post an `accept`. Six related weaknesses in the reply token lifecycle were found alongside it: the token was no wider than an event id, had no expiry, was not bound to its session, could be answered twice, was compared in a way whose timing depended on how much matched, and a refused reply was answered with 200.
+
+What makes this the shape of bug worth recording: the confirmation flow was correct. It asked the user, it waited, it honoured the answer. The flaw was in who was allowed to be the user.
+
+### F2: Secrets nested in tool arguments reached the stream
+
+**Severity:** High.
+**Fixed in:** 1.0.3.
+**Advisory:** [GHSA-f4g7-qcfc-2gj6](https://github.com/Ramseyxlil/aaep/security/advisories/GHSA-f4g7-qcfc-2gj6). Reported by **jikala**.
+
+`safe_args_summary` checked only the outermost argument names, so `{"config": {"api_key": "..."}}` was written out in full into `args_summary` and into the action text of a confirmation, both of which reach every subscriber and are captured to disk.
+
+Again the control was present and being bypassed rather than missing: the top-level check worked, which is what kept it out of sight. `fuzz/fuzz_safe_args_summary.py` exists because of this one, and asserts the invariant rather than looking for a crash.
+
+### F3: Unclassified tool calls were reported as safe
+
+**Severity:** High.
+**Fixed in:** 1.0.3.
+
+A tool with no risk classification was reported as `risk_level: "low"` and `irreversible: false`, so the confirmation safeguard never saw the calls whose consequences nobody had assessed. Now fail-closed: an unclassified tool is high risk and irreversible. This became Threat T9 and §6.4.2 of the specification in 1.1.0, through ACP-0003.
+
+### F4: An unregistered dependency name
+
+**Severity:** Moderate.
+**Fixed in:** 1.1.0, through #68.
+
+`aaep-maf-producer`'s `maf` extra declared `microsoft-agents`, which is not a project on PyPI and never has been. Anybody running `pip install 'aaep-maf-producer[maf]'` got an error, and the name stayed available to whoever registered it next, who would then decide what that command installed. `scripts/check-dependency-names` now asks PyPI about every declared name on every run.
+
+### F5: A validator reported fewer errors than its own subset
+
+**Severity:** Low. Not a vulnerability; a correctness bug found by a fuzz target.
+**Fixed in:** 1.1.0.
+
+`validate_event` returned early on a missing `type`, reporting one error and hiding every other envelope violation, so a full validation could report fewer problems than an envelope-only one. Found by `fuzz/fuzz_envelope.py` on its first run, against an invariant a Hypothesis property test had been asserting for months behind an `assume` that excluded exactly the broken case.
+
+---
+
+## 5. Where each mitigation is tested
+
+Every claim above resolves to a file. The table is the point of this document: a mitigation with no test is a mitigation nobody has checked.
+
+| Mitigation | Code | Test |
+|---|---|---|
+| Origin policy, no wildcard CORS | `http_safety.py` `OriginPolicy` | `test_http_safety.py` `TestOriginPolicy` (11) |
+| Origin middleware refuses with 403 | `http_safety.py` `make_origin_middleware` | `TestOriginMiddleware` |
+| Reply token entropy | `emitter.py` `REPLY_TOKEN_BYTES` | `TestReplyTokens`, `reply-tokens.test.ts` |
+| Single use | `emitter.py` `submit_reply` | `TestReplyTokens`, `reply-tokens.test.ts` |
+| Expiry enforced | `emitter.py` `_expire_pending` | `TestReplyTokens`, `reply-tokens.test.ts` |
+| Session binding | `emitter.py` `submit_reply` | `TestReplyTokens`, `reply-tokens.test.ts` |
+| Constant-time compare | `emitter.py` `_lookup_pending` | `TestReplyTokens` |
+| Refused reply gets 409 | `server.py`, `server.ts` | `TestReplyEndpoint` |
+| Body size and depth limits | `http_safety.py` `read_json_body` | `TestBodyLimits`, `TestJsonShapeMeasurement` |
+| Subscriber count limit | `server.py` `EventBroadcaster` | `TestSubscriberLimit` |
+| Bounded writes to a slow client | `server.py` `handle_events_sse` | `TestSlowSubscribers` |
+| Critical events not dropped for each other | `server.py` `_make_room_for_critical` | `TestSlowSubscribers` |
+| Rate limiting on POST endpoints | `http_safety.py` `RateLimiter` | `TestRateLimiter`, `TestRateLimitedEndpoints` |
+| Inbound structural validation | `inbound.py` ×3, `inbound.ts` | `test_inbound.py` ×3 (231), `inbound.test.ts` (76) |
+| Secret redaction, nested | `emitter.py` `safe_args_summary` | `conformance/tests/test_adapters_redact_secrets.py`, `test_agent.py`, `fuzz/fuzz_safe_args_summary.py` |
+| No secrets in logs | `http_safety.py` `safe_for_log`, `logsafe.py` | `TestLogSafety`, `test_logsafe.py` |
+| Capture files owner-only | `capture.py` | `test_capture.py` |
+| No path traversal in capture or replay | `capture.py`, `replay.py` | `test_capture.py`, `test_replay.py` |
+| URL scheme checked before opening | `sse_client.py` `_open_checked` | `test_sse_client.py` |
+| No `exec` of event content | `globalPlugin.py` | `test_global_plugin.py` |
+| No `dangerouslySetInnerHTML` | `AAEPSubscriber.tsx` | `AAEPSubscriber.test.tsx` |
+| CSP on the demo page | `public/demo.html` | Not tested. The policy is a static meta tag; nothing asserts it is present. |
+| Fail-closed classification | every producer, bridge, extension | conformance L1-SAFETY, plus the per-package tests listed in section 3 |
+
+### Continuous checks
+
+| What | Where |
+|---|---|
+| CodeQL, `security-and-quality` | `.github/workflows/codeql.yml` |
+| Semgrep: python, typescript, react, github-actions, secrets | `.github/workflows/security-scan.yml` |
+| Bandit | `.github/workflows/security-scan.yml` |
+| OSV-Scanner over every lockfile and resolved pyproject | `.github/workflows/security-scan.yml` |
+| zizmor over every workflow | `.github/workflows/security-scan.yml` |
+| pip-audit, per package | `.github/workflows/supply-chain.yml` |
+| npm audit, per package | `.github/workflows/supply-chain.yml` |
+| gitleaks over full history | `.github/workflows/supply-chain.yml` |
+| Dependency review | `.github/workflows/supply-chain.yml` |
+| OpenSSF Scorecard | `.github/workflows/scorecard.yml` |
+| Fuzzing, short, on every pull request | `.github/workflows/cflite-pr.yml` |
+| Fuzzing, one hour, nightly | `.github/workflows/cflite-batch.yml` |
+| Dependency names registered on PyPI | `scripts/check-dependency-names` |
+| Duplicated modules have not drifted | `scripts/check-duplicated-modules` |
+
+Every one of these fails the build. None is advisory and none carries `continue-on-error`.
+
+---
+
+## 6. What is not mitigated
+
+Stated plainly, because a threat model that lists only what is handled is a sales document.
+
+### Signed producer manifests are specified and not implemented
+
+§10.4 defines manifest signing and verification. No reference producer signs a manifest and no reference subscriber verifies one. **Threat T6, producer impersonation, is therefore unmitigated in the reference implementations.** A subscriber has no way to tell one producer from another beyond what the producer says about itself in the `producer` field, which a hostile producer sets to whatever it likes.
+
+This is the largest gap in the implementations. It is not scheduled, because it needs a key distribution story that nobody has asked for yet.
+
+### Transport authentication is the integrator's job
+
+§10.3 says a producer MUST authenticate the sender before honouring a reply. The reference producers do not: they bind to loopback, refuse browser origins, rate limit, and treat anything else that can reach the socket as the user. That is defensible for a local development server and is not sufficient for anything else. A producer exposed beyond loopback needs mutual TLS or signed JWS, and the reference implementations give you neither.
+
+### An attacker with code on the machine wins
+
+Every mitigation at Boundary A assumes the attacker is a web page, not a process. A process on the machine can read the stream, post replies, read the capture file, and read the producer's memory. Nothing here changes that, and the rate limiter in particular is not a defence against it.
+
+### Confirmation phishing by the producer itself
+
+T3. A producer that misrepresents its own action in the `action` and `consequence` text cannot be caught by that producer. The mitigation is the manifest, which is not implemented.
+
+### No external audit
+
+One maintainer, no external review, no production deployment. The scanners in section 5 catch what scanners catch. They do not substitute for somebody who does this for a living looking at the confirmation flow with an attacker's eye, and the project would welcome that.
+
+### What the extensions do not check
+
+The medical extension redacts to a HIPAA-aware pattern list. A pattern list is not a de-identification guarantee, and nothing in this repository claims it is. The multilingual extension's fallback chains choose which language to present; they do not verify that a translation says what the original said.
+
+---
+
+## 7. Reporting
+
+Through [GitHub Private Vulnerability Reporting](https://github.com/Ramseyxlil/aaep/security/advisories/new). The process, the severity rules, and what you can expect are in [`SECURITY.md`](./SECURITY.md).
+
+Two things worth knowing before you report. Secret disclosure is never rated below Medium, whatever CVSS says about it. And Critical is reserved for bypassing the confirmation safety contract or the irreversible-action safeguard, which is to say: for anything that lets something other than the user answer on the user's behalf.
+
+---
+
+## 8. Reviewing this document
+
+Revised with each minor release, and whenever a finding changes what is true in it. A change to section 4 or 6 is a change somebody reading this needs to see, so neither is quietly edited: the previous version is in git history, and the date at the top is the date of the last substantive change.
+
+If you are implementing AAEP and something here does not match what you find in the code, that is a bug in this document. Please open an issue.

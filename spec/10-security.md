@@ -290,7 +290,24 @@ When a producer has multiple subscribers, events emitted to one subscriber are o
 
 This is implemented by tailoring `event_filters` and per-subscriber summary content; AAEP supports the pattern but does not enforce it.
 
-## 10.6 Security audit recommendations
+## 10.6 The reference implementations' threat model
+
+This chapter is normative and describes the protocol. It does not describe any
+particular implementation, including the ones in this repository.
+
+[`governance/THREAT_MODEL.md`](../governance/THREAT_MODEL.md) does. It records
+the assets and trust boundaries of the reference producers, subscribers,
+bridges and tools, maps each threat above to the file that mitigates it and the
+test that proves it, lists what has gone wrong in them and what was done, and
+states plainly which mitigations are specified here and not implemented there.
+
+That document is informative. It binds nobody, and an implementation that
+conforms to this chapter is conforming whatever it says. It exists because an
+implementer should not have to rediscover any of it, and because a reader
+deciding whether to deploy AAEP needs to know what the reference code does and
+does not defend against.
+
+## 10.7 Security audit recommendations
 
 Before deploying AAEP to production with safety-critical actions, organizations SHOULD conduct a security audit covering
 1. **Transport security:** TLS version, cipher suites, certificate validation, mTLS configuration.
@@ -307,13 +324,13 @@ Organizations operating in regulated industries SHOULD additionally
 - Document AAEP's role in their accessibility compliance posture.
 - Include AAEP in periodic security assessments.
 
-## 10.7 Vulnerability disclosure
+## 10.8 Vulnerability disclosure
 
 The AAEP project follows a responsible disclosure process for security vulnerabilities in the specification or reference implementations. See [governance/SECURITY.md](../governance/SECURITY.md) for the disclosure process, contact addresses, and response commitments.
 
 Implementers SHOULD subscribe to the AAEP security advisory channel (linked from [governance/SECURITY.md](../governance/SECURITY.md)) to receive notifications of relevant vulnerabilities.
 
-## 10.8 Where to go next
+## 10.9 Where to go next
 
 Readers should now proceed to [Chapter 11 (Internationalization)](11-internationalization.md), which specifies how AAEP handles languages, locales, character encoding, right-to-left text, and culturally-sensitive content.
 
