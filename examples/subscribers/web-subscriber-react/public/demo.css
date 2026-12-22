@@ -1,0 +1,19 @@
+/* Copyright (c) 2026 Abdulrafiu Izuafa and AAEP contributors */
+/* SPDX-License-Identifier: MIT */
+
+/* Served as a file rather than inlined, so the page's
+   Content-Security-Policy does not have to allow inline styles. */
+
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 800px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  color: #1a1a1a;
+  line-height: 1.6;
+}
+code { background: #f3f4f6; padding: 0.125rem 0.375rem; border-radius: 0.25rem; font-size: 0.875em; }
+pre { background: #f3f4f6; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; }
+.demo-header { border-bottom: 2px solid #e5e7eb; padding-bottom: 1rem; margin-bottom: 2rem; }
+.demo-instructions { background: #eff6ff; padding: 1rem; border-radius: 0.5rem; margin: 1rem 0; }
+.demo-instructions h2 { margin-top: 0; }

@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any, Iterable
 
 from aiohttp import web
@@ -202,6 +203,79 @@ def json_depth_and_width(value: Any, _depth: int = 1) -> tuple[int, int]:
             width = max(width, w)
         return max(depths), width
     return _depth, 0
+
+
+#: Requests one client may make to one endpoint inside the window below.
+#: The endpoints this guards are /messages and /sessions: the reply endpoint
+#: because a reply token is guessed by trying, and the session endpoint
+#: because each call starts an agent run.
+MAX_REQUESTS_PER_WINDOW = 60
+
+#: Length of the window, in seconds.
+RATE_LIMIT_WINDOW_SECONDS = 60.0
+
+
+class RateLimiter:
+    """
+    A fixed-window request counter, per client address.
+
+    This is not a defence against a determined attacker: a loopback server has
+    one client address for every process on the machine, and an attacker with
+    code on the machine has better options than guessing. What it does is put
+    a ceiling on how fast a reply token can be guessed from a browser page, so
+    that the token's entropy is not the only thing standing in the way, and
+    stop a loop in a buggy subscriber from starting an unbounded number of
+    agent runs.
+
+    Fixed window rather than a token bucket, because the behaviour at the
+    boundary does not matter for a limit this coarse and a counter per address
+    is something a reader can keep in their head.
+    """
+
+    def __init__(
+        self,
+        *,
+        limit: int = MAX_REQUESTS_PER_WINDOW,
+        window: float = RATE_LIMIT_WINDOW_SECONDS,
+    ) -> None:
+        self.limit = limit
+        self.window = window
+        self._windows: dict[str, tuple[float, int]] = {}
+
+    def check(self, client: str, *, now: float | None = None) -> bool:
+        """
+        Count one request from `client`. True to serve it, False to refuse.
+
+        A client with no identifiable address is counted under one shared key
+        rather than being exempt. Being unidentifiable is not a reason to be
+        unlimited.
+        """
+        moment = time.monotonic() if now is None else now
+        key = client or "<unknown>"
+        started, count = self._windows.get(key, (moment, 0))
+        if moment - started >= self.window:
+            started, count = moment, 0
+        count += 1
+        self._windows[key] = (started, count)
+
+        if count > self.limit:
+            return False
+
+        # Keep the table from growing without bound on a long-running server.
+        # A loopback server sees few distinct addresses, so this is cheap and
+        # rare, but a producer reachable from a network would see many.
+        if len(self._windows) > 1024:
+            self._windows = {
+                addr: value for addr, value in self._windows.items()
+                if moment - value[0] < self.window
+            }
+        return True
+
+    def retry_after(self, client: str, *, now: float | None = None) -> int:
+        """Seconds until `client`'s window resets, for the Retry-After header."""
+        moment = time.monotonic() if now is None else now
+        started, _ = self._windows.get(client or "<unknown>", (moment, 0))
+        return max(1, int(self.window - (moment - started)) + 1)
 
 
 class BodyTooLarge(ValueError):

@@ -39,8 +39,10 @@ from aaep_minimal_producer.http_safety import (
     MAX_BODY_BYTES,
     MAX_JSON_DEPTH,
     MAX_JSON_WIDTH,
+    MAX_REQUESTS_PER_WINDOW,
     MAX_SUBSCRIBERS,
     OriginPolicy,
+    RateLimiter,
     json_depth_and_width,
     make_origin_middleware,
     read_json_body,
@@ -626,3 +628,191 @@ class TestSubscriberLimit:
 
     def test_the_cap_is_a_real_number(self):
         assert 1 <= MAX_SUBSCRIBERS <= 1024
+
+
+class TestRateLimiter:
+    """
+    A ceiling on how fast one client can post.
+
+    The reply endpoint is guarded because a reply token is guessed by trying,
+    and the session endpoint because each call starts an agent run. The
+    limiter is not a defence against somebody with code on the machine; it
+    stops the token's entropy from being the only thing in the way, and stops
+    a loop in a buggy subscriber from starting unbounded agent runs.
+    """
+
+    def test_requests_inside_the_limit_are_served(self):
+        limiter = RateLimiter(limit=3, window=60.0)
+        assert [limiter.check("1.2.3.4", now=0.0) for _ in range(3)] == [True] * 3
+
+    def test_the_request_past_the_limit_is_refused(self):
+        limiter = RateLimiter(limit=3, window=60.0)
+        for _ in range(3):
+            limiter.check("1.2.3.4", now=0.0)
+        assert limiter.check("1.2.3.4", now=0.0) is False
+
+    def test_one_client_does_not_spend_another_client_s_budget(self):
+        limiter = RateLimiter(limit=2, window=60.0)
+        limiter.check("1.1.1.1", now=0.0)
+        limiter.check("1.1.1.1", now=0.0)
+        assert limiter.check("1.1.1.1", now=0.0) is False
+        assert limiter.check("2.2.2.2", now=0.0) is True
+
+    def test_the_window_resets(self):
+        limiter = RateLimiter(limit=2, window=60.0)
+        limiter.check("1.2.3.4", now=0.0)
+        limiter.check("1.2.3.4", now=0.0)
+        assert limiter.check("1.2.3.4", now=10.0) is False
+        assert limiter.check("1.2.3.4", now=60.0) is True
+
+    def test_a_client_with_no_address_is_counted_not_exempt(self):
+        # Being unidentifiable is not a reason to be unlimited.
+        limiter = RateLimiter(limit=2, window=60.0)
+        limiter.check("", now=0.0)
+        limiter.check(None or "", now=0.0)
+        assert limiter.check("", now=0.0) is False
+
+    def test_retry_after_is_at_least_one_second(self):
+        limiter = RateLimiter(limit=1, window=60.0)
+        limiter.check("1.2.3.4", now=0.0)
+        assert limiter.retry_after("1.2.3.4", now=59.9) >= 1
+
+    def test_retry_after_covers_the_rest_of_the_window(self):
+        limiter = RateLimiter(limit=1, window=60.0)
+        limiter.check("1.2.3.4", now=0.0)
+        assert limiter.retry_after("1.2.3.4", now=10.0) > 45
+
+    def test_the_table_does_not_grow_without_bound(self):
+        # A producer reachable from a network sees many addresses. Without the
+        # sweep the table is a slow memory leak.
+        limiter = RateLimiter(limit=1000, window=1.0)
+        for i in range(1200):
+            limiter.check(f"10.0.{i // 256}.{i % 256}", now=0.0)
+        limiter.check("10.9.9.9", now=5.0)
+        assert len(limiter._windows) < 1200
+
+    def test_the_shipped_limit_is_generous_for_a_person(self):
+        # A person answering confirmations does not make 60 requests a minute.
+        # If this ever has to be raised, something other than a person is
+        # posting.
+        assert MAX_REQUESTS_PER_WINDOW >= 30
+
+
+class TestRateLimitedEndpoints:
+
+    @pytest.fixture
+    async def client(self, aiohttp_client):
+        return await aiohttp_client(_build_app())
+
+    async def test_the_reply_endpoint_eventually_answers_429(self, client):
+        body = {
+            "type": "confirmation.reply",
+            "reply_token": "rpl_" + "0" * 32,
+            "decision": "accept",
+        }
+        statuses = set()
+        for _ in range(MAX_REQUESTS_PER_WINDOW + 5):
+            statuses.add((await client.post("/messages", json=body)).status)
+        assert 429 in statuses
+
+    async def test_the_429_tells_the_client_when_to_come_back(self, client):
+        body = {
+            "type": "confirmation.reply",
+            "reply_token": "rpl_" + "0" * 32,
+            "decision": "accept",
+        }
+        last = None
+        for _ in range(MAX_REQUESTS_PER_WINDOW + 5):
+            last = await client.post("/messages", json=body)
+            if last.status == 429:
+                break
+        assert last is not None and last.status == 429
+        assert int(last.headers["Retry-After"]) >= 1
+
+    async def test_the_event_stream_is_not_rate_limited(self, client):
+        # A screen reader reconnecting after a dropped connection must not be
+        # made to wait. The stream is bounded by MAX_SUBSCRIBERS instead.
+        for _ in range(5):
+            response = await client.get("/events")
+            assert response.status == 200
+            response.close()
+
+
+class TestSlowSubscribers:
+    """
+    What happens to a client that stops reading.
+
+    A client that opens the stream and never reads lets the send buffer fill.
+    Without a bound on the write, the handler waits for as long as that client
+    likes while holding one of MAX_SUBSCRIBERS slots, and enough of them leave
+    no slot for the screen reader the user is waiting on.
+    """
+
+    def test_the_write_timeout_is_set_and_finite(self):
+        assert 0 < EventBroadcaster.WRITE_TIMEOUT_SECONDS < 60
+
+    def test_a_full_queue_drops_a_non_critical_event(self):
+        broadcaster = EventBroadcaster()
+        queue = broadcaster.subscribe()
+        for i in range(EventBroadcaster.QUEUE_MAX_SIZE):
+            queue.put_nowait({"event_id": f"evt_{i}", "urgency": "normal"})
+        broadcaster.publish({"event_id": "evt_extra", "urgency": "normal"})
+        # Dropped rather than queued, and nothing already queued was disturbed.
+        assert queue.qsize() == EventBroadcaster.QUEUE_MAX_SIZE
+        assert queue.get_nowait()["event_id"] == "evt_0"
+
+    def test_a_critical_event_displaces_a_non_critical_one(self):
+        broadcaster = EventBroadcaster()
+        queue = broadcaster.subscribe()
+        for i in range(EventBroadcaster.QUEUE_MAX_SIZE):
+            queue.put_nowait({"event_id": f"evt_{i}", "urgency": "normal"})
+        broadcaster.publish({"event_id": "evt_critical", "urgency": "critical"})
+
+        queued = [queue.get_nowait() for _ in range(queue.qsize())]
+        ids = [e["event_id"] for e in queued]
+        assert "evt_critical" in ids
+        assert "evt_0" not in ids           # the oldest non-critical went
+        assert len(queued) == EventBroadcaster.QUEUE_MAX_SIZE
+
+    def test_a_critical_event_does_not_displace_another_critical_one(self):
+        # Chapter 5 §5.6.3 says a critical event must not be dropped. Taking
+        # the head of a full queue satisfies that for the arriving event by
+        # breaking it for whatever was at the head, which can be a
+        # confirmation the user has not answered yet.
+        broadcaster = EventBroadcaster()
+        queue = broadcaster.subscribe()
+        queue.put_nowait({"event_id": "evt_first_critical", "urgency": "critical"})
+        for i in range(EventBroadcaster.QUEUE_MAX_SIZE - 1):
+            queue.put_nowait({"event_id": f"evt_{i}", "urgency": "normal"})
+
+        broadcaster.publish({"event_id": "evt_second_critical", "urgency": "critical"})
+
+        ids = [queue.get_nowait()["event_id"] for _ in range(queue.qsize())]
+        assert "evt_first_critical" in ids
+        assert "evt_second_critical" in ids
+
+    def test_order_is_preserved_when_room_is_made(self):
+        broadcaster = EventBroadcaster()
+        queue = broadcaster.subscribe()
+        for i in range(EventBroadcaster.QUEUE_MAX_SIZE):
+            queue.put_nowait({"event_id": f"evt_{i}", "urgency": "normal"})
+        broadcaster.publish({"event_id": "evt_critical", "urgency": "critical"})
+
+        ids = [queue.get_nowait()["event_id"] for _ in range(queue.qsize())]
+        # evt_0 was evicted; the rest kept their order and the critical event
+        # is last, which is when it arrived.
+        assert ids[0] == "evt_1"
+        assert ids[-1] == "evt_critical"
+
+    def test_a_queue_of_only_critical_events_keeps_the_newest(self):
+        broadcaster = EventBroadcaster()
+        queue = broadcaster.subscribe()
+        for i in range(EventBroadcaster.QUEUE_MAX_SIZE):
+            queue.put_nowait({"event_id": f"evt_{i}", "urgency": "critical"})
+        broadcaster.publish({"event_id": "evt_newest", "urgency": "critical"})
+
+        ids = [queue.get_nowait()["event_id"] for _ in range(queue.qsize())]
+        # Nothing can be kept without dropping something. The newest
+        # confirmation is the one the user is being asked about now.
+        assert "evt_newest" in ids
+        assert "evt_0" not in ids

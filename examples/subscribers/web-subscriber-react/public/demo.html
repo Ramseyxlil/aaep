@@ -3,22 +3,31 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!--
+    A subscriber page renders text an agent produced, which is text the agent's
+    tools and its model produced, which is not text this page's author wrote.
+    The policy below says what the page is allowed to do with it: load nothing
+    from anywhere else, run no script at all, and be framed by nobody.
+
+    The page is static documentation today and still carries the policy,
+    because a demo that gains a script later should fail loudly rather than
+    quietly gain the ability to run one. The styles moved to demo.css so that
+    style-src does not need 'unsafe-inline'.
+
+    form-action and base-uri are named explicitly: without them a policy that
+    blocks script can still be used to exfiltrate through an injected form or
+    to repoint every relative URL on the page.
+
+    frame-ancestors is not here, because a policy delivered in a meta tag
+    cannot set it: the browser ignores that directive unless it arrives in a
+    Content-Security-Policy response header. Anybody serving this page should
+    send the same policy as a header, with frame-ancestors 'none' added, and
+    whoever serves it is the only party who can. Saying so beats listing a
+    directive that does nothing and reading as if it does.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
   <title>AAEP Web Subscriber Demo</title>
-  <style>
-    body {
-      font-family: system-ui, sans-serif;
-      max-width: 800px;
-      margin: 2rem auto;
-      padding: 0 1rem;
-      color: #1a1a1a;
-      line-height: 1.6;
-    }
-    code { background: #f3f4f6; padding: 0.125rem 0.375rem; border-radius: 0.25rem; font-size: 0.875em; }
-    pre { background: #f3f4f6; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; }
-    .demo-header { border-bottom: 2px solid #e5e7eb; padding-bottom: 1rem; margin-bottom: 2rem; }
-    .demo-instructions { background: #eff6ff; padding: 1rem; border-radius: 0.5rem; margin: 1rem 0; }
-    .demo-instructions h2 { margin-top: 0; }
-  </style>
+  <link rel="stylesheet" href="demo.css" />
 </head>
 <body>
   <header class="demo-header">

@@ -35,8 +35,10 @@ from aaep_minimal_producer.http_safety import (
     MAX_SUBSCRIBERS,
     BodyTooLarge,
     OriginPolicy,
+    RateLimiter,
     make_origin_middleware,
     read_json_body,
+    safe_for_log,
 )
 
 
@@ -59,6 +61,14 @@ class EventBroadcaster:
     """
 
     QUEUE_MAX_SIZE = 1000
+
+    #: How long one write to one subscriber may take before that subscriber is
+    #: treated as gone. A client that opens the stream and then stops reading
+    #: lets the kernel send buffer fill, and the write blocks for as long as
+    #: the client likes. Without a bound, a handful of such connections hold
+    #: every subscriber slot and the screen reader the user is waiting on gets
+    #: a 503. Ten seconds is far longer than a local subscriber ever needs.
+    WRITE_TIMEOUT_SECONDS = 10.0
 
     def __init__(self) -> None:
         self._subscribers: list[asyncio.Queue] = []
@@ -92,18 +102,66 @@ class EventBroadcaster:
             except asyncio.QueueFull:
                 # Critical events MUST NOT be dropped (Chapter 5 §5.6.3)
                 if event.get("urgency") == "critical":
-                    # Force-make room by dropping oldest non-critical
-                    try:
-                        q.get_nowait()
-                    except asyncio.QueueEmpty:
-                        pass
-                    try:
-                        q.put_nowait(event)
-                    except asyncio.QueueFull:
-                        logger.warning(
-                            "Could not deliver critical event %s to subscriber",
-                            event.get("event_id"),
-                        )
+                    self._make_room_for_critical(q, event)
+
+    @staticmethod
+    def _make_room_for_critical(q: asyncio.Queue, event: dict[str, Any]) -> None:
+        """
+        Evict one non-critical event so a critical one can be queued.
+
+        The queue is full and the incoming event is critical, which Chapter 5
+        §5.6.3 says must not be dropped. Taking the head of the queue would
+        satisfy that for the incoming event by breaking it for whatever was at
+        the head, which can be another confirmation the user has not answered
+        yet. So the queue is walked and the oldest event that is not critical
+        is the one that goes.
+
+        If every queued event is critical there is nothing to evict. The
+        incoming event is kept in that case and the oldest critical one is
+        dropped, because a subscriber this far behind cannot be given all of
+        them and the newest confirmation is the one the user is being asked
+        about now. That case is logged, because it means a subscriber stopped
+        reading during a run of confirmations.
+        """
+        held: list[dict[str, Any]] = []
+        while True:
+            try:
+                held.append(q.get_nowait())
+            except asyncio.QueueEmpty:
+                break
+
+        victim_index = next(
+            (i for i, queued in enumerate(held)
+             if queued.get("urgency") != "critical"),
+            None,
+        )
+        if victim_index is None:
+            logger.warning(
+                "Subscriber is behind on %d critical events; dropping the "
+                "oldest to make room for %s.",
+                len(held), event.get("event_id"),
+            )
+            victim_index = 0
+        else:
+            logger.info(
+                "Subscriber queue full; dropped one non-critical event to "
+                "make room for critical event %s.", event.get("event_id"),
+            )
+        del held[victim_index]
+        held.append(event)
+
+        for queued in held:
+            try:
+                q.put_nowait(queued)
+            except asyncio.QueueFull:
+                # Cannot happen: exactly one event was removed for the one
+                # added. Logged rather than raised, because a broadcaster that
+                # raises here takes the producer down with it.
+                logger.error(
+                    "Could not requeue event %s after making room.",
+                    queued.get("event_id"),
+                )
+                break
 
     @property
     def subscriber_count(self) -> int:
@@ -135,7 +193,35 @@ def _build_app(allow_origins: list[str] | None = None) -> web.Application:
     app["origin_policy"] = policy
     app.middlewares.append(make_origin_middleware(policy))
 
+    # A ceiling on how fast one client can post to /messages and /sessions.
+    # The reply endpoint because a reply token is guessed by trying, and the
+    # session endpoint because each call starts an agent run. The event stream
+    # is not rate limited: it is bounded by MAX_SUBSCRIBERS instead, and a
+    # screen reader reconnecting after a dropped connection should not be made
+    # to wait.
+    app["rate_limiter"] = RateLimiter()
+
     return app
+
+
+def _rate_limited(request: web.Request) -> web.Response | None:
+    """A 429 response when this client has had its share, otherwise None."""
+    limiter: RateLimiter | None = request.app.get("rate_limiter")
+    if limiter is None:
+        return None
+    client = request.remote or ""
+    if limiter.check(client):
+        return None
+    retry_after = limiter.retry_after(client)
+    logger.warning(
+        "Rate limit reached for %s on %s; refusing for %ds.",
+        safe_for_log(client), safe_for_log(request.path), retry_after,
+    )
+    return web.json_response(
+        {"error": "too many requests"},
+        status=429,
+        headers={"Retry-After": str(retry_after)},
+    )
 
 
 #: Built by _build_app and shared with every producer that reuses this
@@ -167,6 +253,10 @@ def _cors_headers(request: web.Request) -> dict[str, str]:
 
 async def handle_start_session(request: web.Request) -> web.Response:
     """POST /sessions { "user_message": "..." } -> { "session_id": "..." }"""
+    refused = _rate_limited(request)
+    if refused is not None:
+        return refused
+
     try:
         payload = await read_json_body(request)
     except BodyTooLarge as exc:
@@ -228,29 +318,64 @@ async def handle_events_sse(request: web.Request) -> web.StreamResponse:
         )
     logger.info("New SSE subscriber (total: %d)", broadcaster.subscriber_count)
 
+    write_timeout = EventBroadcaster.WRITE_TIMEOUT_SECONDS
+
+    async def write_bounded(payload: bytes) -> None:
+        """
+        Write to this subscriber, or give up on it.
+
+        response.write waits for the transport to accept the bytes. A client
+        that opens the stream and then stops reading lets the send buffer
+        fill, and the write then waits for as long as that client likes, with
+        this coroutine holding a subscriber slot the whole time. The timeout
+        turns a stalled reader into a disconnect.
+        """
+        await asyncio.wait_for(response.write(payload), timeout=write_timeout)
+
     try:
         # Send a heartbeat comment so the client knows the connection is alive
-        await response.write(b": connected\n\n")
+        await write_bounded(b": connected\n\n")
 
         while True:
             try:
                 event = await asyncio.wait_for(queue.get(), timeout=30.0)
-                payload = json.dumps(event, ensure_ascii=False)
-                encoded = f"data: {payload}\n\n".encode("utf-8")
-                if len(encoded) > MAX_EVENT_BYTES:
-                    # An event this large is a producer bug. Dropping it beats
-                    # asking every subscriber, including a screen reader, to
-                    # parse it.
-                    logger.error(
-                        "Dropped event %s: %d bytes exceeds the %d byte limit.",
-                        event.get("event_id"), len(encoded), MAX_EVENT_BYTES,
-                    )
-                    continue
-                # SSE format: "data: <json>\n\n"
-                await response.write(encoded)
             except asyncio.TimeoutError:
-                # Heartbeat to keep the connection alive
-                await response.write(b": heartbeat\n\n")
+                # Nothing to send. Heartbeat to keep the connection alive, and
+                # to notice a client that has gone away without saying so.
+                try:
+                    await write_bounded(b": heartbeat\n\n")
+                except asyncio.TimeoutError:
+                    logger.warning(
+                        "Subscriber did not accept a heartbeat within %.0fs; "
+                        "closing the connection.", write_timeout,
+                    )
+                    break
+                except ConnectionResetError:
+                    break
+                continue
+
+            payload = json.dumps(event, ensure_ascii=False)
+            encoded = f"data: {payload}\n\n".encode("utf-8")
+            if len(encoded) > MAX_EVENT_BYTES:
+                # An event this large is a producer bug. Dropping it beats
+                # asking every subscriber, including a screen reader, to
+                # parse it.
+                logger.error(
+                    "Dropped event %s: %d bytes exceeds the %d byte limit.",
+                    event.get("event_id"), len(encoded), MAX_EVENT_BYTES,
+                )
+                continue
+
+            try:
+                # SSE format: "data: <json>\n\n"
+                await write_bounded(encoded)
+            except asyncio.TimeoutError:
+                logger.warning(
+                    "Subscriber did not accept event %s within %.0fs; closing "
+                    "the connection so the slot is free for a reader that "
+                    "will.", event.get("event_id"), write_timeout,
+                )
+                break
             except ConnectionResetError:
                 break
 
@@ -273,7 +398,15 @@ async def handle_reply_message(request: web.Request) -> web.Response:
     than a 200, so a subscriber can tell the difference between "your answer
     was recorded" and "your answer was discarded", which matters when the
     question was whether to perform an irreversible action.
+
+    Rate limited, because a reply token is guessed by trying. The token is 16
+    random bytes and guessing it is not feasible either way; the limit is here
+    so the entropy is not the only thing in the way.
     """
+    refused = _rate_limited(request)
+    if refused is not None:
+        return refused
+
     try:
         message = await read_json_body(request)
     except BodyTooLarge as exc:
