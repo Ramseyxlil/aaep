@@ -23,6 +23,15 @@ function makeEvent(overrides: Record<string, unknown> = {}) {
     session_id: "sess_2c91a7b4d23f1e88",
     sequence_number: 0,
     timestamp: "2026-06-30T14:22:11.342Z",
+    // Required by the envelope schema, so required by the structural check
+    // the hook now runs before anything renders. A fixture that omits it is
+    // not an AAEP event, and a test that passes one is not testing what the
+    // subscriber receives.
+    producer: {
+      agent_id: "test-agent",
+      agent_version: "1.0.0",
+      agent_name: "Test Agent",
+    },
     urgency: "normal",
     summary_normal: "Something happened.",
     ...overrides,
@@ -325,7 +334,7 @@ describe("sending replies", () => {
       useAAEPEvents({ endpoint: "http://localhost:8080" }),
     );
     await act(async () => {
-      await result.current.sendReply("rt_abc123", "confirmation.reply", {
+      await result.current.sendReply("rpl_abc123", "confirmation.reply", {
         decision: "reject",
       });
     });
@@ -340,12 +349,12 @@ describe("sending replies", () => {
       useAAEPEvents({ endpoint: "http://localhost:8080" }),
     );
     await act(async () => {
-      await result.current.sendReply("rt_abc123", "confirmation.reply", {
+      await result.current.sendReply("rpl_abc123", "confirmation.reply", {
         decision: "reject",
       });
     });
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body.reply_token).toBe("rt_abc123");
+    expect(body.reply_token).toBe("rpl_abc123");
     expect(body.type).toBe("confirmation.reply");
     expect(body.decision).toBe("reject");
   });
@@ -355,7 +364,7 @@ describe("sending replies", () => {
       useAAEPEvents({ endpoint: "http://localhost:8080" }),
     );
     await act(async () => {
-      await result.current.sendReply("rt_abc123", "confirmation.reply", {
+      await result.current.sendReply("rpl_abc123", "confirmation.reply", {
         decision: "reject",
       });
     });
@@ -369,7 +378,7 @@ describe("sending replies", () => {
     );
     let outcome;
     await act(async () => {
-      outcome = await result.current.sendReply("rt_abc123", "confirmation.reply", {
+      outcome = await result.current.sendReply("rpl_abc123", "confirmation.reply", {
         decision: "reject",
       });
     });
@@ -385,7 +394,7 @@ describe("sending replies", () => {
     );
     let outcome;
     await act(async () => {
-      outcome = await result.current.sendReply("rt_abc123", "confirmation.reply", {
+      outcome = await result.current.sendReply("rpl_abc123", "confirmation.reply", {
         decision: "reject",
       });
     });
@@ -399,7 +408,7 @@ describe("sending replies", () => {
     );
     let outcome;
     await act(async () => {
-      outcome = await result.current.sendReply("rt_abc123", "confirmation.reply", {
+      outcome = await result.current.sendReply("rpl_abc123", "confirmation.reply", {
         decision: "reject",
       });
     });
@@ -411,7 +420,7 @@ describe("sending replies", () => {
       useAAEPEvents({ endpoint: "http://localhost:8080/" }),
     );
     await act(async () => {
-      await result.current.sendReply("rt_abc123", "confirmation.reply", {
+      await result.current.sendReply("rpl_abc123", "confirmation.reply", {
         decision: "reject",
       });
     });
@@ -429,7 +438,7 @@ describe("sending replies", () => {
       FakeEventSource.latest.fail();
     });
     await act(async () => {
-      await result.current.sendReply("rt_abc123", "confirmation.reply", {
+      await result.current.sendReply("rpl_abc123", "confirmation.reply", {
         decision: "reject",
       });
     });

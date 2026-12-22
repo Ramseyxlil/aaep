@@ -18,6 +18,18 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 
+from aaep_nvda_subscriber.inbound import (
+    MAX_EVENT_BYTES,
+    EventTooLarge,
+    check_event,
+    check_payload_size,
+)
+
+#: Characters the SSE buffer may hold before the next message boundary. Four
+#: times the single-event limit, so a producer sending events at the maximum
+#: size and a little framing still fits comfortably.
+MAX_BUFFERED_CHARS = MAX_EVENT_BYTES * 4
+
 logger = logging.getLogger("aaep_nvda_subscriber.sse_client")
 
 
@@ -152,18 +164,47 @@ class AAEPSSEClient:
                     logger.info("SSE stream ended")
                     return
                 buffer += chunk.decode("utf-8", errors="replace")
+
+                # An SSE message ends at a blank line. A producer that never
+                # sends one grows this buffer until NVDA runs out of memory,
+                # and NVDA running out of memory is a screen reader user
+                # losing their machine.
+                if len(buffer) > MAX_BUFFERED_CHARS:
+                    logger.error(
+                        "Producer sent %d characters with no message "
+                        "boundary; disconnecting.", len(buffer),
+                    )
+                    self._on_status("disconnected: oversized message")
+                    return
+
                 while "\n\n" in buffer:
                     message, buffer = buffer.split("\n\n", 1)
                     event = _parse_sse_message(message)
-                    if event is not None:
-                        try:
-                            self._on_event(event)
-                        except Exception:
-                            logger.exception("Error in event handler")
+                    if event is None:
+                        continue
+
+                    # Checked before the handler sees it. The handler speaks
+                    # events aloud and offers confirmation gestures, so an
+                    # event that cannot carry an answer back must not become
+                    # a question the user is asked.
+                    structural = check_event(event)
+                    if structural is not None:
+                        logger.warning("Discarded an event: %s", structural)
+                        continue
+
+                    try:
+                        self._on_event(event)
+                    except Exception:
+                        logger.exception("Error in event handler")
 
 
 def _parse_sse_message(message: str) -> dict[str, Any] | None:
-    """Extract the data field from an SSE message and parse as JSON."""
+    """
+    Extract the data field from an SSE message and parse it as JSON.
+
+    Returns None for anything that is not a JSON object, including a payload
+    past the size limit, which is refused without being parsed.
+    """
     data_parts: list[str] = []
     for line in message.split("\n"):
         if line.startswith("data:"):
@@ -172,8 +213,16 @@ def _parse_sse_message(message: str) -> dict[str, Any] | None:
             continue  # Comment / heartbeat
     if not data_parts:
         return None
+
+    payload = "\n".join(data_parts)
     try:
-        result = json.loads("\n".join(data_parts))
+        check_payload_size(payload)
+    except EventTooLarge as exc:
+        logger.warning("Discarded an event: %s", exc)
+        return None
+
+    try:
+        result = json.loads(payload)
         return result if isinstance(result, dict) else None
     except json.JSONDecodeError:
         return None

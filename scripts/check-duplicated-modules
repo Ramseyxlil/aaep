@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Abdulrafiu Izuafa
+"""
+Check that modules copied between packages have not drifted apart.
+
+Some code is repeated across packages on purpose. Each subscriber, producer and
+tool in this repository installs on its own, and none of them should have to
+depend on another to parse an event safely or to render a value into a log line.
+An NVDA add-on in particular cannot: it ships as an archive into NVDA's own
+Python, where there is no pip.
+
+The cost of that decision is drift. A fix applied to one copy and not the others
+leaves a subscriber with the bug after it is reported fixed, and nothing in the
+test suite notices, because each copy has its own passing tests.
+
+This check compares the copies byte for byte, ignoring the module docstring,
+which is deliberately different in each: it says which package the copy is in
+and why that package cannot import the original.
+
+Run from the repository root:
+
+    scripts/check-duplicated-modules
+
+Exit codes:
+  0  every copy matches its original
+  1  at least one has drifted
+  2  the check could not run
+"""
+
+from __future__ import annotations
+
+import difflib
+import pathlib
+import sys
+
+#: Each entry is one original and the copies that must match it. The original
+#: is listed first by convention; the check is symmetric, so which one is called
+#: the original only affects the wording of the diff.
+DUPLICATED = {
+    "the inbound event guard": [
+        "examples/subscribers/cli-debug/aaep_cli_debug/inbound.py",
+        "examples/subscribers/narrator-bridge-prototype/aaep_narrator_bridge/inbound.py",
+        "examples/subscribers/nvda-addon-prototype/aaep_nvda_subscriber/inbound.py",
+    ],
+    "the inbound event guard's tests": [
+        "examples/subscribers/cli-debug/tests/test_inbound.py",
+        "examples/subscribers/narrator-bridge-prototype/tests/test_inbound.py",
+        "examples/subscribers/nvda-addon-prototype/tests/test_inbound.py",
+    ],
+}
+
+#: Lines that may differ between copies, because they name the package. Any
+#: line whose stripped form starts with one of these is dropped before
+#: comparison, along with the module docstring.
+PACKAGE_SPECIFIC_PREFIXES = (
+    "from aaep_",
+    "import aaep_",
+)
+
+
+def strip_docstring_and_imports(text: str, path: str) -> list[str]:
+    """
+    The comparable body of a module.
+
+    The module docstring goes, because each copy explains which package it is
+    in. Import lines naming a first-party package go, because each copy imports
+    its own. Everything else has to match.
+    """
+    lines = text.split("\n")
+
+    # Find the module docstring: the first triple-quoted block, which in these
+    # files opens on its own line after the licence header.
+    try:
+        start = next(i for i, line in enumerate(lines) if line.strip() == '"""')
+        end = next(i for i in range(start + 1, len(lines)) if lines[i].strip() == '"""')
+        lines = lines[:start] + lines[end + 1:]
+    except StopIteration:
+        print(f"::error::{path} has no module docstring to skip.")
+        raise SystemExit(2)
+
+    return [
+        line for line in lines
+        if not line.strip().startswith(PACKAGE_SPECIFIC_PREFIXES)
+    ]
+
+
+def main() -> int:
+    root = pathlib.Path.cwd()
+    if not (root / "schemas").is_dir():
+        print("::error::Run from the repository root.")
+        return 2
+
+    failures = 0
+    for label, paths in DUPLICATED.items():
+        resolved = [root / p for p in paths]
+        missing = [p for p, r in zip(paths, resolved) if not r.is_file()]
+        if missing:
+            for path in missing:
+                print(f"::error::{label}: {path} does not exist.")
+            failures += 1
+            continue
+
+        original_path, *copies = paths
+        original = strip_docstring_and_imports(
+            (root / original_path).read_text(encoding="utf-8"), original_path
+        )
+
+        matched = []
+        for copy_path in copies:
+            copy = strip_docstring_and_imports(
+                (root / copy_path).read_text(encoding="utf-8"), copy_path
+            )
+            if copy == original:
+                matched.append(copy_path)
+                continue
+
+            failures += 1
+            print(f"::error::{label}: {copy_path} has drifted from {original_path}.")
+            diff = difflib.unified_diff(
+                original, copy,
+                fromfile=original_path, tofile=copy_path, lineterm="", n=2,
+            )
+            for line in list(diff)[:60]:
+                print(f"  {line}")
+            print()
+
+        if len(matched) == len(copies):
+            print(f"{label}: {len(paths)} copies, all identical.")
+
+    if failures:
+        print(
+            f"{failures} set{'s' if failures != 1 else ''} of copies disagree. "
+            "Apply the change to every copy, or remove the duplication."
+        )
+        return 1
+
+    print("Every duplicated module matches its copies.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

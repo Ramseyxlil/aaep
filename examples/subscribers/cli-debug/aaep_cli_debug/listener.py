@@ -26,6 +26,20 @@ import sys
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, TextIO
 
+from aaep_cli_debug.inbound import (
+    MAX_EVENT_BYTES,
+    EventTooLarge,
+    check_event,
+    check_payload_size,
+)
+
+#: Characters the SSE buffer may hold before the next message boundary. An SSE
+#: message ends at a blank line, and a producer that never sends one grows the
+#: buffer until the process dies. Four times the single-event limit, so a
+#: producer sending events at the maximum size and a little framing still fits
+#: comfortably.
+MAX_BUFFERED_CHARS = MAX_EVENT_BYTES * 4
+
 try:
     import httpx
 except ImportError as e:
@@ -285,10 +299,38 @@ async def listen(
                         stop_reason = "interrupted"
                         break
                     buffer += chunk
+
+                    # An SSE message ends at a blank line. A producer that
+                    # never sends one grows this buffer until the process
+                    # dies, so the buffer is bounded whether or not the
+                    # message ever arrives.
+                    if len(buffer) > MAX_BUFFERED_CHARS:
+                        print(
+                            f"  {_YELLOW}(producer sent "
+                            f"{len(buffer)} characters with no message "
+                            f"boundary; disconnecting){_RESET}",
+                            file=sys.stderr,
+                        )
+                        return events_consumed, "oversized_message"
+
                     while "\n\n" in buffer:
                         message, buffer = buffer.split("\n\n", 1)
                         event = _parse_sse_message(message)
                         if event is None:
+                            continue
+
+                        # Checked before anything is done with it, including
+                        # before it is written to the capture file. A
+                        # structural failure here is a producer bug or an
+                        # attempt at one, and either way the event does not
+                        # get presented to the user.
+                        structural = check_event(event)
+                        if structural is not None:
+                            print(
+                                f"  {_YELLOW}(discarded an event: "
+                                f"{structural}){_RESET}",
+                                file=sys.stderr,
+                            )
                             continue
 
                         if save_stream is not None:
@@ -322,7 +364,12 @@ async def listen(
 
 
 def _parse_sse_message(message: str) -> dict[str, Any] | None:
-    """Extract the data field from an SSE message and parse as JSON."""
+    """
+    Extract the data field from an SSE message and parse it as JSON.
+
+    Returns None for anything that is not a JSON object, including a payload
+    past the size limit, which is refused without being parsed.
+    """
     data_parts: list[str] = []
     for line in message.split("\n"):
         if line.startswith("data:"):
@@ -331,8 +378,16 @@ def _parse_sse_message(message: str) -> dict[str, Any] | None:
             continue
     if not data_parts:
         return None
+
+    payload = "\n".join(data_parts)
     try:
-        result = json.loads("\n".join(data_parts))
+        check_payload_size(payload)
+    except EventTooLarge as exc:
+        print(f"  {_YELLOW}(discarded an event: {exc}){_RESET}", file=sys.stderr)
+        return None
+
+    try:
+        result = json.loads(payload)
         return result if isinstance(result, dict) else None
     except json.JSONDecodeError:
         return None

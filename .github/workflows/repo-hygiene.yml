@@ -145,6 +145,14 @@ jobs:
         # the release is on PyPI.
         run: ./scripts/check-dependency-names
 
+      - name: Check duplicated modules have not drifted apart
+        # Some modules are copied between packages on purpose, because each
+        # package installs on its own and an NVDA add-on cannot pip install
+        # anything at all. The cost of that is drift: a fix applied to one copy
+        # and not the others leaves a subscriber with the bug after it is
+        # reported fixed, and every copy's own tests still pass.
+        run: ./scripts/check-duplicated-modules
+
   generated-files:
     name: No generated files tracked in git
     runs-on: ubuntu-latest
