@@ -473,7 +473,14 @@ disagree, so the version has to be right in the repository first.
    `__version__`, and the Narrator and OpenTelemetry suites assert the
    `--version` output contains it.
 
-2. **Update `CITATION.cff` and `codemeta.json`.** Set `version` in both, set
+2. **Check the version is free on every registry first.** A version number
+   cannot be reused once published, and the npm and PyPI packages are not in
+   lockstep: 1.0.1 existed on both npm packages while no Python package had
+   it, which is why 1.0.2 was the first patch version available to all of
+   them. Check with `pip index versions <pkg>` or the PyPI JSON API, and
+   `npm view <pkg> versions`, before picking a number.
+
+3. **Update `CITATION.cff` and `codemeta.json`.** Set `version` in both, set
    `date-released` in the CFF and `datePublished` in codemeta to the release
    date. These are deliberately *not* bumped when the packages are, because
    their dates describe a release that has happened, and bumping them early
@@ -481,16 +488,16 @@ disagree, so the version has to be right in the repository first.
    `Citation and project metadata` check only verifies the two files agree
    with each other, so they can agree on a stale version and still pass.
 
-3. **Rename the `[Unreleased]` CHANGELOG section** to the version, date it,
+4. **Rename the `[Unreleased]` CHANGELOG section** to the version, date it,
    add a row to the version history table, add the link reference at the
    bottom, and create a fresh `[Unreleased]` block above it.
 
-4. **Check main is green**, including the workflows that only run on a
+5. **Check main is green**, including the workflows that only run on a
    schedule or on demand: `Site Quality`, `Repository Hygiene`, `Package
    Tests`, `Conformance Tests`, `CodeQL`, `Supply Chain` and `OpenSSF
    Scorecard`.
 
-5. **Run `scripts/check-installed-wheels`.** It builds both wheels, installs
+6. **Run `scripts/check-installed-wheels`.** It builds both wheels, installs
    them with no checkout above them, and runs the tools from there. The
    release workflow publishes to PyPI; this is the last point at which a
    wheel that cannot find its own schemas is still catchable.
@@ -498,8 +505,8 @@ disagree, so the version has to be right in the repository first.
 **Then tag and push:**
 
 ```bash
-git tag -a v1.0.1 -m "AAEP v1.0.1"
-git push origin v1.0.1
+git tag -a v1.0.2 -m "AAEP v1.0.2"
+git push origin v1.0.2
 ```
 
 **Afterwards:** verify the published artifacts as described in

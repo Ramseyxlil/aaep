@@ -110,12 +110,35 @@ The first two rows are commitments. The fix timelines are targets, and depend on
 
 ### 5.1 Severity
 
-[CVSS 3.1](https://www.first.org/cvss/) is the starting point, adjusted for AAEP context:
+**[CVSS 3.1](https://www.first.org/cvss/) sets the severity.** The score and
+the vector are recorded on the advisory, and the band it falls in is the
+official severity:
 
-- **Critical:** defeats the safety contract, for example bypassing enforcement of an irreversible, high risk action that should default to reject; exposes secrets; or lets an agent misrepresent its identity to assistive technology.
-- **High:** privilege escalation, unauthorized event injection, or an attack on the transport that lets a third party read or alter events in transit.
-- **Medium:** information disclosure other than secrets, denial of service against a single producer or subscriber, or a schema validation bypass.
-- **Low:** limited practical impact, unrealistic prerequisites, or an optional feature only.
+| CVSS 3.1 base score | Severity |
+|---|---|
+| 9.0 to 10.0 | Critical |
+| 7.0 to 8.9 | High |
+| 4.0 to 6.9 | Medium |
+| 0.1 to 3.9 | Low |
+
+Two AAEP-specific rules sit on top of that, because CVSS has no metric for
+either:
+
+- **Disclosure of secrets is never rated below Medium.** API keys, passwords
+  and bearer tokens reaching a subscriber, a log or a capture file is treated
+  as at least Medium however the base score lands.
+- **Critical is reserved for the safety contract.** Specifically: bypassing
+  the confirmation protocol, defeating the enforcement of an irreversible or
+  high risk action that should default to reject, or letting an agent
+  misrepresent its identity to assistive technology. These are the
+  guarantees the protocol exists to make, and breaking one of them is
+  Critical whatever CVSS says.
+
+Everything else takes the band from the score. An earlier version of this
+section listed "exposes secrets" under Critical while also listing
+"information disclosure other than secrets" under Medium, which put secret
+disclosure in two bands at once and left the fix deadline in §5 ambiguous.
+The two rules above replace that.
 
 ### 5.2 What happens after a report is confirmed
 

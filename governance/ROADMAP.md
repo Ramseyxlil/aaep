@@ -29,11 +29,13 @@ as work planned for Q4 2026 and Q1 2027. They were in the repository at launch
 and are in the v1.0.0 tag. The roadmap was wrong about that, and this table is
 what the tag contains.
 
-### In preparation: v1.0.1
+### In preparation: v1.0.2
 
 A correctness and safety release. No specification, schema or wire format
-changes: every implementation that conforms to 1.0.0 still conforms. The
-contents are listed in [`CHANGELOG.md`](../CHANGELOG.md). In summary:
+changes: every implementation that conforms to 1.0.0 still conforms. It is
+numbered 1.0.2 rather than 1.0.1 because both npm packages already published
+a 1.0.1 in June 2026 and a registry version cannot be reused. The contents
+are listed in [`CHANGELOG.md`](../CHANGELOG.md). In summary:
 
 - Unclassified tool calls now fail closed across every reference producer,
   bridge and extension, rather than being reported as low risk and reversible.
@@ -66,7 +68,7 @@ one appearing.
 
 **Focus:** Fix what 1.0.0 got wrong, before adding anything.
 
-- **v1.0.1**, as described above.
+- **v1.0.2**, as described above.
 - **Further patch releases** as bugs are found. At most one per month.
 - **Conformance suite refinements**: more edge cases, clearer failure
   messages. The suite currently passes a producer that nobody has tried to

@@ -38,12 +38,24 @@ Changes prepared for the next release will be listed here. When a release is cut
 
 ---
 
-## [1.0.1] - 2026-12-22
+## [1.0.2] - 2026-12-22
 
 A correctness and safety release. The specification, the schemas and the wire
 format are unchanged: every implementation that conformed to 1.0.0 still
 conforms. What changed is that several of the reference implementations did
 not do what 1.0.0 said they did.
+
+**Numbered 1.0.2, not 1.0.1.** Both npm packages already published a 1.0.1 in
+June 2026, and a version number cannot be reused on a registry, so 1.0.2 is
+the lowest patch version free for every package at once. There is no 1.0.1 of
+the Python packages and there never will be.
+
+**If you implement AAEP and run the conformance suite, re-run it.**
+Conformance check `L1-SAFETY-007` now **fails** where it previously only
+warned, when a producer puts a secret in `args_summary`, `summary_*`,
+`consequence` or a confirmation `action`. The check was also rewritten: it
+used to fire on correctly redacted output, so a passing run before this
+release did not mean what it looked like. See the Security section below.
 
 Two of those matter most. Unclassified tool calls were treated as safe rather
 than as unexamined, so the confirmation safeguard never saw the calls whose
@@ -327,10 +339,10 @@ First public release of the Agent Accessibility Event Protocol.
 
 | Version | Date       | Status                           |
 |---------|------------|----------------------------------|
-| 1.0.1   | 2026-12-22 | Correctness and safety release   |
+| 1.0.2   | 2026-12-22 | Correctness and safety release   |
 | 1.0.0   | 2026-06-30 | Initial public release           |
 
 ---
 
-[1.0.1]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.1
+[1.0.2]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.2
 [1.0.0]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.0
