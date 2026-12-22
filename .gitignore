@@ -61,8 +61,3 @@ conformance/aaep_conformance/schemas/
 # evicted files. They are not source.
 *.icloud
 .*.icloud
-
-# Scratch trees the Security Scan workflow builds so osv-scanner can read the
-# requirements files and the resolved pyproject sets. Never committed.
-.osv/
-.osv-pyproject/

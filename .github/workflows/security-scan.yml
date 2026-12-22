@@ -160,18 +160,23 @@ jobs:
         # run against this repository finds zero sources. Copying each one to
         # <name>/requirements.txt is what makes it scannable without renaming
         # anything in the repository.
+        #
+        # Under RUNNER_TEMP rather than in the work tree: osv-scanner honours
+        # .gitignore, so a scratch tree inside the repository has to be
+        # ignored, and then the scanner walks into it and finds nothing to
+        # extract.
         run: |
-          mkdir -p .osv
+          mkdir -p "${RUNNER_TEMP}/osv"
           for f in requirements/*.txt; do
             name="$(basename "$f" .txt)"
-            mkdir -p ".osv/${name}"
-            cp "$f" ".osv/${name}/requirements.txt"
+            mkdir -p "${RUNNER_TEMP}/osv/${name}"
+            cp "$f" "${RUNNER_TEMP}/osv/${name}/requirements.txt"
           done
-          find .osv -name requirements.txt | sort
+          find "${RUNNER_TEMP}/osv" -name requirements.txt | sort
 
       - name: Scan every lockfile
         run: |
-          /tmp/osv-scanner scan source --recursive ./.osv
+          /tmp/osv-scanner scan source --recursive "${RUNNER_TEMP}/osv"
           /tmp/osv-scanner scan source \
             --lockfile=examples/producers/typescript-minimal/package-lock.json \
             --lockfile=examples/subscribers/web-subscriber-react/package-lock.json
@@ -193,16 +198,16 @@ jobs:
         # A range that admits a vulnerable version matters even while the
         # repository's own lockfiles resolve to a safe one.
         run: |
-          mkdir -p .osv-pyproject
+          mkdir -p "${RUNNER_TEMP}/osv-pyproject"
           while read -r f; do
             pkg="$(dirname "$f")"
             slug="$(echo "$pkg" | tr '/' '-')"
             echo "::group::resolving ${pkg}"
             pip install --quiet --dry-run --ignore-installed \
               --report "/tmp/report-${slug}.json" "./${pkg}"
-            mkdir -p ".osv-pyproject/${slug}"
+            mkdir -p "${RUNNER_TEMP}/osv-pyproject/${slug}"
             python3 - "/tmp/report-${slug}.json" \
-              ".osv-pyproject/${slug}/requirements.txt" <<'PY'
+              "${RUNNER_TEMP}/osv-pyproject/${slug}/requirements.txt" <<'PY'
           import json
           import sys
 
@@ -234,10 +239,10 @@ jobs:
           PY
             echo "::endgroup::"
           done < <(git ls-files '*pyproject.toml')
-          find .osv-pyproject -name requirements.txt | sort
+          find "${RUNNER_TEMP}/osv-pyproject" -name requirements.txt | sort
 
       - name: Scan what every pyproject.toml admits
-        run: /tmp/osv-scanner scan source --recursive ./.osv-pyproject
+        run: /tmp/osv-scanner scan source --recursive "${RUNNER_TEMP}/osv-pyproject"
 
   zizmor:
     name: Workflow audit
