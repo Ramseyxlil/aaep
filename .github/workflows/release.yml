@@ -223,6 +223,127 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------
+  # Build the NVDA add-on. Not a wheel and not an npm package: NVDA installs
+  # a .nvda-addon archive, which is a renamed ZIP, so there is no registry to
+  # publish it to and the GitHub release is the only place it can be got from.
+  # ---------------------------------------------------------------------
+
+  build-nvda-addon:
+    name: Build the NVDA add-on
+    needs: verify-version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Needed to read the repository
+      id-token: write  # Needed by actions/attest-build-provenance and Sigstore
+      attestations: write  # Needed to write the build provenance attestation
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Check the manifest version matches the tag
+        working-directory: examples/subscribers/nvda-addon-prototype
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+        # The manifest is what NVDA shows in its add-on list and what it uses
+        # to decide whether an update is available. A manifest saying 1.0.3 in
+        # a 1.1.0 release tells every user their add-on is current when it is
+        # not, and nothing else in the release would catch it.
+        run: |
+          manifest_version="$(sed -n 's/^version *= *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' manifest.ini | head -1)"
+          echo "manifest.ini says ${manifest_version}, the tag says ${VERSION}"
+          if [ "${manifest_version}" != "${VERSION}" ]; then
+            echo "::error::manifest.ini says version ${manifest_version} but the tag is ${VERSION}. NVDA reads this file to decide whether a user's add-on is up to date."
+            exit 1
+          fi
+
+      - name: Build the add-on
+        working-directory: examples/subscribers/nvda-addon-prototype
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+        run: |
+          mkdir -p dist
+          python build_addon.py \
+            --output "dist/aaep-subscriber-${VERSION}.nvda-addon" \
+            --verbose
+
+      - name: Check the archive is installable
+        working-directory: examples/subscribers/nvda-addon-prototype
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+        # A .nvda-addon is a ZIP that NVDA opens, reads manifest.ini from the
+        # root of, and extracts. An archive missing the manifest installs as
+        # nothing, with no error a user can act on, so it is checked here
+        # rather than discovered by somebody whose screen reader went quiet.
+        run: |
+          archive="dist/aaep-subscriber-${VERSION}.nvda-addon"
+          python - "$archive" <<'PY'
+          import sys
+          import zipfile
+
+          archive = sys.argv[1]
+          with zipfile.ZipFile(archive) as zf:
+              names = zf.namelist()
+              bad = zf.testzip()
+              if bad is not None:
+                  raise SystemExit(f"::error::{archive} is corrupt at {bad}")
+              if "manifest.ini" not in names:
+                  raise SystemExit(
+                      f"::error::{archive} has no manifest.ini at its root. "
+                      "NVDA would install it as nothing."
+                  )
+              plugins = [n for n in names
+                         if n.startswith("globalPlugins/") and n.endswith(".py")]
+              if not plugins:
+                  raise SystemExit(
+                      f"::error::{archive} contains no globalPlugins module, "
+                      "so NVDA would load nothing from it."
+                  )
+              manifest = zf.read("manifest.ini").decode("utf-8")
+
+          print(f"{archive}: {len(names)} entries, {len(plugins)} plugin module(s)")
+          for line in manifest.splitlines():
+              if line.strip():
+                  print(f"  {line}")
+          PY
+
+      - name: Generate a CycloneDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: examples/subscribers/nvda-addon-prototype
+          format: cyclonedx-json
+          artifact-name: sbom-aaep-nvda-subscriber.cyclonedx.json
+          output-file: examples/subscribers/nvda-addon-prototype/dist/sbom-aaep-nvda-subscriber.cyclonedx.json
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: examples/subscribers/nvda-addon-prototype/dist/*.nvda-addon
+
+      - name: Sign the add-on and its SBOM with Sigstore
+        uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
+        with:
+          inputs: |
+            examples/subscribers/nvda-addon-prototype/dist/*.nvda-addon
+            examples/subscribers/nvda-addon-prototype/dist/sbom-aaep-nvda-subscriber.cyclonedx.json
+          upload-signing-artifacts: true
+
+      - name: Upload the add-on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nvda-addon
+          path: |
+            examples/subscribers/nvda-addon-prototype/dist/*
+          retention-days: 90
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------
   # Publish to PyPI through Trusted Publishing.
   # ---------------------------------------------------------------------
 
@@ -436,7 +557,7 @@ jobs:
 
   github-release:
     name: Create the GitHub release
-    needs: [verify-version, build-python, publish-npm]
+    needs: [verify-version, build-python, build-nvda-addon, publish-npm]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

@@ -68,6 +68,11 @@ jobs:
             needs-minimal: true
           - name: otel-bridge
             path: examples/bridges/opentelemetry-aaep-bridge
+            # The end-to-end tests run a real minimal producer and read its
+            # stream. Without it they skip, and a bridge whose translation is
+            # perfect and whose SSE parsing is wrong passes its own tests and
+            # works for nobody.
+            needs-minimal: true
           - name: medical-hipaa
             path: examples/extensions/medical-hipaa
             needs-minimal: true
