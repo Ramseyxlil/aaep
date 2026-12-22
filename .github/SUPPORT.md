@@ -8,6 +8,8 @@
 
 AAEP currently has one maintainer, Abdulrafiu Izuafa. There is no support contract, no service level agreement, and no paid tier. Everything below is best effort, and routing your question to the right place is the fastest way to get an answer.
 
+Sponsorship does not change that. You can sponsor the project's maintenance through [GitHub Sponsors](https://github.com/sponsors/Ramseyxlil), and it funds the work described in the README, but it buys no support commitment and no priority. A sponsor's issue is handled the same way as anybody else's.
+
 ---
 
 ## Questions and discussion
