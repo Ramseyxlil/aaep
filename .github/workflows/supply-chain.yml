@@ -85,6 +85,46 @@ jobs:
           # directory contains the dependency tree and nothing else.
           rm -rf /tmp/audit-deps
           pip install --quiet --target /tmp/audit-deps "./${PACKAGE_DIR}"
+
+          # Drop this repository's own packages from the audit set. They are
+          # built from the commit under test, so PyPI has nothing to compare
+          # them against until they are published, and --strict treats "could
+          # not be audited" as a failure. Leaving them in means a version bump
+          # fails every audit job until the release goes out, which is exactly
+          # backwards.
+          #
+          # Only the metadata is removed. The code stays, and so does every
+          # third party dependency it pulled in, which is what this job is
+          # for.
+          python - <<'PYEOF'
+          import pathlib
+          import shutil
+
+          target = pathlib.Path("/tmp/audit-deps")
+          removed = []
+          for info in sorted(target.glob("*.dist-info")):
+              name = info.name.split("-")[0].replace("_", "-").lower()
+              if name.startswith("aaep"):
+                  shutil.rmtree(info)
+                  removed.append(info.name)
+          if removed:
+              print("First-party packages excluded from the audit set:")
+              for name in removed:
+                  print(f"  {name}")
+          else:
+              print("No first-party packages found in the audit set.")
+          PYEOF
+
+          # Prove there is still something to audit. An empty target directory
+          # would make pip-audit exit 0 with nothing checked, which looks
+          # identical to a clean audit.
+          remaining=$(find /tmp/audit-deps -maxdepth 1 -name '*.dist-info' | wc -l)
+          echo "Auditing ${remaining} third party package(s)."
+          if [ "${remaining}" -lt 1 ]; then
+            echo "No dependencies left to audit. Something removed too much."
+            exit 1
+          fi
+
           # --strict fails on an advisory with no fix available too. A known
           # vulnerability with no fix is still something to know about.
           pip-audit --strict --progress-spinner off --desc on --path /tmp/audit-deps
