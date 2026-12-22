@@ -323,7 +323,10 @@ jobs:
         # All five share one redaction helper, so this job needs all five
         # installed at once to drive the same tool call through each of them.
         run: |
-          pip install -e ./conformance
+          # The dev extra on conformance is what brings in pytest and
+          # pytest-timeout. The others need only their runtime dependencies,
+          # since this job runs the conformance suite's tests, not theirs.
+          pip install -e "./conformance[dev]"
           pip install -e ./examples/producers/python-minimal
           pip install -e ./examples/producers/python-langchain
           pip install -e ./examples/producers/python-anthropic-sdk

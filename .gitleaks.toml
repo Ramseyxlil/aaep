@@ -57,6 +57,22 @@ regexes = [
   '''sk-leaked-12345''',
   '''swordfish''',
 
+  # Deliberately fake vendor keys in the nested-argument redaction tests.
+  # safe_args_summary redacts credentials by their shape as well as by field
+  # name, so the tests need one example of each shape to redact. Every value
+  # here is hand-written filler: a run of the alphabet or of digits where a
+  # real key would have entropy. Listed individually, by literal value, so a
+  # real key committed to the same file still fails the scan.
+  '''sk_live_abcdefghijklmnopqrst''',
+  '''rk_live_abcdefghijklmnopqrst''',
+  '''glpat-abcdefghijklmnopqrst''',
+  '''AIzaSyA1234567890abcdefghijklmnopqrstuv''',
+
+  # The PEM block in the same tests. The rule matches the whole block, so the
+  # allowlist names the placeholder that sits between the markers: there is no
+  # key material, only the word that says so.
+  '''TOPSECRETKEYMATERIAL''',
+
   # Truncated PyPI upload token placeholder from the deployment notes, which
   # showed the shape of a ~/.pypirc file. The file itself was removed from the
   # tree; the match survives only in history, and the value was never a token:
