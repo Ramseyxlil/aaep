@@ -265,7 +265,11 @@ jobs:
         # Scoped to this job's own package. This job builds one package, so
         # checking every package without building them reports the other one
         # as broken, which is a false failure rather than a finding.
-        run: ./scripts/check-package-exports --no-build --package ${{ matrix.path }}
+        env:
+          # Through the environment rather than expanded into the script, so
+          # the value is data to the shell instead of part of the program.
+          PACKAGE_PATH: ${{ matrix.path }}
+        run: ./scripts/check-package-exports --no-build --package "$PACKAGE_PATH"
 
   package-tests-gate:
     name: Package tests gate
