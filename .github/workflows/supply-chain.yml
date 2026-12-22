@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: read  # Needed to read the repository
 
 jobs:
 
@@ -38,7 +38,7 @@ jobs:
     name: pip-audit (${{ matrix.package }})
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +58,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -133,7 +135,7 @@ jobs:
     name: npm audit (${{ matrix.package }})
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     strategy:
       fail-fast: false
       matrix:
@@ -143,6 +145,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node 22
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -167,9 +171,13 @@ jobs:
       - name: Record the findings in the run summary
         if: always()
         working-directory: ${{ matrix.package }}
+        env:
+          # Through the environment rather than expanded into the script, so
+          # the value is data to the shell instead of part of the program.
+          PACKAGE: ${{ matrix.package }}
         run: |
           {
-            echo "## npm audit: ${{ matrix.package }}"
+            echo "## npm audit: ${PACKAGE}"
             echo ""
             echo '```'
             npm audit --audit-level=low 2>&1 | head -60 || true
@@ -180,7 +188,7 @@ jobs:
     name: Secret scan (full history)
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: read  # Needed to read the repository
     steps:
       - name: Checkout full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -188,6 +196,7 @@ jobs:
           # gitleaks scans history, so it needs all of it. A secret removed in
           # a later commit is still a leaked secret.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Run gitleaks
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
@@ -201,11 +210,13 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     permissions:
-      contents: read
-      pull-requests: write
+      contents: read  # Needed to read the repository
+      pull-requests: write  # Needed to post the dependency review on the pull request
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Review dependency changes
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

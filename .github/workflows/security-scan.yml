@@ -1,0 +1,209 @@
+# Static and supply chain security scanning, as gating checks.
+#
+# CodeQL already runs in codeql.yml and pip-audit, npm audit and gitleaks run
+# in supply-chain.yml. This workflow adds the four that were missing, and each
+# one fails the run rather than reporting into a dashboard nobody reads:
+#
+#   semgrep   pattern analysis over Python, TypeScript, React and the
+#             workflows, plus a secrets ruleset
+#   bandit    Python-specific checks the semgrep rulesets do not cover
+#   osv       every lockfile in the repository against the OSV database
+#   zizmor    the workflows themselves: credential persistence, template
+#             injection, cache poisoning, overbroad permissions
+#
+# The three Python tools install from requirements/security.txt with
+# --require-hashes. They are not run through third-party actions, for the
+# reason the rest of requirements/ exists: a scanner that audits this
+# repository's supply chain should not widen it. osv-scanner has no usable
+# pip distribution, so it comes from its own action, pinned by commit.
+#
+# Every job declares contents: read and nothing else, and every checkout sets
+# persist-credentials: false, so no job holds a token it does not need.
+
+name: Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Mondays at 06:00 UTC, before the other scheduled scans. A rule published
+    # today applies to code written months ago.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read  # Needed to read the repository
+
+jobs:
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Needed to read the repository
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the scanners
+        run: pip install --require-hashes -r requirements/security.txt
+
+      - name: Scan
+        env:
+          # No telemetry. The scan runs against a public repository, but what
+          # this project scans for is nobody else's business.
+          SEMGREP_SEND_METRICS: "off"
+        run: |
+          semgrep scan \
+            --config p/python \
+            --config p/typescript \
+            --config p/react \
+            --config p/github-actions \
+            --config p/secrets \
+            --error \
+            --metrics off \
+            --exclude node_modules \
+            --exclude dist \
+            --exclude build \
+            --exclude .pytest_cache \
+            --exclude htmlcov \
+            --exclude '*.egg-info' \
+            .
+
+  bandit:
+    name: Bandit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Needed to read the repository
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the scanners
+        run: pip install --require-hashes -r requirements/security.txt
+
+      - name: Scan every package
+        # Tests are excluded: they construct bad input deliberately, which is
+        # what a test of input handling is. Everything that ships is scanned.
+        run: |
+          bandit -r conformance tools examples scripts \
+            -x '*/tests/*,*/node_modules/*,*/build/*,*/dist/*' \
+            --severity-level medium \
+            --confidence-level medium \
+            -f screen
+
+  osv:
+    name: OSV-Scanner
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Needed to read the repository
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Collect every lockfile where the scanner can recognise it
+        # osv-scanner dispatches on the file name, so requirements/<name>.txt
+        # is not recognised as a Python lockfile. Copying each one to
+        # <name>/requirements.txt is what makes it scannable without renaming
+        # anything in the repository.
+        run: |
+          mkdir -p .osv
+          for f in requirements/*.txt; do
+            name="$(basename "$f" .txt)"
+            mkdir -p ".osv/${name}"
+            cp "$f" ".osv/${name}/requirements.txt"
+          done
+          find .osv -name requirements.txt | sort
+
+      - name: Scan the Python lockfiles
+        uses: google/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |-
+            --recursive
+            ./.osv
+
+      - name: Scan the npm lockfiles
+        uses: google/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |-
+            --lockfile=examples/producers/typescript-minimal/package-lock.json
+            --lockfile=examples/subscribers/web-subscriber-react/package-lock.json
+
+  zizmor:
+    name: Workflow audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Needed to read the repository
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the scanners
+        run: pip install --require-hashes -r requirements/security.txt
+
+      - name: Audit every workflow
+        # The auditor persona reports everything, including findings that
+        # need a human to judge, and the gate is set at the lowest severity.
+        # There is no exception file: every finding this repository had was
+        # fixed rather than suppressed, and a new one should be fixed too.
+        run: zizmor --persona auditor --min-severity low .github/workflows/
+
+  security-scan-gate:
+    name: Security scan gate
+    if: always()
+    needs: [semgrep, bandit, osv, zizmor]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Needed to read the repository
+    steps:
+      - name: Check upstream results
+        env:
+          SEMGREP: ${{ needs.semgrep.result }}
+          BANDIT: ${{ needs.bandit.result }}
+          OSV: ${{ needs.osv.result }}
+          ZIZMOR: ${{ needs.zizmor.result }}
+        run: |
+          failed=0
+          for pair in "Semgrep:${SEMGREP}" "Bandit:${BANDIT}" \
+                      "OSV-Scanner:${OSV}" "Workflow audit:${ZIZMOR}"; do
+            label="${pair%%:*}"
+            result="${pair##*:}"
+            echo "${label}: ${result}"
+            if [ "${result}" != "success" ]; then
+              failed=1
+            fi
+          done
+          [ "$failed" -eq 0 ] || exit 1
+          echo "Every security scan passed."

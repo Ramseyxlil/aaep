@@ -1,0 +1,9 @@
+# Security scanners run as gating CI checks. CI only.
+#
+# These are installed from a hash-pinned file rather than through third-party
+# GitHub Actions, for the same reason the rest of this directory exists: a
+# scanner that audits this repository's supply chain should not widen it.
+semgrep
+bandit
+# zizmor audits the workflows themselves.
+zizmor
