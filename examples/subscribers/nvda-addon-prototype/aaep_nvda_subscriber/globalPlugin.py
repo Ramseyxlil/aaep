@@ -296,16 +296,9 @@ class GlobalPlugin(_BASE_CLASS):
 
     def _load_config(self) -> Configuration:
         """Load configuration from NVDA's config system or defaults."""
-        if HAS_NVDA:
-            try:
-                from gui.settingsDialogs import SettingsPanel  # noqa: F401
-                # In production this would read from config.conf
-                # For the prototype, use sensible defaults
-                pass
-            except ImportError:
-                pass
-
-        # Default configuration; users adjust in Settings dialog (not yet implemented)
+        # Defaults only. Reading NVDA's config.conf and offering a settings
+        # panel is not implemented in this prototype, so there is nothing to
+        # read and nothing to fall back from.
         config = Configuration(
             preferred_languages=["en"],
             interrupt_on_critical=True,

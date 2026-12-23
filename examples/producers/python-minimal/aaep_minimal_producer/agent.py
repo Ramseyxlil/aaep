@@ -11,6 +11,7 @@ without depending on any real provider. Replace _MockLLM with your real client
 
 from __future__ import annotations
 
+import logging
 import asyncio
 import time
 from dataclasses import dataclass, field
@@ -24,6 +25,9 @@ from aaep_minimal_producer.emitter import (
     make_id,
     safe_args_summary,
 )
+
+
+logger = logging.getLogger("aaep_minimal_producer.agent")
 
 
 # === Agent loop ===
@@ -149,7 +153,7 @@ class AgentLoop:
                     # Tools requested
                     self.emitter.state_changed(
                         session_id=session_id,
-                        from_state="thinking",
+                        from_state=current_state,
                         to_state="calling_tool",
                         summary_normal=f"Preparing to call {len(response.tool_calls)} tool(s).",
                     )
@@ -175,12 +179,10 @@ class AgentLoop:
                 # No more tools; stream output
                 self.emitter.state_changed(
                     session_id=session_id,
-                    from_state="thinking",
+                    from_state=current_state,
                     to_state="writing_output",
                     summary_normal="Generating response.",
                 )
-                current_state = "writing_output"
-
                 output_id = make_id("out")
                 coalescer = StreamCoalescer(
                     emitter=self.emitter,
@@ -219,7 +221,12 @@ class AgentLoop:
                 try:
                     coalescer.finish()
                 except Exception:
-                    pass
+                    # Swallowed on purpose: an error event is emitted just below,
+                    # and a flush failure must not replace it.
+                    logger.debug(
+                        "Discarding a coalescer that failed to flush",
+                        exc_info=True,
+                    )
             self.emitter.error_session(
                 session_id=session_id,
                 error_category=classify_error_category(exc),

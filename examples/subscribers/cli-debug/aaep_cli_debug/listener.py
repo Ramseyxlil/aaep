@@ -394,7 +394,8 @@ async def listen(
     except httpx.HTTPStatusError as e:
         return events_consumed, f"http_{e.response.status_code}"
     except asyncio.CancelledError:
-        stop_reason = "interrupted"
+        # No assignment here: a bare raise leaves with the frame, so nothing
+        # would read it. The caller sees CancelledError, not a stop reason.
         raise
 
     return events_consumed, stop_reason
