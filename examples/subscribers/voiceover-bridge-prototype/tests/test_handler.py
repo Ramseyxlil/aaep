@@ -23,8 +23,6 @@ something away from a person rather than failing to add something:
 
 from __future__ import annotations
 
-import pytest
-
 from aaep_voiceover_bridge.handler import (
     Configuration,
     SpeechPriority,

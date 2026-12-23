@@ -148,23 +148,29 @@ class TestRecordedAnnouncements:
 
 
 class TestSayCommand:
-    """The fallback path's argv, built without running it."""
+    """
+    The fallback path's argv, built without running it.
 
-    def test_the_rate_reaches_the_command(self):
+    The command runner is replaced with pytest's monkeypatch rather than by
+    hand, so nothing has to remember to put it back when an assertion fails
+    part way through.
+    """
+
+    @staticmethod
+    def _capture(monkeypatch):
         calls: list[list[str]] = []
 
         def fake_run(argv, *, timeout=10.0):
             calls.append(argv)
             return 0, ""
 
+        monkeypatch.setattr("aaep_voiceover_bridge.announcer._run", fake_run)
+        return calls
+
+    def test_the_rate_reaches_the_command(self, monkeypatch):
+        calls = self._capture(monkeypatch)
         announcer = VoiceOverAnnouncer(path=SpeechPath.SAY)
-        import aaep_voiceover_bridge.announcer as module
-        original = module._run
-        module._run = fake_run
-        try:
-            announcer.announce("Reading the file", rate_wpm=240)
-        finally:
-            module._run = original
+        announcer.announce("Reading the file", rate_wpm=240)
 
         assert calls, "say was not called"
         argv = calls[-1]
@@ -174,36 +180,20 @@ class TestSayCommand:
         assert argv[-2] == "--"
         assert argv[-1] == "Reading the file"
 
-    def test_a_missing_rate_falls_back_to_the_macos_default(self):
-        calls: list[list[str]] = []
-
-        def fake_run(argv, *, timeout=10.0):
-            calls.append(argv)
-            return 0, ""
-
+    def test_a_missing_rate_falls_back_to_the_macos_default(self, monkeypatch):
+        calls = self._capture(monkeypatch)
         announcer = VoiceOverAnnouncer(path=SpeechPath.SAY)
-        import aaep_voiceover_bridge.announcer as module
-        original = module._run
-        module._run = fake_run
-        try:
-            announcer.announce("Reading")
-        finally:
-            module._run = original
+        announcer.announce("Reading")
 
         argv = calls[-1]
         assert argv[argv.index("-r") + 1] == str(DEFAULT_SAY_RATE_WPM)
 
-    def test_a_failing_command_is_reported_rather_than_raised(self):
-        def fake_run(argv, *, timeout=10.0):
-            return 1, "no such voice"
-
+    def test_a_failing_command_is_reported_rather_than_raised(self, monkeypatch):
+        monkeypatch.setattr(
+            "aaep_voiceover_bridge.announcer._run",
+            lambda argv, *, timeout=10.0: (1, "no such voice"),
+        )
         announcer = VoiceOverAnnouncer(path=SpeechPath.SAY)
-        import aaep_voiceover_bridge.announcer as module
-        original = module._run
-        module._run = fake_run
-        try:
-            # A handler in the middle of announcing must not be interrupted by
-            # an exception from the speech layer.
-            assert announcer.announce("Reading") is False
-        finally:
-            module._run = original
+        # A handler in the middle of announcing must not be interrupted by an
+        # exception from the speech layer.
+        assert announcer.announce("Reading") is False

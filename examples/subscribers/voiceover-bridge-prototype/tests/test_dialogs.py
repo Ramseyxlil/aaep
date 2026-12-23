@@ -23,8 +23,6 @@ the producer's own default applies.
 
 from __future__ import annotations
 
-import pytest
-
 from aaep_voiceover_bridge.dialogs import (
     MAX_DIALOG_CHARS,
     USER_CANCELLED,
