@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
 
+from aaep_minimal_producer.tasks import spawn_tracked
+
 
 logger = logging.getLogger(__name__)
 
@@ -1040,4 +1042,4 @@ class AAEPEmitter:
         """Internal: send the event through the configured transport."""
         result = self._send(self._add_hints(event))
         if asyncio.iscoroutine(result):
-            asyncio.create_task(result)
+            spawn_tracked(result, name="aaep-emit")

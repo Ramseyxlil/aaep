@@ -24,6 +24,8 @@ import os
 import sys
 from typing import Any
 
+from aaep_minimal_producer.tasks import spawn_tracked
+
 from aaep_anthropic_sdk.adapter import make_adapter
 
 
@@ -179,7 +181,7 @@ async def run_demo() -> None:
         for reply_token in list(adapter.emitter.pending_reply_tokens()):
             adapter.emitter.submit_reply(reply_token, "accept")
 
-    asyncio.create_task(_auto_reply_to_confirmation())
+    spawn_tracked(_auto_reply_to_confirmation(), name="aaep-auto-reply")
 
     try:
         await adapter.run_session(

@@ -23,12 +23,12 @@ from typing import Any
 
 try:
     from opentelemetry import trace
-    from opentelemetry.trace import Status, StatusCode, Span
+    from opentelemetry.trace import Status, StatusCode
     HAS_OTEL = True
 except ImportError:
     HAS_OTEL = False
     trace = None  # type: ignore[assignment]
-    Status = StatusCode = Span = None  # type: ignore[assignment,misc]
+    Status = StatusCode = None  # type: ignore[assignment,misc]
 
 
 logger = logging.getLogger("aaep_otel_bridge.translator")
