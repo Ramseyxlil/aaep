@@ -232,7 +232,7 @@ class TestConfirmation:
             action="Delete 400 files",
             consequence="They cannot be recovered.",
             timeout_seconds=60,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
 
         assert "Delete 400 files" in recorder.texts[0]
@@ -245,7 +245,7 @@ class TestConfirmation:
             "aaep:agent.awaiting.confirmation",
             action="Send the email", consequence="It cannot be unsent.",
             timeout_seconds=60,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         token, message_type, payload = recorder.replies[0]
         assert message_type == "confirmation.reply"
@@ -260,7 +260,7 @@ class TestConfirmation:
             "aaep:agent.awaiting.confirmation",
             action="Delete the repository", consequence="Gone for good.",
             timeout_seconds=60,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert recorder.replies[0][2] == {"decision": "reject"}
 
@@ -297,7 +297,7 @@ class TestClarification:
             ],
             accepted_response_kinds=["multiple_choice"],
             timeout_seconds=60,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert "Which branch?" in recorder.texts[0]
         assert "development" in recorder.texts[0]
@@ -310,7 +310,7 @@ class TestClarification:
             choices=[{"value": "dev", "label": "development"}],
             accepted_response_kinds=["multiple_choice"],
             timeout_seconds=60,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert recorder.replies[0][1] == "clarification.reply"
         assert recorder.replies[0][2] == {"response": "dev"}
@@ -325,7 +325,7 @@ class TestClarification:
             "aaep:agent.awaiting.clarification",
             question="Which branch?", timeout_seconds=60,
             default_response="main",
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert recorder.replies == []
         assert "default" in recorder.texts[-1]
@@ -336,7 +336,7 @@ class TestClarification:
             "aaep:agent.awaiting.clarification",
             question="Which branch?", timeout_seconds=90,
             default_response="main",
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert recorder.replies == []
         assert "main" in recorder.texts[-1]

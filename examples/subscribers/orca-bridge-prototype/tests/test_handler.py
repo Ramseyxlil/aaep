@@ -116,7 +116,7 @@ class TestPriorityMapping:
             event_type,
             action="Do the thing", consequence="It cannot be undone.",
             question="Which one?", timeout_seconds=30,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert recorder.priorities[0] is Priority.IMPORTANT
 
@@ -174,7 +174,7 @@ class TestPriorityMapping:
                 chunk="some output", status="error",
                 action="Do it", consequence="Cannot be undone.",
                 question="Which?", timeout_seconds=30,
-                reply_token="rpl_0123456789abcdef",
+                reply_token="rpl_abc123",
             ))
         assert Priority.NOTIFICATION not in recorder.priorities
         assert recorder.announced, "nothing was announced at all"
@@ -188,7 +188,7 @@ class TestCancellation:
         build(recorder, confirm_dialog=lambda *a: "reject").handle(make_event(
             "aaep:agent.awaiting.confirmation",
             action="Delete things", consequence="Gone.", timeout_seconds=30,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert recorder.cancels[0] is True
 
@@ -206,7 +206,7 @@ class TestCancellation:
         ).handle(make_event(
             "aaep:agent.awaiting.confirmation",
             action="Delete things", consequence="Gone.", timeout_seconds=30,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert all(cancel is False for cancel in recorder.cancels)
 
@@ -327,7 +327,7 @@ class TestConfirmation:
             "aaep:agent.awaiting.confirmation",
             action="Send the email", consequence="It cannot be unsent.",
             timeout_seconds=60,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert "Send the email" in recorder.texts[0]
         assert recorder.replies[0][1] == "confirmation.reply"
@@ -340,7 +340,7 @@ class TestConfirmation:
             "aaep:agent.awaiting.confirmation",
             action="Delete the repository", consequence="Gone for good.",
             timeout_seconds=60,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert recorder.replies[0][2] == {"decision": "reject"}
 
@@ -370,7 +370,7 @@ class TestClarification:
             choices=[{"value": "dev", "label": "development"}],
             accepted_response_kinds=["multiple_choice"],
             timeout_seconds=60,
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert recorder.replies[0][2] == {"response": "dev"}
         assert recorder.texts[-1] == "Answer sent: development."
@@ -381,7 +381,7 @@ class TestClarification:
             "aaep:agent.awaiting.clarification",
             question="Which branch?", timeout_seconds=60,
             default_response="main",
-            reply_token="rpl_0123456789abcdef",
+            reply_token="rpl_abc123",
         ))
         assert recorder.replies == []
         assert "default" in recorder.texts[-1]
