@@ -93,7 +93,6 @@ pip install -e .
 
 Optional dependencies
 ```powershell
-pip install -e .[ui]      # System tray icon and config GUI
 pip install -e .[uia]     # Production UIA via pywin32 (Windows-only)
 ```
 

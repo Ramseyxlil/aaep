@@ -53,12 +53,12 @@ maf = [
     # Microsoft Agent Framework. The distribution is agent-framework and the
     # module it installs is agent_framework.
     "agent-framework>=1.29.0",
-    "azure-identity>=1.15.0",
+    "azure-identity>=1.16.1",
     "openai>=1.20.0",
 ]
 azure = [
     # For Azure OpenAI / Azure AI Foundry integration
-    "azure-identity>=1.15.0",
+    "azure-identity>=1.16.1",
     "azure-ai-projects>=1.0.0b1",
 ]
 dev = [
