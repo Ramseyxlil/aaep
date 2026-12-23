@@ -91,6 +91,7 @@ jobs:
           VERSION: ${{ steps.resolve.outputs.version }}
         run: |
           python - <<'PY'
+          import json
           import os
           import pathlib
           import re
@@ -110,6 +111,20 @@ jobs:
               if declared != version:
                   mismatches.append(f"{path}: {declared}")
 
+          # package.json too. npm publishes whatever version the manifest
+          # says, with no equivalent of the check above, so a manifest left
+          # behind would publish the old version under the new tag and the
+          # run would pass.
+          for path in sorted(pathlib.Path(".").rglob("package.json")):
+              if "node_modules" in path.parts or "dist" in path.parts:
+                  continue
+              data = json.loads(path.read_text(encoding="utf-8"))
+              if not data.get("name", "").startswith("@aaep/"):
+                  continue
+              declared = data.get("version")
+              if declared != version:
+                  mismatches.append(f"{path}: {declared}")
+
           print(f"Tag says {version}.")
           if mismatches:
               print("\nThese packages declare a different version:")
@@ -122,7 +137,7 @@ jobs:
                   "mismatched version."
               )
               sys.exit(1)
-          print("All pyproject.toml versions match the tag.")
+          print("Every pyproject.toml and package.json version matches the tag.")
           PY
 
   # ---------------------------------------------------------------------
@@ -165,6 +180,10 @@ jobs:
             dist-name: aaep-ext-medical-hipaa
           - package: examples/extensions/multilingual-african-languages
             dist-name: aaep-ext-african-languages
+          - package: examples/subscribers/voiceover-bridge-prototype
+            dist-name: aaep-voiceover-bridge
+          - package: examples/subscribers/orca-bridge-prototype
+            dist-name: aaep-orca-bridge
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -376,6 +395,8 @@ jobs:
           - aaep-otel-bridge
           - aaep-ext-medical-hipaa
           - aaep-ext-african-languages
+          - aaep-voiceover-bridge
+          - aaep-orca-bridge
     steps:
       - name: Download the built distribution
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

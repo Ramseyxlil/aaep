@@ -38,6 +38,43 @@ Changes prepared for the next release will be listed here. When a release is cut
 
 ---
 
+## [1.1.1] - 2026-12-23
+
+**The VoiceOver and Orca bridges are on PyPI.** Nothing else changed: no
+specification change, no schema change, no behaviour change in any package
+that was already published. Every 1.1.0 install is current except that two
+prototypes it could not reach are now installable.
+
+```bash
+pip install aaep-voiceover-bridge   # macOS
+pip install aaep-orca-bridge        # Linux
+```
+
+Both shipped in 1.1.0 as source in the repository and were left out of the
+release matrices, because publishing to PyPI needs a trusted publisher
+configured per project and neither had one. They do now.
+
+Read each package's README before installing it. Neither has been through a
+session with somebody who uses the screen reader it targets, which is what
+keeps them prototypes, and being installable does not change that.
+
+### Added
+
+- `aaep-voiceover-bridge` and `aaep-orca-bridge` are in the release matrices,
+  so they build, get an SBOM, are signed and attested, and publish to PyPI
+  with the other twelve.
+
+### Changed
+
+- The release's version gate reads `package.json` as well as `pyproject.toml`.
+  npm publishes whatever version its manifest names and has no equivalent of
+  the skip-existing check the Python half relies on, so a manifest left at the
+  previous version would have published that version under the new tag with
+  the run still passing. Fourteen Python packages and two npm packages are now
+  all checked against the tag before anything is built.
+
+---
+
 ## [1.1.0] - 2026-12-23
 
 **The first minor release.** Backward-compatible additions only. Every
@@ -553,6 +590,7 @@ First public release of the Agent Accessibility Event Protocol.
 
 | Version | Date       | Status                           |
 |---------|------------|----------------------------------|
+| 1.1.1   | 2026-12-23 | The VoiceOver and Orca bridges published to PyPI |
 | 1.1.0   | 2026-12-23 | First minor release, backward-compatible additions |
 | 1.0.3   | 2026-12-22 | Correctness and safety release, all packages |
 | 1.0.2   | 2026-12-22 | Partial: npm and 8 of 12 PyPI packages |
@@ -560,6 +598,7 @@ First public release of the Agent Accessibility Event Protocol.
 
 ---
 
+[1.1.1]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.1.0
 [1.0.3]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.3
 [1.0.2]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.2
