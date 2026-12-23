@@ -26,6 +26,20 @@ from aaep_nvda_subscriber.pacing import (
 
 logger = logging.getLogger("aaep_nvda_subscriber.handler")
 
+#: Event types that say where the agent has got to rather than what has
+#: happened. They are kept quiet unless the user asked for them, and §3.4.6
+#: can lift one back out of that.
+#:
+#: These used to be decided inside each per-event handler, which meant the
+#: §3.4.6 adjustment below was computed and then thrown away: the handler
+#: passed its own hardcoded priority instead. A `reduced` progress event was
+#: no more audible than any other, which is the opposite of what the field is
+#: for.
+PROGRESS_LIKE = frozenset({
+    "aaep:agent.progress.updated",
+    "aaep:agent.state.changed",
+})
+
 
 class SpeechPriority(Enum):
     """Priority levels for spoken output, matching NVDA's speech.priorities."""
@@ -195,13 +209,14 @@ class AAEPEventHandler:
         self._clear_pending_reply()
 
     def _on_state_changed(self, event, summary, priority) -> None:
-        # State changes are background info; only speak if user opted in
+        # State changes are background information, so the priority they
+        # arrive with is low unless §3.4.6 raised it.
         if self.config.speak_progress_updates and summary:
-            self._speak(summary, SpeechPriority.LOW)
+            self._speak(summary, priority)
 
     def _on_progress_updated(self, event, summary, priority) -> None:
         if self.config.speak_progress_updates and summary:
-            self._speak(summary, SpeechPriority.LOW)
+            self._speak(summary, priority)
 
     def _on_tool_invoked(self, event, summary, priority) -> None:
         # Tool invocations: speak if normal urgency or higher
@@ -313,6 +328,8 @@ class AAEPEventHandler:
     def _priority_for(self, event_type: str, urgency: str) -> SpeechPriority:
         if urgency == "critical" and self.config.interrupt_on_critical:
             return SpeechPriority.NOW
+        if event_type in PROGRESS_LIKE:
+            return SpeechPriority.LOW
         return SpeechPriority.NEXT
 
     def _select_text(self, event: dict[str, Any]) -> str:

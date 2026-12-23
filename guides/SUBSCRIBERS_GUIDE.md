@@ -387,13 +387,13 @@ When multiple producers want to announce critical events simultaneously, you dec
 
 ### 10.1 Microsoft Narrator (Windows)
 
-Narrator supports AAEP via a UIA-bridged subscription model. Your add-on or extension subscribes via Narrator's plugin API and translates AAEP events into Narrator's announcement primitives.
+Narrator has no third-party add-on mechanism, so a Narrator subscriber is a separate process that exposes announcements through UI Automation and lets Narrator read them. That is the shape of the bridge in this repository, and it is the shape the platform leaves you.
 
 Key integration points
-- Register as a UIA pattern handler for the agent's UI element
-- Use Narrator's `Speak()` API for normal-urgency announcements
-- Use `SpeakInterruptible()` for critical-urgency announcements
-- Surface confirmation events using Narrator's confirmation dialog
+- Expose a UIA element whose name carries the announcement text
+- Raise a UIA notification event or update the element's live-region property
+- Map `critical` urgency to an interruptive notification and everything else to a polite one
+- Raise a native dialog for confirmations, which Narrator reads without being asked to
 
 A complete add-on prototype is in [`../examples/subscribers/narrator-bridge-prototype/`](../examples/subscribers/narrator-bridge-prototype/).
 
@@ -412,7 +412,15 @@ JAWS scripts can interface with AAEP via a Python bridge. Use a JAWS script that
 
 ### 10.4 VoiceOver (macOS / iOS)
 
-macOS VoiceOver supports AAEP through accessibility notifications. Send `NSAccessibilityAnnouncementRequestedNotification` for normal events; use `NSAccessibilityPriorityHigh` for critical events.
+Which route you have depends on what your subscriber is.
+
+**An application** posts `NSAccessibilityAnnouncementRequestedNotification` against one of its own accessibility elements, with `NSAccessibilityPriorityHigh` for critical events. This is the right path when the agent has a window.
+
+**A standalone subscriber** has no accessibility element to post from, so that path is not available to it. VoiceOver's own scripting interface is: it has an `output` command, text sent that way is spoken in the user's voice at the user's rate, and it queues behind what VoiceOver is already saying. It requires "Allow VoiceOver to be controlled with AppleScript", in VoiceOver Utility under General, which is off by default. A subscriber should report whether it is on rather than guessing, because without it nothing is spoken and nothing says why.
+
+That interface carries no speech rate, so `pace_wpm` cannot be acted on through it. §3.4.5 asks for the user's own rate to win, so that is the behaviour the specification wants rather than a gap.
+
+A prototype is in [`../examples/subscribers/voiceover-bridge-prototype/`](../examples/subscribers/voiceover-bridge-prototype/).
 
 iOS VoiceOver requires app-side integration: each AAEP-aware app embeds an AAEP subscriber that posts `UIAccessibility.post(notification: .announcement, argument: ...)`.
 
@@ -422,7 +430,13 @@ TalkBack 14.1+ supports AAEP via Android's `AccessibilityService` API. Implement
 
 ### 10.6 Orca (Linux)
 
-Orca's plugin API supports Python plugins. Implement a plugin that connects via Unix domain socket and uses Orca's `speak()` API.
+Orca does not speak. Speech Dispatcher speaks, and Orca is one of its clients. A second client is a supported arrangement, so the shortest route to a Linux subscriber is to be that second client: announcements come out in the user's voice, through their output module, at their volume, and they queue against Orca's speech rather than colliding with it. No Orca plugin is involved, which also means no living inside Orca's release cycle.
+
+Speech Dispatcher's five priorities carry queue behaviour, and they map onto AAEP urgency better than anything a subscriber could invent. `important` is never discarded, which is where a failure or a waiting agent belongs. `progress` is for a series where intermediate messages may be skipped and the last is always spoken, which is what a progress event is. `notification` is dropped whenever anything else is speaking, so nothing belongs there: an event that can be dropped silently should not have been announced.
+
+Its rate is a number from -100 to 100, relative to whatever the user's output module calls normal, while `pace_wpm` is absolute. Any conversion goes through an assumed baseline, so say which one you assumed, and clamp rather than refusing an event over a hint.
+
+A prototype is in [`../examples/subscribers/orca-bridge-prototype/`](../examples/subscribers/orca-bridge-prototype/).
 
 ### 10.7 Voice control systems
 
