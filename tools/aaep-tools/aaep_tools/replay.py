@@ -301,6 +301,9 @@ async def run_replay(
         try:
             queue.put_nowait(None)
         except asyncio.QueueFull:
+            # A subscriber that is not keeping up does not get a sentinel it
+            # has no room for. It finds out the replay ended when the
+            # connection closes, one queue entry later.
             pass
 
 

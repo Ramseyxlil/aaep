@@ -110,6 +110,9 @@ def install_atheris_stub() -> None:
     try:
         import atheris  # noqa: F401
     except ImportError:
+        # The expected case off the fuzzing image: the stub below is what the
+        # tests run against. The else branch is the one that returns early,
+        # because a real atheris must not be replaced.
         pass
     else:
         return

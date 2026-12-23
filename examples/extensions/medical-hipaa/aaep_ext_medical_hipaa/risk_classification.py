@@ -62,6 +62,9 @@ def load_risk_table(path: str | None = None) -> dict[str, dict]:
         if resource.is_file():
             return _read_table_from_resource(resource)
     except (FileNotFoundError, AttributeError, ModuleNotFoundError):
+        # One of several ways to find the table, tried in order. A miss
+        # here is expected and the next one runs; the last one raising is
+        # what reports a genuinely missing table.
         pass
 
     # Filesystem fallback for development checkouts

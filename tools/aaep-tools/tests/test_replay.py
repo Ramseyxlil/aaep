@@ -346,6 +346,8 @@ class TestRunReplay:
         try:
             await task
         except asyncio.CancelledError:
+            # Expected: the line above cancelled it. Awaiting lets the task
+            # unwind before the test moves on.
             pass
         assert state.events_emitted > len(events)
 
