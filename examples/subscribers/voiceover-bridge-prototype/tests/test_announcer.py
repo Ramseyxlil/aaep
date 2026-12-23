@@ -22,8 +22,6 @@ What is worth testing in an announcer that mostly shells out:
 
 from __future__ import annotations
 
-import pytest
-
 from aaep_voiceover_bridge.announcer import (
     MAX_SPOKEN_CHARS,
     DEFAULT_SAY_RATE_WPM,
