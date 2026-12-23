@@ -28,6 +28,7 @@ The tests are split three ways:
 from __future__ import annotations
 
 import asyncio
+import gc
 import time
 
 import pytest
@@ -35,6 +36,7 @@ from aiohttp import web
 
 from aaep_minimal_producer.emitter import AAEPEmitter, REPLY_TOKEN_BYTES, make_id
 from aaep_minimal_producer.http_safety import (
+    _BACKGROUND_TASKS,
     BodyTooLarge,
     MAX_BODY_BYTES,
     MAX_JSON_DEPTH,
@@ -47,6 +49,7 @@ from aaep_minimal_producer.http_safety import (
     make_origin_middleware,
     read_json_body,
     safe_for_log,
+    spawn_tracked,
 )
 from aaep_minimal_producer.server import (
     EventBroadcaster,
@@ -816,3 +819,70 @@ class TestSlowSubscribers:
         # confirmation is the one the user is being asked about now.
         assert "evt_newest" in ids
         assert "evt_0" not in ids
+
+
+class TestBackgroundTasks:
+    """
+    A handler that starts an agent run and returns 202 does not await it.
+
+    asyncio keeps only a weak reference to a running task, so a task whose
+    last strong reference is dropped can be collected part way through. The
+    symptom is a session that stops emitting events with nothing in the log
+    to explain it, and for a screen reader user that is announcements simply
+    stopping.
+    """
+
+    @pytest.mark.asyncio
+    async def test_a_started_task_is_held_until_it_finishes(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def work():
+            started.set()
+            await release.wait()
+            return "done"
+
+        task = spawn_tracked(work())
+        await started.wait()
+
+        assert task in _BACKGROUND_TASKS
+
+        release.set()
+        assert await task == "done"
+        # The done callback runs on the next loop pass.
+        await asyncio.sleep(0)
+        assert task not in _BACKGROUND_TASKS
+
+    @pytest.mark.asyncio
+    async def test_the_task_survives_a_collection_with_no_other_reference(self):
+        finished = asyncio.Event()
+
+        async def work():
+            await asyncio.sleep(0)
+            finished.set()
+
+        # No name bound to the task here, which is the case this guards.
+        spawn_tracked(work())
+        gc.collect()
+
+        await asyncio.wait_for(finished.wait(), timeout=2.0)
+
+    @pytest.mark.asyncio
+    async def test_a_failing_task_does_not_stay_in_the_set(self):
+        async def boom():
+            raise RuntimeError("no")
+
+        task = spawn_tracked(boom())
+        with pytest.raises(RuntimeError):
+            await task
+        await asyncio.sleep(0)
+        assert task not in _BACKGROUND_TASKS
+
+    @pytest.mark.asyncio
+    async def test_a_name_reaches_the_task(self):
+        async def work():
+            return None
+
+        task = spawn_tracked(work(), name="aaep-session-test")
+        assert task.get_name() == "aaep-session-test"
+        await task

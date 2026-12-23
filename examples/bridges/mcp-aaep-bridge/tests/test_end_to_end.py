@@ -129,7 +129,7 @@ async def read_events(
                     task.cancel()
                 try:
                     await task
-                except (asyncio.CancelledError, Exception):
+                except asyncio.CancelledError:
                     pass
     return collected
 

@@ -39,6 +39,7 @@ from aaep_minimal_producer.http_safety import (
     make_origin_middleware,
     read_json_body,
     safe_for_log,
+    spawn_tracked,
 )
 
 
@@ -284,7 +285,7 @@ async def handle_start_session(request: web.Request) -> web.Response:
         except Exception as exc:
             logger.exception("Session failed: %s", exc)
 
-    task = asyncio.create_task(_run())
+    spawn_tracked(_run(), name=f"aaep-session-{user_id or 'anonymous'}")
     # Wait briefly for the first event to capture the session_id
     await asyncio.sleep(0.05)
 
