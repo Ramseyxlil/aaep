@@ -33,14 +33,14 @@ CASES = [
 
 @pytest.mark.parametrize("module, dependency, message", CASES)
 def test_importing_without_the_dependency_does_not_exit(module, dependency, message):
+    script = (
+        "import sys\n"
+        f"sys.modules[{dependency!r}] = None\n"
+        f"import {module}\n"
+        "print('imported')\n"
+    )
     result = subprocess.run(
-        [
-            sys.executable, "-c",
-            "import sys\n"
-            f"sys.modules[{dependency!r}] = None\n"
-            f"import {module}\n"
-            "print('imported')\n",
-        ],
+        [sys.executable, "-c", script],
         capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr
@@ -51,14 +51,14 @@ def test_importing_without_the_dependency_does_not_exit(module, dependency, mess
 def test_the_command_reports_the_missing_dependency_and_exits_2(
     module, dependency, message,
 ):
+    script = (
+        "import sys\n"
+        f"sys.modules[{dependency!r}] = None\n"
+        f"import {module} as m\n"
+        "sys.exit(m.main([]))\n"
+    )
     result = subprocess.run(
-        [
-            sys.executable, "-c",
-            "import sys\n"
-            f"sys.modules[{dependency!r}] = None\n"
-            f"import {module} as m\n"
-            "sys.exit(m.main([]))\n",
-        ],
+        [sys.executable, "-c", script],
         capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
@@ -69,23 +69,23 @@ def test_the_command_reports_the_missing_dependency_and_exits_2(
 @pytest.mark.parametrize("module, dependency, message", CASES)
 def test_the_held_error_names_the_original_cause(module, dependency, message):
     """The ImportError that was held is the one chained to the report."""
+    script = (
+        "import sys\n"
+        f"sys.modules[{dependency!r}] = None\n"
+        f"import {module} as m\n"
+        "require = next(\n"
+        "    getattr(m, n) for n in dir(m) if n.startswith('_require_')\n"
+        ")\n"
+        "try:\n"
+        "    require()\n"
+        "except ImportError as exc:\n"
+        "    assert exc.__cause__ is not None, 'no cause chained'\n"
+        "    print('chained')\n"
+        "else:\n"
+        "    raise AssertionError('no ImportError raised')\n"
+    )
     result = subprocess.run(
-        [
-            sys.executable, "-c",
-            "import sys\n"
-            f"sys.modules[{dependency!r}] = None\n"
-            f"import {module} as m\n"
-            "require = next(\n"
-            "    getattr(m, n) for n in dir(m) if n.startswith('_require_')\n"
-            ")\n"
-            "try:\n"
-            "    require()\n"
-            "except ImportError as exc:\n"
-            "    assert exc.__cause__ is not None, 'no cause chained'\n"
-            "    print('chained')\n"
-            "else:\n"
-            "    raise AssertionError('no ImportError raised')\n",
-        ],
+        [sys.executable, "-c", script],
         capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr

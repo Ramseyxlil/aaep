@@ -425,6 +425,8 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 await task
             except asyncio.CancelledError:
+                # Expected: the line above cancelled it. Awaiting is how the
+                # task gets to finish unwinding before the server goes away.
                 pass
 
     app.on_startup.append(_start_replay)
