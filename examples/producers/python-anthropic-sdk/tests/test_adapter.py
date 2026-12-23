@@ -320,6 +320,8 @@ class TestConformanceSmoke:
                 tool_handlers={"search_records": boom},
             )
         except Exception:
+            # The tool raises on purpose. What this test checks is the events
+            # the adapter emitted on the way, not how the failure surfaced.
             pass
 
         errored = _events_of_type(collected_events, "aaep:agent.session.errored")

@@ -394,6 +394,8 @@ class TestUnclassifiedToolsFailClosed:
         try:
             await middleware.on_agent_start(agent_ctx, _run_inner)
         except PermissionError:
+            # Expected: the confirmation was refused, and refusing is what
+            # this test set up. The assertions below are about the events.
             pass
 
     @pytest.mark.asyncio

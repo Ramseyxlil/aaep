@@ -172,7 +172,6 @@ async def run_demo() -> None:
     print("-" * 70 + "\n")
 
     # For the demo, pre-resolve the confirmation reply so the session completes
-    original_emit = adapter.emitter._emit
 
     async def _auto_reply_to_confirmation():
         """Simulate a subscriber that auto-accepts after a brief delay."""

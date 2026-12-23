@@ -406,6 +406,9 @@ def _validate_input(content: str, source_name: str) -> list[ValidationResult]:
                 for i, e in enumerate(event)
             ]
     except json.JSONDecodeError:
+        # Not a single JSON document. The caller falls through to reading
+        # it as JSON Lines, which is the other shape this accepts, and
+        # reports there if that fails too.
         pass
 
     # Treat as JSONL

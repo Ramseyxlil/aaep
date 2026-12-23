@@ -381,6 +381,9 @@ async def handle_events_sse(request: web.Request) -> web.StreamResponse:
                 break
 
     except asyncio.CancelledError:
+        # The subscriber went away or the server is shutting down. Either
+        # way the finally block below releases the slot, which is the only
+        # thing this handler owns.
         pass
     finally:
         broadcaster.unsubscribe(queue)

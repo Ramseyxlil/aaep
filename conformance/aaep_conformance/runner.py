@@ -161,6 +161,11 @@ class HTTPTransport(Transport):
                                 self.seen_events.append(event)
                             await self.event_buffer.put(event)
                         except json.JSONDecodeError:
+                            # A producer under test is allowed to be broken;
+                            # that is the point of testing it. A line that is
+                            # not JSON fails the checks that look at events,
+                            # not the transport reading them, so the stream
+                            # keeps going.
                             pass
         except Exception:
             pass  # Stream closed

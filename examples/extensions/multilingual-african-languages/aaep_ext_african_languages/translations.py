@@ -51,6 +51,8 @@ def load_translations(language: str) -> dict[str, Any]:
         if resource.is_file():
             return json.loads(resource.read_text(encoding="utf-8"))
     except (FileNotFoundError, AttributeError, ModuleNotFoundError):
+        # One of several ways to find the translations, tried in order. A
+        # miss here is expected and the next one runs.
         pass
 
     # Fallback: walk up to find translations/ in development checkout

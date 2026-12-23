@@ -253,6 +253,9 @@ def prompt_for_clarification(event: dict[str, Any]) -> Any:
             if 1 <= n <= len(options):
                 return options[n - 1]
         except ValueError:
+            # Not a number, so not a choice by position. The answer goes back
+            # as typed on the line below, which is what a free-form question
+            # wanted anyway.
             pass
         return reply if free_form else None
     else:

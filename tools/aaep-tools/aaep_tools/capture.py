@@ -75,7 +75,12 @@ async def capture_stream(
     Returns (events_captured, stop_reason).
 
     stop_reason is one of: "timeout", "max_events", "interrupted",
-    "connection_lost", "completed".
+    "connection_lost", or a string beginning "connection_error" or "http_".
+
+    A stream that ends without one of those reports "connection_lost",
+    including a stream that ends cleanly: from here the two are the same
+    event. The initial value below is a floor that every path replaces, kept
+    so the name is bound on a path a reader cannot check by eye.
     """
     _require_httpx()
     events_captured = 0
@@ -302,6 +307,10 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 os.fchmod(fd, 0o600)
             except OSError:
+                # Best effort: some filesystems do not take fchmod. The file was
+                # opened with 0o600 either way, so this only matters for one that
+                # already existed, and failing the capture over it would lose the
+                # events.
                 pass
         except OSError as e:
             print(f"aaep-capture: cannot open output file: {e}", file=sys.stderr)
