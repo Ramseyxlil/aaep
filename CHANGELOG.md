@@ -159,6 +159,11 @@ transitively, declare it.
   any of them.
 - The Narrator bridge dropped its `[ui]` extra, which installed `pystray` and
   `pillow` for a tray icon and config window the prototype does not have.
+- GitHub Sponsors is the project's funding channel, which is what
+  `.github/FUNDING.yml`, `funding.json`, the README and the website footer now
+  say. The money goes to maintenance, security fixes and accessibility testing
+  with assistive technology users, and nothing beyond that is promised. This
+  landed after the 1.0.3 tag, so it ships here.
 
 ### Fixed
 
