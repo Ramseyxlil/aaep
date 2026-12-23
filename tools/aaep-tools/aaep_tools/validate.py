@@ -24,15 +24,32 @@ import sys
 from pathlib import Path
 from typing import Any, Iterator, TextIO
 
+# Imported here so the annotations below resolve and so the common case costs
+# nothing, but a failure is held rather than acted on. This used to call
+# sys.exit(2), which ends whatever imported the module: a library may not do
+# that, and importing one module of a package runs it.
+#
+# ValidationError is imported with the rest so that a jsonschema whose
+# exceptions module will not load fails here, with the message below, rather
+# than part way through the first validation. It annotates the error list in
+# validate_event, so it is named rather than merely imported.
 try:
     from jsonschema import Draft202012Validator, RefResolver
-    # Imported for the side effect of proving it is there. A jsonschema whose
-    # exceptions module will not load should fail on this line, with the
-    # message below, rather than part way through the first validation.
-    from jsonschema.exceptions import ValidationError  # noqa: F401
-except ImportError as e:
-    print(f"jsonschema is required: pip install jsonschema (got: {e})", file=sys.stderr)
-    sys.exit(2)
+    from jsonschema.exceptions import ValidationError
+except ImportError as exc:  # pragma: no cover - exercised by the absence
+    Draft202012Validator = RefResolver = ValidationError = None  # type: ignore[assignment,misc]
+    _JSONSCHEMA_IMPORT_ERROR: ImportError | None = exc
+else:
+    _JSONSCHEMA_IMPORT_ERROR = None
+
+
+def _require_jsonschema() -> None:
+    """Raise with an actionable message if jsonschema is not installed."""
+    if Draft202012Validator is None:
+        raise ImportError(
+            "jsonschema is required by aaep-validate. "
+            "Install it with: pip install jsonschema"
+        ) from _JSONSCHEMA_IMPORT_ERROR
 
 
 # === Schema loading ===
@@ -107,6 +124,7 @@ def _find_schema_dir() -> Path:
 
 def _get_validator(event_type: str) -> Draft202012Validator:
     """Return a cached validator for the given event type."""
+    _require_jsonschema()
     if event_type in _VALIDATORS_CACHE:
         return _VALIDATORS_CACHE[event_type]
 
@@ -203,7 +221,7 @@ def validate_event(event: Any, *, location: str = "<input>") -> ValidationResult
         )
 
     validator = _get_validator(event_type)
-    errors = list(validator.iter_errors(event))
+    errors: list[ValidationError] = list(validator.iter_errors(event))
 
     if not errors:
         return ValidationResult(
@@ -266,6 +284,17 @@ def _format_result_human(result: ValidationResult) -> str:
 # === CLI ===
 
 def main(argv: list[str] | None = None) -> int:
+    # Reported here rather than at import, with the same message and the same
+    # exit code a person saw before. A library that calls sys.exit when it is
+    # imported ends whatever imported it, which is not a decision a library
+    # gets to make; a command-line tool reporting a missing dependency and
+    # exiting 2 is.
+    try:
+        _require_jsonschema()
+    except ImportError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
     parser = argparse.ArgumentParser(
         prog="aaep-validate",
         description="Validate AAEP events against the JSON Schemas",

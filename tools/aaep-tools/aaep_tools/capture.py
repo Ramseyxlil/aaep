@@ -34,11 +34,25 @@ import time
 from pathlib import Path
 from typing import Any, TextIO
 
+# Imported here so the annotations below resolve and so the common case costs
+# nothing, but a failure is held rather than acted on. This used to call
+# sys.exit(2), which ends whatever imported the module: a library may not do
+# that, and importing one module of a package runs it.
 try:
     import httpx
-except ImportError as e:
-    print(f"httpx is required: pip install httpx (got: {e})", file=sys.stderr)
-    sys.exit(2)
+except ImportError as exc:  # pragma: no cover - exercised by the absence
+    httpx = None  # type: ignore[assignment]
+    _HTTPX_IMPORT_ERROR: ImportError | None = exc
+else:
+    _HTTPX_IMPORT_ERROR = None
+
+
+def _require_httpx() -> None:
+    """Raise with an actionable message if httpx is not installed."""
+    if httpx is None:
+        raise ImportError(
+            "httpx is required by aaep-capture. Install it with: pip install httpx"
+        ) from _HTTPX_IMPORT_ERROR
 
 
 # === Async capture loop ===
@@ -63,6 +77,7 @@ async def capture_stream(
     stop_reason is one of: "timeout", "max_events", "interrupted",
     "connection_lost", "completed".
     """
+    _require_httpx()
     events_captured = 0
     events_skipped = 0
     start_time = time.monotonic()
@@ -142,7 +157,8 @@ async def capture_stream(
     except httpx.HTTPStatusError as e:
         return events_captured, f"http_{e.response.status_code}"
     except asyncio.CancelledError:
-        stop_reason = "interrupted"
+        # No assignment here: a bare raise leaves with the frame, so nothing
+        # would read it. The caller sees CancelledError, not a stop reason.
         raise
 
     return events_captured, stop_reason
@@ -190,6 +206,17 @@ def _matches_filters(
 # === CLI ===
 
 def main(argv: list[str] | None = None) -> int:
+    # Reported here rather than at import, with the same message and the same
+    # exit code a person saw before. A library that calls sys.exit when it is
+    # imported ends whatever imported it, which is not a decision a library
+    # gets to make; a command-line tool reporting a missing dependency and
+    # exiting 2 is.
+    try:
+        _require_httpx()
+    except ImportError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
     parser = argparse.ArgumentParser(
         prog="aaep-capture",
         description="Capture AAEP event streams from a running producer",
