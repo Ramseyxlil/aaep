@@ -25,9 +25,9 @@ ships as a .nvda-addon archive into NVDA's own Python, where there is no pip
 and no way to add a dependency, so it cannot have either. These checks need
 nothing beyond the standard library, which is the whole reason they exist.
 
-Kept in step with the copies in the CLI debug subscriber and the Narrator
-bridge. Each subscriber is an independently installable package, and none of
-them should have to depend on another to parse an event safely.
+Kept in step with the copies in the other subscribers. Each subscriber is an
+independently installable package, and none of them should have to depend on
+another to parse an event safely.
 """
 
 from __future__ import annotations

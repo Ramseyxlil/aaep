@@ -46,9 +46,13 @@ accessible interface:
   terminal. Start here: it is the smallest thing that receives AAEP.
 - [`subscribers/web-subscriber-react/`](subscribers/web-subscriber-react/) is
   a React component that announces events through a live region.
-- The [NVDA](subscribers/nvda-addon-prototype/) and
-  [Narrator](subscribers/narrator-bridge-prototype/) bridges are prototypes.
-  Read them for the approach, not as production code.
+- The [NVDA](subscribers/nvda-addon-prototype/),
+  [Narrator](subscribers/narrator-bridge-prototype/),
+  [VoiceOver](subscribers/voiceover-bridge-prototype/) and
+  [Orca](subscribers/orca-bridge-prototype/) bridges are prototypes. Read them
+  for the approach, not as production code: each one shows what its platform
+  lets a subscriber do, and the four platforms differ more than the
+  specification does.
 
 **Bridging another protocol**: see [`bridges/`](bridges/).
 

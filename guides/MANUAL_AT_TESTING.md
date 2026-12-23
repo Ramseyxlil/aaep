@@ -171,7 +171,15 @@ Read all:      VO+A
 Live regions:  VoiceOver Utility, Web, Live Region Announcements
 ```
 
-There is no AAEP subscriber for VoiceOver. Test the React subscriber in Safari, which is where VoiceOver's live region support is best, and then in Chrome, where it is different. The difference between the two is worth knowing about if you are shipping a web subscriber.
+There are two things to test, and they answer different questions.
+
+**The VoiceOver bridge** (`examples/subscribers/voiceover-bridge-prototype`) is a prototype that has never been run with a VoiceOver user. Running this checklist against it is the most useful thing anybody with a Mac and VoiceOver can do for this project right now.
+
+Turn on **Allow VoiceOver to be controlled with AppleScript** first, in VoiceOver Utility under General. Without it the bridge falls back to `say`, which is a different voice talking over VoiceOver, and it will tell you so when it starts. Both paths are worth hearing: the fallback is what somebody who misses that setting will get.
+
+The §3.4.5 case has a twist on this platform. VoiceOver's scripting interface carries no rate, so `pace_wpm` changes nothing on the VoiceOver path and your own rate always wins, which is what §3.4.5 asks for. On the `say` path a rate is set per utterance, so that is where a hint can override you and where `--rate` has to hold. Test both.
+
+**The React subscriber** in Safari, which is where VoiceOver's live region support is best, and then in Chrome, where it is different. The difference between the two is worth knowing about if you are shipping a web subscriber.
 
 VoiceOver's handling of `aria-live="assertive"` is noticeably more interruptive than NVDA's. If a confirmation feels violent on VoiceOver and right on NVDA, that is VoiceOver being correct: the event asked to interrupt.
 
@@ -184,7 +192,17 @@ Preferences:   orca -s
 Flat review:   KP_8 and friends
 ```
 
-There is no AAEP subscriber for Orca. Test the React subscriber in Firefox, which has the best Orca integration, and the CLI subscriber in a terminal, which is a different and useful case: a terminal subscriber is read as terminal output, not as live regions, and whether that is followable is a separate question from whether the markup is right.
+Three things to test here.
+
+**The Orca bridge** (`examples/subscribers/orca-bridge-prototype`) is a prototype that has never been run with an Orca user. It speaks through Speech Dispatcher, the same server Orca uses, so its announcements should come out in your voice and queue against Orca's speech rather than colliding with it. Whether that is actually what happens on a real desktop is the thing nobody has checked.
+
+Install `python3-speechd` if you can. Without it the bridge uses `spd-say`, which cannot stop its own earlier speech, so an urgent announcement waits its turn. Hearing the difference is worth a few minutes: if waiting its turn means hearing a confirmation thirty seconds late, that is a finding.
+
+The priority mapping is this bridge's main claim and the thing to listen for. A progress run should not bury the event after it, and a confirmation should not wait behind a progress run. Both are in the table in the bridge's README, so you can check what it was trying to do against what you heard.
+
+**The React subscriber** in Firefox, which has the best Orca integration.
+
+**The CLI subscriber** in a terminal, which is a different and useful case: a terminal subscriber is read as terminal output, not as live regions, and whether that is followable is a separate question from whether the markup is right.
 
 ---
 
