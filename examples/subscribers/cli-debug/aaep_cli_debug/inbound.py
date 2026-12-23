@@ -25,9 +25,9 @@ can have both, and uses them when --validate is passed. These checks are what
 runs regardless, with no dependency beyond the standard library, because a
 subscriber that only validates when asked is a subscriber that does not validate.
 
-Kept in step with the copies in the Narrator bridge and the NVDA add-on. Each
-subscriber is an independently installable package, and none of them should
-have to depend on another to parse an event safely.
+Kept in step with the copies in the other subscribers. Each subscriber is an
+independently installable package, and none of them should have to depend on
+another to parse an event safely.
 """
 
 from __future__ import annotations

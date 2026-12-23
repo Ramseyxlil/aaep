@@ -88,6 +88,12 @@ jobs:
             # Same reasoning: without the extension installed, the Yoruba
             # fallback test skips rather than checking anything.
             needs-multilingual: true
+          - name: voiceover-bridge
+            path: examples/subscribers/voiceover-bridge-prototype
+            needs-multilingual: true
+          - name: orca-bridge
+            path: examples/subscribers/orca-bridge-prototype
+            needs-multilingual: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -25,9 +25,9 @@ neither as a runtime dependency and should not gain them: it runs alongside a
 screen reader on somebody's machine. These checks need nothing beyond the
 standard library.
 
-Kept in step with the copies in the CLI debug subscriber and the NVDA add-on.
-Each subscriber is an independently installable package, and none of them
-should have to depend on another to parse an event safely.
+Kept in step with the copies in the other subscribers. Each subscriber is an
+independently installable package, and none of them should have to depend on
+another to parse an event safely.
 """
 
 from __future__ import annotations

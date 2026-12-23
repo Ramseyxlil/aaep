@@ -42,19 +42,27 @@ DUPLICATED = {
         "examples/subscribers/cli-debug/aaep_cli_debug/inbound.py",
         "examples/subscribers/narrator-bridge-prototype/aaep_narrator_bridge/inbound.py",
         "examples/subscribers/nvda-addon-prototype/aaep_nvda_subscriber/inbound.py",
+        "examples/subscribers/voiceover-bridge-prototype/aaep_voiceover_bridge/inbound.py",
+        "examples/subscribers/orca-bridge-prototype/aaep_orca_bridge/inbound.py",
     ],
     "the pacing helper": [
         "examples/subscribers/nvda-addon-prototype/aaep_nvda_subscriber/pacing.py",
         "examples/subscribers/narrator-bridge-prototype/aaep_narrator_bridge/pacing.py",
+        "examples/subscribers/voiceover-bridge-prototype/aaep_voiceover_bridge/pacing.py",
+        "examples/subscribers/orca-bridge-prototype/aaep_orca_bridge/pacing.py",
     ],
     "the pacing helper's tests": [
         "examples/subscribers/nvda-addon-prototype/tests/test_pacing.py",
         "examples/subscribers/narrator-bridge-prototype/tests/test_pacing.py",
+        "examples/subscribers/voiceover-bridge-prototype/tests/test_pacing.py",
+        "examples/subscribers/orca-bridge-prototype/tests/test_pacing.py",
     ],
     "the inbound event guard's tests": [
         "examples/subscribers/cli-debug/tests/test_inbound.py",
         "examples/subscribers/narrator-bridge-prototype/tests/test_inbound.py",
         "examples/subscribers/nvda-addon-prototype/tests/test_inbound.py",
+        "examples/subscribers/voiceover-bridge-prototype/tests/test_inbound.py",
+        "examples/subscribers/orca-bridge-prototype/tests/test_inbound.py",
     ],
 }
 
