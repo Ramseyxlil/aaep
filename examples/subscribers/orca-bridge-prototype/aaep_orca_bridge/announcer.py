@@ -333,6 +333,9 @@ class OrcaAnnouncer:
                     capture_output=True, timeout=2.0, check=False,
                 )
             except (FileNotFoundError, subprocess.TimeoutExpired):
+                # Stopping speech on the way out is best effort. The bridge is
+                # shutting down, and a spd-say that is missing or hung is not
+                # something to report to somebody who has already left.
                 pass
 
     def describe(self) -> str:

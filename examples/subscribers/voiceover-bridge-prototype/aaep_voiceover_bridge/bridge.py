@@ -503,6 +503,9 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 loop.add_signal_handler(signum, cancel_event.set)
             except NotImplementedError:  # pragma: no cover - Windows
+                # Some event loops do not take signal handlers. Ctrl-C still
+                # reaches the process; it arrives as KeyboardInterrupt, which
+                # main catches, rather than as a clean cancellation.
                 pass
         return await run_bridge(
             endpoint=args.endpoint,
