@@ -30,6 +30,15 @@ Implementations against pre-release versions SHOULD NOT claim general conformanc
 
 The first stable release of AAEP is `1.0.0`. From `1.0.0` onward, the stability commitments in this chapter apply in full.
 
+Stable releases so far:
+
+| Version | Date | What changed |
+|---|---|---|
+| `1.0.0` | 2026-06-30 | The first stable release. |
+| `1.1.0` | 2026-12-23 | Two optional envelope fields, `pace_wpm` and `cognitive_load` (§3.4.5, §3.4.6); a normative rule that a missing risk classification is not a safe one (§6.4.2) and the threat it addresses (§10.2.2, T9); optional conformance dimensions (§9.7). Every addition is optional, so a 1.0.0 implementation conforms to 1.1.0 unchanged. |
+
+Patch releases between those two (`1.0.1` through `1.0.3`) changed no protocol semantics. They are recorded in [CHANGELOG.md](../CHANGELOG.md) rather than here, because this chapter is about the protocol and they were about its implementations.
+
 ## 12.2 What counts as a breaking change
 
 A change is **breaking** if it can cause an implementation conforming to the previous version to fail conformance against the new version, without modification. The following are breaking changes

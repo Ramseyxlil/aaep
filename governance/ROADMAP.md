@@ -4,7 +4,7 @@ This document describes the planned evolution of the Agent Accessibility Event P
 
 **Roadmap status:** This roadmap is informational, not contractual. Items can be added, reordered, or removed via the ACP process described in [`GOVERNANCE.md`](./GOVERNANCE.md). The version policy in `GOVERNANCE.md` §5 is binding regardless of what this document says.
 
-**Last updated:** December 22, 2026
+**Last updated:** December 23, 2026
 
 ---
 
@@ -47,6 +47,33 @@ listed in [`CHANGELOG.md`](../CHANGELOG.md). In summary:
   package's suite. Before it, CI ran two of fourteen.
 - Every dependency updated to clear all 54 open advisories.
 
+### Released: v1.1.0, December 23, 2026
+
+The first minor release. Backward-compatible additions only: every
+implementation that conformed to 1.0.0 conforms to 1.1.0 unchanged, and the
+conformance suite proves it rather than asserting it.
+
+| | |
+|---|---|
+| Specification | Two optional envelope fields, `pace_wpm` and `cognitive_load` (§3.4.5, §3.4.6); a rule that a missing risk classification is not a safe one (§6.4.2); threat T9 (§10.2.2); optional conformance dimensions (§9.7) |
+| Proposals | ACP-0003 and ACP-0004, both Accepted |
+| Conformance | `L1-ENV-009` for the new fields, `L1-COMPAT-001` for 1.0 compatibility against a frozen copy of the 1.0.0 schema, `L1-SAFETY-008` for unclassified actions, and two optional dimensions, multilingual and medical-profile |
+| Subscribers | VoiceOver (macOS) and Orca (Linux) prototypes, bringing the count to six. The NVDA add-on now ships as an installable `.nvda-addon` attached to the release |
+| Extensions | Both reached 1.0: right-to-left support, language detection hints and RFC 4647 fallback chains in the multilingual extension; HIPAA-aware redaction across all 18 Safe Harbor categories, capability negotiation and audit log integration in the medical one |
+| Security | A threat model (`governance/THREAT_MODEL.md`), four new gating scanners, and fuzzing on every pull request |
+| Website | A running web subscriber on the site, replaying recorded sessions |
+
+**Why these two fields, when the gating condition was never met.** The roadmap
+said `pace_wpm` and `cognitive_load` stayed unscheduled until somebody
+building a subscriber asked for them, and nobody did. They shipped anyway, as
+a maintainer decision, and that is worth stating plainly rather than
+retrofitting a justification. What changed is that four subscriber prototypes
+now exist across four platforms, and writing them surfaced what the fields
+would have to mean on each: VoiceOver cannot carry a rate at all, Speech
+Dispatcher's rate is relative rather than absolute, and both of those shape
+the specification's wording more than a feature request would have. The fields
+are optional, so an implementer who does not want them ignores them.
+
 ### Adoption
 
 No production implementations are known to the maintainer. The protocol, the
@@ -66,57 +93,66 @@ one appearing.
 
 ---
 
-## Q1 2027 (December 2026 to February 2027): v1.0.x stability
+## Q1 2027 (December 2026 to February 2027)
 
-**Focus:** Fix what 1.0.0 got wrong, before adding anything.
+**Focus:** real assistive technology users, which is the thing nothing here
+has had.
 
-- **v1.0.3**, as described above. Released.
+Shipped already, both in December 2026: v1.0.3 and v1.1.0, described above.
+The rest of the quarter:
+
+- **Manual testing with screen reader users.** Six subscriber prototypes now
+  exist and none has been through a session with somebody who uses the screen
+  reader it targets.
+  [`guides/MANUAL_AT_TESTING.md`](../guides/MANUAL_AT_TESTING.md) is the
+  checklist; what is missing is people running it. This is the single most
+  valuable thing anybody can contribute, and it is not something the
+  maintainer can do alone: he is sighted and tests with assistive technology
+  rather than depending on it.
 - **Further patch releases** as bugs are found. At most one per month.
 - **Conformance suite refinements**: more edge cases, clearer failure
-  messages. The suite currently passes a producer that nobody has tried to
-  break.
+  messages. The fuzzing added in 1.1.0 covers the parsers; the suite still
+  passes a producer nobody has tried to break by hand.
 - **Quickstart translations**: Yoruba, Hausa, Igbo, Spanish, Portuguese and
   French. Volunteer-driven and native-speaker reviewed; see
   [`guides/translations/README.md`](../guides/translations/README.md). These
-  were listed for Q3 2026 and none exist. They ship when a native speaker
+  were listed for Q3 2026 and none exists. They ship when a native speaker
   volunteers, not on a date set here.
 
-**Will not ship in this period:** new events, new conformance levels, schema
-changes. The protocol needs implementation experience before it evolves, and
-there is none yet.
+**Will not ship in this period:** new event types, new conformance levels, or
+any change to a required field. 1.1.0 added what it added; the protocol needs
+to be used before it grows again.
 
 ---
 
-## 2027: v1.1.0, subscriber feedback
+## 2027: v1.2.0, if there is one
 
-**Focus:** Whatever the first real subscribers turn out to need.
+**Focus:** whatever using 1.1.0 turns out to require.
 
-The reference subscribers exist but no screen reader ships AAEP support, so
-nothing here can be scheduled honestly. v1.1.0 is backward-compatible
-additions only, driven by what implementers ask for. Two candidates have been
-discussed and neither has been requested by anybody using the protocol:
+There is no plan for a 1.2.0 and no list of candidate fields, which is
+deliberate. 1.1.0 added two fields against a gating condition that was never
+met, and the lesson from writing the subscribers that consume them is that a
+field's meaning is decided by the platforms it lands on, not by the
+specification that defines it. Another round of optional fields before anybody
+has used these two would be guessing twice.
 
-- `pace_wpm`, a speech rate hint for text-to-speech throttling.
-- `cognitive_load`, a verbosity hint.
+**Gating condition, restated:** at least one subscriber in use by somebody
+other than the maintainer. It has not been met. It is the same condition that
+was set for 1.1.0, and 1.1.0 shipped without it; this time it is a condition
+on scope rather than on timing, and the honest version is that nothing new
+goes into the envelope until something is reading what is already there.
 
-Both stay unscheduled until somebody building a subscriber says they need
-them. Adding optional fields that nobody consumes makes the specification
-longer without making anything more accessible.
+### Done, which were stretch goals here
 
-**Gating condition:** at least one subscriber in use by somebody other than
-the maintainer.
+- **VoiceOver subscriber prototype** (macOS): shipped in 1.1.0, untested with
+  a VoiceOver user.
+- **Orca subscriber prototype** (Linux): shipped in 1.1.0, untested with an
+  Orca user.
 
-### Stretch goals
-
-Neither is scheduled. Both happen if somebody with the platform and the time
-takes them on:
-
-- **VoiceOver subscriber prototype** (macOS)
-- **Orca subscriber prototype** (Linux, GNOME)
-
-The NVDA and Narrator prototypes are the pattern to follow. Both are
-structured so the event handling is testable without the screen reader
-running, which is what makes a prototype on an unfamiliar platform tractable.
+Both are prototypes in the same sense the NVDA and Narrator ones are: the
+event handling is tested without the screen reader running, which is what made
+them tractable on unfamiliar platforms, and that is also exactly what those
+tests cannot tell you. Neither is published to a package registry.
 
 ---
 
@@ -130,19 +166,28 @@ the mechanism works for the person who designed it. What has not been shown is
 that a third party can write an extension without reading the protocol's
 source.
 
-Unscheduled, in rough order of readiness:
+Three of the four items this section used to list shipped in 1.1.0:
 
-- **Right-to-left language support** in the multilingual extension: Arabic and
-  Hebrew. The extension currently covers Yoruba, Hausa and Igbo, all written
-  in Latin script, so the text direction handling has never been exercised.
-- **Language detection hints** and **multi-language fallback chains**.
-- **Orthogonal conformance labels**, so an implementation can claim
-  "multilingual conformance" or "medical-profile conformance" alongside its
-  level. This needs the extensions to have been used in anger first; a
-  conformance label for something nobody has implemented tests nothing.
-- **At least one third-party extension**, which is the actual milestone. The
-  [Extensions Guide](../guides/EXTENSIONS_GUIDE.md) exists to make that
-  possible.
+- **Right-to-left language support**: done. Arabic and Hebrew, with the
+  isolate controls for mixed-direction text, and direction resolved from the
+  script subtag rather than the language, so `az-Arab` and `az-Latn` do not
+  get the same answer.
+- **Language detection hints** and **multi-language fallback chains**: done.
+  The detection returns a hint object with its basis and confidence rather
+  than a bare tag, because a subscriber's guess about somebody else's text is
+  not the same thing as the producer's declaration. The chains are RFC 4647
+  lookup, which is what `Accept-Language` already does.
+- **Orthogonal conformance labels**: done, as the multilingual and
+  medical-profile dimensions in §9.7. They are reported next to the level and
+  never as part of it, and a dimension can come back not applicable, which is
+  not a failure.
+
+The fourth is the one that matters and is still open:
+
+- **At least one third-party extension.** The two that ship prove the
+  mechanism works for the person who designed it. The
+  [Extensions Guide](../guides/EXTENSIONS_GUIDE.md) exists to make the other
+  case possible, and nothing proves it until somebody takes it.
 
 ---
 

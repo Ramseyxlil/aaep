@@ -1,8 +1,8 @@
 # Agent Accessibility Event Protocol (AAEP)
 
-**Version:** 1.0.0
+**Version:** 1.1.0
 **Status:** Published Specification
-**Date:** 2026-06-30
+**Date:** 2026-12-23
 **Editors:** Abdulrafiu Izuafa (`Abdulrafiu@izusoft.tech`)
 **Repository:** [github.com/Ramseyxlil/aaep](https://github.com/Ramseyxlil/aaep)
 **License:** [Creative Commons Attribution 4.0 International](../LICENSE-CC-BY-4.0)
@@ -11,9 +11,25 @@
 
 ## Status of this document
 
-This document is version **1.0.0** of the Agent Accessibility Event Protocol (AAEP), published on 30 June 2026. Producers and subscribers may claim AAEP v1 conformance at the levels defined in [Chapter 9](09-conformance.md), verified by the conformance test suite.
+This document is version **1.1.0** of the Agent Accessibility Event Protocol (AAEP), published on 23 December 2026. Version 1.0.0 was published on 30 June 2026. Producers and subscribers may claim AAEP v1 conformance at the levels defined in [Chapter 9](09-conformance.md), verified by the conformance test suite.
 
 The v1.x series is backward compatible. Required behaviour defined here does not change within v1, and the conformance suite enforces that. Additions arrive as new optional fields, new event types, and new extensions, per [Chapter 12](12-versioning.md).
+
+### What 1.1.0 adds
+
+Two optional envelope fields, one normative rule, and two optional conformance dimensions. Nothing required of a 1.0.0 implementation has changed, and the conformance suite proves it: `L1-COMPAT-001` validates every event against the envelope schema as it shipped in 1.0.0, kept byte for byte in the suite's fixtures rather than reconstructed.
+
+| Addition | Where | Introduced by |
+|---|---|---|
+| `pace_wpm`, a speech rate recommendation | [§3.4.5](03-event-envelope.md) | [ACP-0004](../governance/proposals/ACP-0004-pace-and-cognitive-load.md) |
+| `cognitive_load`, a verbosity hint | [§3.4.6](03-event-envelope.md) | [ACP-0004](../governance/proposals/ACP-0004-pace-and-cognitive-load.md) |
+| A missing risk classification is not a safe one | [§6.4.2](06-confirmation-protocol.md) | [ACP-0003](../governance/proposals/ACP-0003-fail-closed-classification.md) |
+| Threat T9, an unclassified action presented as safe | [§10.2.2](10-security.md) | [ACP-0003](../governance/proposals/ACP-0003-fail-closed-classification.md) |
+| Optional conformance dimensions, which are labels rather than levels | [§9.7](09-conformance.md) | [ACP-0004](../governance/proposals/ACP-0004-pace-and-cognitive-load.md) |
+
+A subscriber written against 1.0.0 ignores both new fields and keeps working. A producer written against 1.0.0 emits neither and remains conforming: both are optional, and absence means the producer has no recommendation rather than a default.
+
+§6.4.2 is the one addition that constrains a producer rather than offering it something. It is not a breaking change under §12.2, because a producer that was already assessing its tools conforms to it unchanged; what it rules out is filling an unknown classification with a permissive default, which was never a conforming thing to assert. A producer that was doing it was already claiming an assessment it had not made.
 
 Work that continues after 1.0.0:
 

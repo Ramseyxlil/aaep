@@ -38,6 +38,165 @@ Changes prepared for the next release will be listed here. When a release is cut
 
 ---
 
+## [1.1.0] - 2026-12-23
+
+**The first minor release.** Backward-compatible additions only. Every
+implementation that conformed to 1.0.0 conforms to 1.1.0 unchanged, and the
+conformance suite proves it rather than asserting it: `L1-COMPAT-001` validates
+every event against the envelope schema as it shipped in 1.0.0, kept byte for
+byte in the suite's fixtures rather than reconstructed.
+
+### What to re-run
+
+If you maintain an AAEP implementation, in this order:
+
+1. **The conformance suite**, which has four new checks. `L1-ENV-009` validates
+   the two new envelope fields, `L1-COMPAT-001` validates 1.0 compatibility,
+   `L1-SAFETY-008` catches an unclassified action reported as safe, and
+   `L2-TOOL-005` now reports correctly where it used to raise.
+2. **Your risk classification**, against §6.4.2. A producer that filled an
+   unknown classification with `risk_level: "low"` and `irreversible: false`
+   was claiming an assessment it had not made, and `L1-SAFETY-008` now says so.
+3. **Nothing else.** No required field changed, no event type changed, no
+   schema became stricter.
+
+If you depend on one of the published packages, note that three of them dropped
+dependencies nothing imported. `aaep-conformance` no longer pulls in `pyld`,
+`pyyaml`, `jinja2`, `pydantic` or `cryptography`, and `aaep-minimal-producer`
+no longer pulls in `pydantic`. If your own code relied on one of those arriving
+transitively, declare it.
+
+### Added
+
+**Specification**
+
+- `pace_wpm` (§3.4.5), an optional integer from 80 to 600 recommending the
+  speech rate for an event's human-readable strings. A hint: a subscriber may
+  ignore it, must clamp rather than refuse an event over it, and must not apply
+  it in preference to a rate the user set. Introduced by
+  [ACP-0004](governance/proposals/ACP-0004-pace-and-cognitive-load.md).
+- `cognitive_load` (§3.4.6), an optional `low`, `standard` or `reduced` saying
+  how much an event asks of the person receiving it. `reduced` describes what
+  the producer did to the text, not how important the event is; absence means
+  the producer has not assessed it, which is not the same as `standard`. Also
+  ACP-0004.
+- §6.4.2: a producer must not treat a missing risk classification as
+  equivalent to low risk and reversible. Introduced by
+  [ACP-0003](governance/proposals/ACP-0003-fail-closed-classification.md).
+- Threat T9 (§10.2.2): an unclassified action presented as safe. It needs no
+  attacker. It happens whenever an agent is handed a tool the integrator did
+  not classify, which is the normal case for tools discovered at runtime.
+- §9.7: optional conformance dimensions, reported next to a level and never as
+  part of one. A level is a conformance claim; a dimension is a label, and a
+  dimension that could change a level would be a label that takes a claim away.
+
+**Conformance suite**
+
+- `L1-ENV-009`, for the two new fields.
+- `L1-COMPAT-001`, which validates against a frozen copy of the 1.0.0 envelope
+  schema rather than a reconstruction, because a reconstruction would be
+  written by whoever is making the change it is meant to catch.
+- `L1-SAFETY-008`, which fails a stream where every tool call is reported as
+  low risk and reversible with no evidence of assessment.
+- The **multilingual** and **medical-profile** dimensions, `DIM-ML-001` to
+  `DIM-ML-005` and `DIM-MED-001` to `DIM-MED-005`. Either can come back not
+  applicable, which is not a failure.
+
+**Subscribers**
+
+- A **VoiceOver bridge** prototype for macOS, speaking through VoiceOver's
+  AppleScript interface with a `say` fallback, and asking questions through a
+  native alert.
+- An **Orca bridge** prototype for Linux, speaking through Speech Dispatcher,
+  the server Orca itself uses, and asking questions through zenity or kdialog.
+- The NVDA add-on now builds as an installable `.nvda-addon` in CI and is
+  attached to the release.
+- A free-form clarification reply in the React subscriber, keyboard and screen
+  reader accessible, and the clarification reply path in the Narrator bridge.
+- A running web subscriber on the website, replaying recorded sessions.
+
+**Extensions**
+
+- The multilingual extension reached 1.0: right-to-left support for Arabic and
+  Hebrew with the isolate controls for mixed-direction text, direction resolved
+  from the script subtag rather than the language, language detection hints
+  that report their basis and confidence, and RFC 4647 fallback chains.
+- The medical extension reached 1.0: patterns for all 18 Safe Harbor
+  identifier categories with a coverage table saying how far each goes,
+  capability negotiation with the asymmetric redaction rule, and audit log
+  integration through a sink rather than a field.
+
+**Security**
+
+- [`governance/THREAT_MODEL.md`](governance/THREAT_MODEL.md): assets, trust
+  boundaries, nine threats with their mitigations and where each is tested, and
+  a section on what is not mitigated.
+- Semgrep, Bandit, OSV-Scanner and zizmor as gating checks, pinned by digest,
+  with least-privilege permissions.
+- Fuzzing through ClusterFuzzLite, with Atheris targets for envelope parsing,
+  schema validation, `safe_args_summary` and the conformance checks. Short runs
+  on every pull request, longer ones on a schedule.
+
+**Documentation**
+
+- [`guides/SPEECH_HINTS.md`](guides/SPEECH_HINTS.md), what to do about
+  `pace_wpm` and `cognitive_load`, including what four real screen reader
+  integrations found when they tried.
+- [`guides/MULTILINGUAL.md`](guides/MULTILINGUAL.md) and
+  [`guides/MEDICAL.md`](guides/MEDICAL.md), one per extension.
+- [`guides/MANUAL_AT_TESTING.md`](guides/MANUAL_AT_TESTING.md), a per-screen
+  reader checklist for NVDA, Narrator, VoiceOver and Orca.
+
+### Changed
+
+- Every dependency floor that still admitted a release with a published
+  advisory was raised: `anthropic`, `azure-identity`, `langchain`,
+  `langchain-core`, `langchain-openai`, `mcp` and `opentelemetry-api`. Pip
+  installs the newest version a range allows, so a low floor did not mean an
+  old install; it did mean the range was satisfiable by something vulnerable.
+- `aaep-conformance` dropped `pyld`, `pyyaml`, `jinja2`, `pydantic` and
+  `cryptography`; `aaep-minimal-producer` dropped `pydantic`. Nothing imported
+  any of them.
+- The Narrator bridge dropped its `[ui]` extra, which installed `pystray` and
+  `pillow` for a tray icon and config window the prototype does not have.
+
+### Fixed
+
+- A session task started by a request handler could be garbage collected part
+  way through, because asyncio keeps only a weak reference to a running task
+  and seven call sites dropped the only strong one. The symptom was a session
+  that stopped emitting events with nothing in the log to say why.
+- Five modules called `sys.exit(2)` at import time when a dependency was
+  missing, which ends whatever imported them. Each now holds the failure and
+  reports it from the command, with the same message and the same exit code.
+- `cognitive_load: "reduced"` did nothing in the NVDA add-on or the Narrator
+  bridge. Both computed the §3.4.6 adjustment, raised the priority, and then
+  announced at a hardcoded low one.
+- `L2-TOOL-005` raised `ValueError` on a stream containing two identical tool
+  invocations instead of reporting on it.
+- `validate_event` returned before running its remaining checks when an event
+  had no `type`.
+- The React subscriber never displayed a conforming `choices` list, because it
+  read only the 1.0.0 `options` spelling.
+- The MCP bridge answered 200 to a refused reply.
+- A redacted phone number written as `(555) 555-0142` left its opening bracket
+  behind, which a screen reader reads out as "left paren phone".
+- The subscribers' guide claimed Narrator has a plugin API, that a standalone
+  subscriber can post an accessibility announcement on macOS, and that the
+  route to Orca is an Orca plugin. None is so.
+
+### Security
+
+- Every finding from CodeQL, Semgrep, Bandit, pip-audit, npm audit,
+  OSV-Scanner, Trivy, gitleaks and zizmor was triaged. The real ones are in
+  **Fixed** above; the false positives are dismissed in code scanning with the
+  reason recorded, and no query is suppressed.
+- Log injection: every inbound header value reaching a log passes through
+  `safe_for_log`, which escapes CR, LF and the other unprintable characters,
+  including the bidirectional overrides, and truncates.
+
+---
+
 ## [1.0.3] - 2026-12-22
 
 **The release 1.0.2 was meant to be.** Same fixes, same contents, now on every
@@ -389,12 +548,14 @@ First public release of the Agent Accessibility Event Protocol.
 
 | Version | Date       | Status                           |
 |---------|------------|----------------------------------|
+| 1.1.0   | 2026-12-23 | First minor release, backward-compatible additions |
 | 1.0.3   | 2026-12-22 | Correctness and safety release, all packages |
 | 1.0.2   | 2026-12-22 | Partial: npm and 8 of 12 PyPI packages |
 | 1.0.0   | 2026-06-30 | Initial public release           |
 
 ---
 
+[1.1.0]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.1.0
 [1.0.3]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.3
 [1.0.2]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.2
 [1.0.0]: https://github.com/Ramseyxlil/aaep/releases/tag/v1.0.0

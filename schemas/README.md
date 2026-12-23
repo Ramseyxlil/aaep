@@ -152,6 +152,25 @@ These schemas are versioned with the AAEP specification
 
 Each schema's `$id` carries the major version. To track minor and patch versions, consult [`../CHANGELOG.md`](../CHANGELOG.md).
 
+### What 1.1.0 added
+
+Two optional properties on the envelope, and nothing else:
+
+| Property | Type | Constraint |
+|---|---|---|
+| `pace_wpm` | integer | 80 to 600 inclusive |
+| `cognitive_load` | string | `low`, `standard` or `reduced` |
+
+Both are optional, so every event valid against the 1.0.0 envelope is still
+valid, and an event carrying either is still valid against the 1.0.0 envelope
+because 1.0.0 does not set `additionalProperties: false` at the envelope level.
+The conformance suite checks both directions: `L1-ENV-009` validates the new
+fields and `L1-COMPAT-001` validates every event against a byte-for-byte copy
+of the 1.0.0 envelope schema, kept in the suite's fixtures.
+
+See [§3.4.5 and §3.4.6](../spec/03-event-envelope.md) for what they mean and
+[the speech hints guide](../guides/SPEECH_HINTS.md) for what to do about them.
+
 ## Schema design conventions
 
 The schemas in this directory follow these conventions for clarity and validator efficiency

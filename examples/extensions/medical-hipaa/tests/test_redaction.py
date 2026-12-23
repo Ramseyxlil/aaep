@@ -68,6 +68,29 @@ class TestTheIdentifiersItCatches:
     def test_a_patient_name_is_redacted(self):
         assert "John Doe" not in redact_phi("patient John Doe arrived")
 
+    def test_a_bracketed_area_code_leaves_no_bracket_behind(self):
+        # The number itself was always redacted. The opening bracket was not,
+        # because the pattern began with \b, which does not match between a
+        # space and a bracket. The result was "([PHONE]", which a screen
+        # reader reads out as "left paren phone".
+        out = redact_phi("Call (555) 555-0142 for the results")
+        assert out == "Call [PHONE] for the results"
+
+    @pytest.mark.parametrize("text", [
+        "Call 555-555-0142",
+        "Call (555) 555-0142",
+        "Call +1 555 555 0142",
+        "Call +1 (555) 555-0142",
+        "Call 555.555.0142",
+    ])
+    def test_every_written_form_of_a_number_is_redacted(self, text):
+        assert "555" not in redact_phi(text)
+
+    def test_a_long_digit_run_is_not_a_phone_number(self):
+        # The lookbehind and lookahead replaced a word boundary, and a guard
+        # that is too loose turns every long number into a phone number.
+        assert redact_phi("Room 4125551234567") == "Room 4125551234567"
+
     def test_text_with_no_identifiers_is_unchanged(self):
         text = "The appointment is at the clinic tomorrow"
         assert redact_phi(text) == text
