@@ -41,11 +41,11 @@ See README.md for usage examples and design philosophy.
 
 from __future__ import annotations
 
-__version__ = "1.0.3"
+__version__ = "1.1.0"
 __author__ = "Abdulrafiu Izuafa"
 __email__ = "Abdulrafiu@izusoft.tech"
 __license__ = "MIT"
-__aaep_spec_version__ = "1.0.0"
+__aaep_spec_version__ = "1.1.0"
 
 
 # Re-export the public programmatic API for convenience.

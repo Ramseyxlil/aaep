@@ -349,7 +349,7 @@ export function isCriticalEvent(event: AAEPEvent): boolean {
 // === Constants ===
 
 export const AAEP_CONTEXT_URL = "https://aaep-protocol.org/context/v1";
-export const AAEP_VERSION = "1.0.0";
+export const AAEP_VERSION = "1.1.0";
 
 export const CRITICAL_URGENCY_EVENT_TYPES = new Set([
     "aaep:agent.session.errored",

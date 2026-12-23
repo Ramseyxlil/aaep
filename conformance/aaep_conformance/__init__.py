@@ -27,12 +27,12 @@ See https://aaep-protocol.org/conformance/ for full documentation.
 
 from __future__ import annotations
 
-__version__ = "1.0.3"
+__version__ = "1.1.0"
 __author__ = "Abdulrafiu Izuafa"
 __email__ = "Abdulrafiu@izusoft.tech"
 __license__ = "MIT"
 __url__ = "https://github.com/Ramseyxlil/aaep"
-__aaep_spec_version__ = "1.0.0"
+__aaep_spec_version__ = "1.1.0"
 
 # Public API
 from aaep_conformance.runner import Runner, RunnerConfig

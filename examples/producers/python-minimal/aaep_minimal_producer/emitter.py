@@ -33,7 +33,7 @@ from aaep_minimal_producer.tasks import spawn_tracked
 logger = logging.getLogger(__name__)
 
 CONTEXT_URL = "https://aaep-protocol.org/context/v1"
-AAEP_VERSION = "1.0.0"
+AAEP_VERSION = "1.1.0"
 
 # ABNF-compliant ID prefixes (Chapter 3 §3.2)
 ID_PREFIX_PATTERN = re.compile(r"^[a-z]+$")

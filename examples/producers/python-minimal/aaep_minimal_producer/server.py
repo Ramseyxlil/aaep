@@ -492,7 +492,7 @@ async def handle_healthz(request: web.Request) -> web.Response:
     return web.json_response({
         "status": "ok",
         "subscribers": broadcaster.subscriber_count,
-        "aaep_version": "1.0.0",
+        "aaep_version": "1.1.0",
     })
 
 
