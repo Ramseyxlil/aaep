@@ -23,7 +23,7 @@ import json
 import sys
 from typing import Any
 
-from aaep_minimal_producer.http_safety import spawn_tracked
+from aaep_minimal_producer.tasks import spawn_tracked
 
 from aaep_maf.middleware import (
     AgentContext,

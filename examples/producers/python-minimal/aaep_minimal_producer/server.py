@@ -39,8 +39,8 @@ from aaep_minimal_producer.http_safety import (
     make_origin_middleware,
     read_json_body,
     safe_for_log,
-    spawn_tracked,
 )
+from aaep_minimal_producer.tasks import spawn_tracked
 
 
 logger = logging.getLogger("aaep_minimal_producer.server")

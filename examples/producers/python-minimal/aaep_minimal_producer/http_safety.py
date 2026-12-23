@@ -26,11 +26,9 @@ handler, so a small request cannot cost a large amount of work.
 **Connection limits.** A cap on concurrent subscribers, so one client cannot
 hold every slot and starve a real screen reader.
 
-**Background tasks.** A request handler that starts an agent run and returns
-202 has to keep a reference to the task it started. The event loop holds only
-a weak one, so a task nobody else references can be collected part way
-through, and the symptom is a session that stops emitting events with nothing
-in the log to explain it.
+Background tasks used to live here too. They are in tasks.py now, because a
+helper made of two lines of asyncio should not make everything that imports
+the emitter install a web framework.
 
 Chapter 10 of the specification covers the threat model these address:
 T1 forged confirmation reply, T4 denial of service via event flooding, and
@@ -39,37 +37,15 @@ T8 subscription hijacking.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import time
-from typing import Any, Coroutine, Iterable
+from typing import Any, Iterable
 
 from aiohttp import web
 
 logger = logging.getLogger("aaep_minimal_producer.http_safety")
 
-
-#: Tasks started by a handler that does not await them. Held until each one
-#: finishes, because asyncio keeps only a weak reference: see the module
-#: docstring. The set is small by construction, one entry per run in flight.
-_BACKGROUND_TASKS: set[asyncio.Task[Any]] = set()
-
-
-def spawn_tracked(
-    coro: Coroutine[Any, Any, Any], *, name: str | None = None,
-) -> asyncio.Task[Any]:
-    """
-    Start `coro` as a task and keep a strong reference until it finishes.
-
-    Use this anywhere a handler starts work it will not await. The returned
-    task is the same one create_task would have returned, so a caller that
-    wants to cancel or await it still can.
-    """
-    task = asyncio.create_task(coro, name=name)
-    _BACKGROUND_TASKS.add(task)
-    task.add_done_callback(_BACKGROUND_TASKS.discard)
-    return task
 
 
 #: Largest inbound JSON body accepted on /messages and /sessions, in bytes.

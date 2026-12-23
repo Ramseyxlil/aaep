@@ -24,7 +24,7 @@ import os
 import sys
 from typing import Any
 
-from aaep_minimal_producer.http_safety import spawn_tracked
+from aaep_minimal_producer.tasks import spawn_tracked
 
 from aaep_anthropic_sdk.adapter import make_adapter
 

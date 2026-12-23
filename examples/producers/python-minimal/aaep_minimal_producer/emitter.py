@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
 
-from aaep_minimal_producer.http_safety import spawn_tracked
+from aaep_minimal_producer.tasks import spawn_tracked
 
 
 logger = logging.getLogger(__name__)
