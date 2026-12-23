@@ -29,7 +29,9 @@ from the user rather than failing to add something:
   assessed it, so the subscriber behaves as it did before the field existed.
   §3.4.6.
 
-Kept in step with the copy in the Narrator bridge.
+Kept in step with the copies in the other subscribers that speak. Each is an
+independently installable package, and none of them should have to depend on
+another to read a hint correctly.
 """
 
 from __future__ import annotations

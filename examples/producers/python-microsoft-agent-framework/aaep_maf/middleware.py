@@ -23,7 +23,6 @@ The middleware does NOT modify MAF's behavior. It is a pure observer.
 from __future__ import annotations
 
 import asyncio
-import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
@@ -33,7 +32,10 @@ try:
     # The distribution is agent-framework and the module is agent_framework;
     # pip install aaep-maf-producer[maf] brings it in.
     from agent_framework import AgentMiddleware  # type: ignore[import-not-found]
+    HAS_MAF = True
 except ImportError:
+    HAS_MAF = False
+
     class AgentMiddleware: # type: ignore[no-redef]
         """Fallback base class when MAF is not installed."""
 
@@ -57,9 +59,6 @@ from aaep_minimal_producer.emitter import (
     make_id,
     safe_args_summary,
 )
-
-
-logger = logging.getLogger("aaep_maf.middleware")
 
 
 # Tools considered high-risk irreversible by default
@@ -406,13 +405,7 @@ class MAFAAEPMiddleware(AgentMiddleware):
             try:
                 coalescer.finish()
             except Exception:
-                # Swallowed on purpose: cleanup runs on every path, including the
-                # ones already carrying an error. Logged so a broken coalescer is
-                # still findable.
-                logger.debug(
-                    "Discarding a coalescer that failed to flush",
-                    exc_info=True,
-                )
+                pass
 
     def _get_agent_context(self, context: Any) -> AgentContext | None:
         """Recover the AgentContext from any nested context type.

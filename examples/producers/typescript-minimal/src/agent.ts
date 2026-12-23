@@ -146,7 +146,7 @@ export class AgentLoop {
                     // Tools requested
                     this.emitter.stateChanged({
                         sessionId,
-                        fromState: currentState,
+                        fromState: "thinking",
                         toState: "calling_tool",
                         summaryNormal: `Preparing to call ${response.toolCalls.length} tool(s).`,
                     });
@@ -173,10 +173,12 @@ export class AgentLoop {
                 // No more tools; stream output
                 this.emitter.stateChanged({
                     sessionId,
-                    fromState: currentState,
+                    fromState: "thinking",
                     toState: "writing_output",
                     summaryNormal: "Generating response.",
                 });
+                currentState = "writing_output";
+
                 const outputId = makeId("out");
                 coalescer = new StreamCoalescer({
                     emitter: this.emitter,

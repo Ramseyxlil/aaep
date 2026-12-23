@@ -279,13 +279,7 @@ class LangChainAAEPHandler(BaseCallbackHandler):
             try:
                 coalescer.finish()
             except Exception:
-                # Swallowed on purpose: cleanup runs on every path, including the
-                # ones already carrying an error. Logged so a broken coalescer is
-                # still findable.
-                logger.debug(
-                    "Discarding a coalescer that failed to flush",
-                    exc_info=True,
-                )
+                pass
         self._run_to_session.pop(run_id, None)
 
     # === Tool callbacks ===

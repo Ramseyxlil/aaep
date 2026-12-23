@@ -35,7 +35,6 @@ from aaep_minimal_producer.server import (
     _cors_middleware,
     handle_events_sse,
     handle_healthz,
-    spawn_tracked,
 )
 
 from aaep_langchain.callback_handler import LangChainAAEPHandler
@@ -89,7 +88,7 @@ async def handle_start_session(request: web.Request) -> web.Response:
     handler: LangChainAAEPHandler = request.app["handler"]
 
     # Schedule the simulated LangChain run as a background task
-    spawn_tracked(_simulate_langchain_run(handler, user_message), name="aaep-session")
+    asyncio.create_task(_simulate_langchain_run(handler, user_message))
     await asyncio.sleep(0.05)
 
     return web.json_response({
@@ -224,9 +223,7 @@ async def _simulate_langchain_run(
                 parent_run_id=None,
             )
         except Exception:
-            # The failure above is already logged with a traceback. A handler
-            # that also fails leaves nothing further to try.
-            logger.debug("The error handler failed too", exc_info=True)
+            pass
 
 
 def _pick_tool(user_message: str) -> tuple[str | None, dict[str, Any], str]:

@@ -36,7 +36,6 @@ from aaep_minimal_producer.server import (
     _cors_middleware,
     handle_events_sse,
     handle_healthz,
-    spawn_tracked,
 )
 
 from aaep_maf.middleware import (
@@ -129,7 +128,7 @@ async def handle_start_session(request: web.Request) -> web.Response:
         except Exception as exc:
             logger.exception("Session failed: %s", exc)
 
-    spawn_tracked(_run(), name="aaep-session")
+    asyncio.create_task(_run())
     await asyncio.sleep(0.05)
 
     return web.json_response({

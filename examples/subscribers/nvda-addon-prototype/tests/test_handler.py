@@ -188,6 +188,28 @@ class TestPriority:
         handler.handle(make_event("aaep:agent.progress.updated"))
         assert recorder.speech[0][1] is SpeechPriority.LOW
 
+    def test_a_reduced_progress_event_is_lifted_out_of_low_priority(self, recorder):
+        """
+        §3.4.6: a `reduced` event is given room rather than buried.
+
+        This used to be computed and discarded. The adjustment raised the
+        priority and the progress handler then spoke at a hardcoded low one,
+        so marking an event `reduced` made no difference to anybody, which is
+        the opposite of what the field is for.
+        """
+        handler = build(recorder, speak_progress_updates=True)
+        handler.handle(
+            make_event("aaep:agent.progress.updated", cognitive_load="reduced")
+        )
+        assert recorder.speech[0][1] is SpeechPriority.NEXT
+
+    def test_a_progress_event_with_no_load_stays_low(self, recorder):
+        # An absent cognitive_load is not `standard`: it means the producer
+        # did not assess it, so nothing changes.
+        handler = build(recorder, speak_progress_updates=True)
+        handler.handle(make_event("aaep:agent.state.changed"))
+        assert recorder.speech[0][1] is SpeechPriority.LOW
+
 
 # === Configuration ===
 

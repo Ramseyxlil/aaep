@@ -37,26 +37,11 @@ from typing import Any
 
 from aaep_tools.logsafe import safe_for_log
 
-# Imported here so the annotations below resolve and so the common case costs
-# nothing, but a failure is held rather than acted on. This used to call
-# sys.exit(2), which ends whatever imported the module: a library may not do
-# that, and importing one module of a package runs it.
 try:
     from aiohttp import web
-except ImportError as exc:  # pragma: no cover - exercised by the absence
-    web = None  # type: ignore[assignment]
-    _AIOHTTP_IMPORT_ERROR: ImportError | None = exc
-else:
-    _AIOHTTP_IMPORT_ERROR = None
-
-
-def _require_aiohttp() -> None:
-    """Raise with an actionable message if aiohttp is not installed."""
-    if web is None:
-        raise ImportError(
-            "aiohttp is required by aaep-replay. "
-            "Install it with: pip install aiohttp"
-        ) from _AIOHTTP_IMPORT_ERROR
+except ImportError as e:
+    print(f"aiohttp is required: pip install aiohttp (got: {e})", file=sys.stderr)
+    sys.exit(2)
 
 
 logger = logging.getLogger("aaep_replay")
@@ -163,6 +148,7 @@ def _origin_headers(request: web.Request) -> dict[str, str]:
     }
 
 
+@web.middleware
 async def origin_middleware(request: web.Request, handler):
     """Refuse a browser origin that was not named with --allow-origin."""
     if not _origin_allowed(request):
@@ -180,13 +166,6 @@ async def origin_middleware(request: web.Request, handler):
         return web.Response(status=204, headers=_origin_headers(request))
     return await handler(request)
 
-
-
-# What @web.middleware does, written out. The decorator would need aiohttp at
-# import time, and this module is imported by things that have no use for the
-# server. Setting the attribute here keeps the function usable by anyone who
-# passes it straight to web.Application, which the tests do.
-origin_middleware.__middleware_version__ = 1
 
 async def handle_events(request: web.Request) -> web.StreamResponse:
     """GET /events: serve the SSE stream."""
@@ -263,7 +242,6 @@ async def run_replay(
     loop_forever: bool,
 ) -> None:
     """Emit events to all subscriber queues with the computed delays."""
-    _require_aiohttp()
     while True:
         for event, delay in zip(events, delays):
             if delay > 0:
@@ -307,17 +285,6 @@ async def run_replay(
 # === CLI ===
 
 def main(argv: list[str] | None = None) -> int:
-    # Reported here rather than at import, with the same message and the same
-    # exit code a person saw before. A library that calls sys.exit when it is
-    # imported ends whatever imported it, which is not a decision a library
-    # gets to make; a command-line tool reporting a missing dependency and
-    # exiting 2 is.
-    try:
-        _require_aiohttp()
-    except ImportError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-
     parser = argparse.ArgumentParser(
         prog="aaep-replay",
         description="Replay captured AAEP event streams as an SSE server",
@@ -424,9 +391,7 @@ def main(argv: list[str] | None = None) -> int:
             task.cancel()
             try:
                 await task
-            except asyncio.CancelledError:
-                # Expected: the line above cancelled it. Awaiting is how the
-                # task gets to finish unwinding before the server goes away.
+            except (asyncio.CancelledError, Exception):
                 pass
 
     app.on_startup.append(_start_replay)

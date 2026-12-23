@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import os
 import time
 from dataclasses import dataclass
@@ -45,9 +44,6 @@ from aaep_minimal_producer.emitter import (
     make_id,
     safe_args_summary,
 )
-
-
-logger = logging.getLogger("aaep_anthropic_sdk.adapter")
 
 
 # Tools considered high-risk irreversible by default.
@@ -338,12 +334,7 @@ class AnthropicAAEPAdapter:
             try:
                 coalescer.finish()
             except Exception:
-                # Swallowed on purpose: the exception being handled is re-raised
-                # below, and a flush failure must not replace it.
-                logger.debug(
-                    "Discarding a coalescer that failed to flush",
-                    exc_info=True,
-                )
+                pass
             raise
 
         return response_content, stop_reason

@@ -16,7 +16,6 @@ bugs is the fuzzer's job and needs the real thing.
 
 from __future__ import annotations
 
-import math
 import pathlib
 import struct
 import sys
@@ -79,7 +78,7 @@ class FakeFuzzedDataProvider:
             return 0.0
         value = struct.unpack("<d", raw)[0]
         # atheris's regular float excludes NaN and the infinities.
-        if math.isnan(value) or math.isinf(value):
+        if value != value or value in (float("inf"), float("-inf")):
             return 0.0
         return value
 

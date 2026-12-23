@@ -26,10 +26,6 @@ handler, so a small request cannot cost a large amount of work.
 **Connection limits.** A cap on concurrent subscribers, so one client cannot
 hold every slot and starve a real screen reader.
 
-Background tasks used to live here too. They are in tasks.py now, because a
-helper made of two lines of asyncio should not make everything that imports
-the emitter install a web framework.
-
 Chapter 10 of the specification covers the threat model these address:
 T1 forged confirmation reply, T4 denial of service via event flooding, and
 T8 subscription hijacking.
@@ -45,7 +41,6 @@ from typing import Any, Iterable
 from aiohttp import web
 
 logger = logging.getLogger("aaep_minimal_producer.http_safety")
-
 
 
 #: Largest inbound JSON body accepted on /messages and /sessions, in bytes.

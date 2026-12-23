@@ -23,8 +23,6 @@ import json
 import sys
 from typing import Any
 
-from aaep_minimal_producer.tasks import spawn_tracked
-
 from aaep_maf.middleware import (
     AgentContext,
     MAFAAEPMiddleware,
@@ -205,7 +203,7 @@ async def run_demo() -> None:
         for token in list(middleware.emitter.pending_reply_tokens()):
             middleware.emitter.submit_reply(token, "accept")
 
-    spawn_tracked(_auto_accept(), name="aaep-auto-accept")
+    asyncio.create_task(_auto_accept())
 
     await _drive_middleware(
         middleware,

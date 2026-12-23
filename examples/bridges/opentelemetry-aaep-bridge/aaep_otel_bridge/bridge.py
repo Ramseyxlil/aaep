@@ -23,25 +23,11 @@ import signal
 import sys
 from typing import Any
 
-# Imported here so the annotations below resolve and so the common case costs
-# nothing, but a failure is held rather than acted on. This used to call
-# sys.exit(2), which ends whatever imported the module: a library may not do
-# that, and importing one module of a package runs it.
 try:
     import httpx
-except ImportError as exc:  # pragma: no cover - exercised by the absence
-    httpx = None  # type: ignore[assignment]
-    _HTTPX_IMPORT_ERROR: ImportError | None = exc
-else:
-    _HTTPX_IMPORT_ERROR = None
-
-
-def _require_httpx() -> None:
-    """Raise with an actionable message if httpx is not installed."""
-    if httpx is None:
-        raise ImportError(
-            "httpx is required by the AAEP OpenTelemetry bridge. Install it with: pip install httpx"
-        ) from _HTTPX_IMPORT_ERROR
+except ImportError as e:
+    print(f"httpx is required: pip install httpx (got: {e})", file=sys.stderr)
+    sys.exit(2)
 
 try:
     from opentelemetry import trace
@@ -113,7 +99,6 @@ async def run_bridge(
 
     Returns an integer exit code.
     """
-    _require_httpx()
     _configure_otel(service_name=service_name, console=console_exporter)
 
     translator = AAEPToOTELTranslator()
@@ -183,17 +168,6 @@ def _parse_sse_message(message: str) -> dict[str, Any] | None:
 # === CLI entry ===
 
 def main(argv: list[str] | None = None) -> int:
-    # Reported here rather than at import, with the same message and the same
-    # exit code a person saw before. A library that calls sys.exit when it is
-    # imported ends whatever imported it, which is not a decision a library
-    # gets to make; a command-line tool reporting a missing dependency and
-    # exiting 2 is.
-    try:
-        _require_httpx()
-    except ImportError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-
     parser = argparse.ArgumentParser(
         prog="aaep-otel-bridge",
         description="Bridge AAEP event streams to OpenTelemetry traces",

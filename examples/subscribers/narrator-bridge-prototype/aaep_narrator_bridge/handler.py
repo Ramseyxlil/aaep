@@ -24,6 +24,20 @@ from aaep_narrator_bridge.pacing import (
 
 logger = logging.getLogger("aaep_narrator_bridge.handler")
 
+#: Event types that say where the agent has got to rather than what has
+#: happened. They are kept quiet unless the user asked for them, and §3.4.6
+#: can lift one back out of that.
+#:
+#: These used to be decided inside each per-event handler, which meant the
+#: §3.4.6 adjustment below was computed and then thrown away: the handler
+#: passed its own hardcoded priority instead. A `reduced` progress event was
+#: no more audible than any other, which is the opposite of what the field is
+#: for.
+PROGRESS_LIKE = frozenset({
+    "aaep:agent.progress.updated",
+    "aaep:agent.state.changed",
+})
+
 
 class AnnouncementPriority(Enum):
     """Priority hint for the UIA announcer."""
@@ -304,12 +318,14 @@ class NarratorEventHandler:
         self._announce(text or "Session cancelled.", priority)
 
     def _on_state_changed(self, event, text, priority) -> None:
+        # Background information, so the priority it arrives with is log only
+        # unless §3.4.6 raised it.
         if self.config.announce_progress and text:
-            self._announce(text, AnnouncementPriority.LOG_ONLY)
+            self._announce(text, priority)
 
     def _on_progress_updated(self, event, text, priority) -> None:
         if self.config.announce_progress and text:
-            self._announce(text, AnnouncementPriority.LOG_ONLY)
+            self._announce(text, priority)
 
     def _on_tool_invoked(self, event, text, priority) -> None:
         if self.config.announce_normal_events and text:
@@ -458,6 +474,8 @@ class NarratorEventHandler:
     ) -> AnnouncementPriority:
         if urgency == "critical":
             return AnnouncementPriority.ASSERTIVE
+        if event_type in PROGRESS_LIKE:
+            return AnnouncementPriority.LOG_ONLY
         return AnnouncementPriority.POLITE
 
     def _select_text(self, event: dict[str, Any]) -> str:

@@ -180,6 +180,7 @@ class TestToolCalls:
                 return "Sent"
 
             # Auto-accept the confirmation in background
+            import asyncio
 
             async def _auto_accept():
                 await asyncio.sleep(0.1)

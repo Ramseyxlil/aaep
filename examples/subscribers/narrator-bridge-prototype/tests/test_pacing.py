@@ -10,8 +10,8 @@ have the most tests here: a rate the user set is never overridden, a rate
 outside the engine's range is clamped and never a reason to refuse the event,
 and `reduced` is not treated as importance.
 
-The copy of this module in the NVDA add-on carries the same tests, so a
-change to one that is not made to the other shows up as a failure.
+The copies of this module in the other subscribers carry the same tests, so
+a change to one that is not made to the others shows up as a failure.
 """
 
 import pytest

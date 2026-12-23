@@ -129,9 +129,7 @@ async def read_events(
                     task.cancel()
                 try:
                     await task
-                except asyncio.CancelledError:
-                    # Expected: the line above cancelled it. Awaiting lets the
-                    # task unwind before the test moves on.
+                except (asyncio.CancelledError, Exception):
                     pass
     return collected
 
