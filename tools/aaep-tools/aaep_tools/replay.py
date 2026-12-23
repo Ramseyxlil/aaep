@@ -307,6 +307,11 @@ async def run_replay(
 # === CLI ===
 
 def main(argv: list[str] | None = None) -> int:
+    # Read from the package rather than written out here: a
+    # hand-written version string drifts from the package it is in
+    # at every release, which is what these two names exist for.
+    from aaep_tools import __aaep_spec_version__, __version__
+
     # Reported here rather than at import, with the same message and the same
     # exit code a person saw before. A library that calls sys.exit when it is
     # imported ends whatever imported it, which is not a decision a library
@@ -367,7 +372,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--version", action="version",
-        version="aaep-replay 1.0.3 (AAEP spec 1.0.0)",
+        version=(
+            f"aaep-replay {__version__} "
+            f"(AAEP spec {__aaep_spec_version__})"
+        ),
     )
 
     args = parser.parse_args(argv)

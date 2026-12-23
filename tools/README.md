@@ -106,7 +106,7 @@ tools/
 
 ## See also
 
-- [Specification](../spec/): The AAEP v1.0.0 specification
+- [Specification](../spec/): The AAEP v1.1.0 specification
 - [JSON Schemas](../schemas/): The schemas these tools validate against
 - [Conformance Suite](../conformance/): the full test harness for producer and subscriber conformance
 - [Reference Examples](../examples/): Implementations to validate, capture from, and replay to

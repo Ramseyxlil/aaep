@@ -193,6 +193,13 @@ async def _run(args: argparse.Namespace) -> int:
 # === CLI parsing ===
 
 def main(argv: list[str] | None = None) -> int:
+    # Read from the package rather than written out here: a version
+    # string written by hand drifts from the package it is in at every
+    # release, which is what these two names exist for. Imported inside
+    # main so that importing this module does not import the package's
+    # __init__, which imports this module.
+    from aaep_cli_debug import __aaep_spec_version__, __version__
+
     # Reported here rather than at import, with the same message and the same
     # exit code a person saw before. A library that calls sys.exit when it is
     # imported ends whatever imported it, which is not a decision a library
@@ -258,7 +265,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--version", action="version",
-        version="aaep-listen 1.0.3 (AAEP spec 1.0.0)",
+        version=(
+            f"aaep-listen {__version__} "
+            f"(AAEP spec {__aaep_spec_version__})"
+        ),
     )
 
     args = parser.parse_args(argv)

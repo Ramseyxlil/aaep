@@ -174,7 +174,7 @@ If you need richer functionality (live web dashboards, complex pipelines, multi-
 
 `aaep-tools` is **Production/Stable**. The three commands have stable CLIs and stable programmatic APIs. Breaking changes follow semver: a major version bump (2.0.0) signals breaking changes; minor versions add features compatibly.
 
-The bundled JSON Schemas track the AAEP specification version. Currently AAEP 1.0.0.
+The bundled JSON Schemas track the AAEP specification version. Currently AAEP 1.1.0.
 
 ---
 

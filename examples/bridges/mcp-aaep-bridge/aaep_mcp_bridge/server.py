@@ -338,6 +338,11 @@ def _jsonrpc_error(rpc_id: Any, code: int, message: str) -> web.Response:
 # === CLI entry ===
 
 def main(argv: list[str] | None = None) -> int:
+    # Read from the package rather than written out here: a
+    # hand-written version string drifts from the package it is in
+    # at every release, which is what these two names exist for.
+    from aaep_mcp_bridge import __aaep_spec_version__, __version__
+
     parser = argparse.ArgumentParser(
         prog="aaep-mcp-bridge",
         description="Bridge between an MCP server and AAEP subscribers",
@@ -371,7 +376,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--version", action="version",
-        version="aaep-mcp-bridge 1.0.3 (AAEP spec 1.0.0)",
+        version=(
+            f"aaep-mcp-bridge {__version__} "
+            f"(AAEP spec {__aaep_spec_version__})"
+        ),
     )
 
     args = parser.parse_args(argv)

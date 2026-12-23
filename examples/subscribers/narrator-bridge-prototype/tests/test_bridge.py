@@ -184,12 +184,14 @@ class TestMain:
         assert code == 2
 
     def test_version_reports_the_spec_version_too(self, capsys):
+        from aaep_narrator_bridge import __aaep_spec_version__
+
         with pytest.raises(SystemExit) as exc:
             bridge_module.main(["--version"])
         assert exc.value.code == 0
         out = capsys.readouterr().out
         assert "aaep-narrator-bridge" in out
-        assert "AAEP spec 1.0.0" in out
+        assert f"AAEP spec {__aaep_spec_version__}" in out
 
     def test_the_reported_version_matches_the_package(self, capsys):
         from aaep_narrator_bridge import __version__

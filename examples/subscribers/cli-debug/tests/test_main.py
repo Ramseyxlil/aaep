@@ -89,12 +89,14 @@ class TestArgumentParsing:
         assert "mutually exclusive" in capsys.readouterr().err
 
     def test_version_reports_the_spec_version_too(self, capsys):
+        from aaep_cli_debug import __aaep_spec_version__
+
         with pytest.raises(SystemExit) as exc:
             main_module.main(["--version"])
         assert exc.value.code == 0
         out = capsys.readouterr().out
         assert "aaep-listen" in out
-        assert "AAEP spec 1.0.0" in out
+        assert f"AAEP spec {__aaep_spec_version__}" in out
 
     def test_filter_type_is_repeatable(self, capsys):
         with pytest.raises(SystemExit):

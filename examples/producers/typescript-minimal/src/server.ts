@@ -234,7 +234,7 @@ async function main(): Promise<void> {
                 });
                 res.end(JSON.stringify({
                     status: "ok",
-                    aaep_version: "1.0.0",
+                    aaep_version: "1.1.0",
                     implementation: "typescript-minimal",
                 }));
                 return;

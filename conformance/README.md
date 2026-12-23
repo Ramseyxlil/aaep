@@ -136,7 +136,7 @@ Human-readable, suitable for product documentation. Shows pass/fail by category 
 ### Publishing the report
 
 Once your implementation passes, publish the report alongside your product's accessibility documentation. Recommended format
-> *Product Name X.Y.Z supports AAEP v1.0.0 at Conformance Level 2. Verified 2026-09-15 against `aaep-conformance` 1.0.0. Full report: [link]*
+> *Product Name X.Y.Z supports AAEP v1.1.0 at Conformance Level 2. Verified 2026-09-15 against `aaep-conformance` 1.1.0. Full report: [link]*
 
 ---
 
