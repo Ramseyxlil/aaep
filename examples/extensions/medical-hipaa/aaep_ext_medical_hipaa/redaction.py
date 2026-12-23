@@ -54,8 +54,12 @@ PHI_PATTERNS: list[tuple[str, Pattern[str], str, set[RedactionLevel]]] = [
     # Phone numbers: (555) 123-4567, 555-123-4567, +1 555 123 4567
     (
         "phone",
+        # The leading guard is a lookbehind rather than \b so that the opening
+        # parenthesis of (555) 555-0142 is inside the match. With \b it is not,
+        # and the redacted text keeps a stray bracket: "([PHONE]", which a
+        # screen reader reads out as "left paren phone".
         re.compile(
-            r"\b(?:\+?1[-.\s]?)?\(?[0-9]{3}\)?[-.\s]?[0-9]{3}[-.\s]?[0-9]{4}\b",
+            r"(?<![0-9])(?:\+?1[-.\s]?)?\(?[0-9]{3}\)?[-.\s]?[0-9]{3}[-.\s]?[0-9]{4}(?![0-9])",
         ),
         "[PHONE]",
         {RedactionLevel.STRICT, RedactionLevel.RELAXED},
